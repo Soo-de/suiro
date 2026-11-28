@@ -62,23 +62,28 @@ func (t *translation) service(o model.Object) {
 	})
 }
 
+// checkService checks in the API server's order: each port, the selector, the
+// type, and last the ports against each other.
 func checkService(s serviceObject) string {
 	if s.Metadata.Namespace == "" {
 		return "metadata.namespace"
+	}
+	if bad := checkServicePorts(s.Spec.Ports); bad != "" {
+		return bad
+	}
+	if bad := checkLabels(s.Spec.Selector, "spec.selector"); bad != "" {
+		return bad
 	}
 	switch s.Spec.Type {
 	case "", serviceClusterIP, serviceNodePort, serviceLoadBalancer, serviceExternalName:
 	default:
 		return "spec.type"
 	}
-	if bad := checkLabels(s.Spec.Selector, "spec.selector"); bad != "" {
-		return bad
-	}
-	return checkServicePorts(s.Spec.Ports)
+	return checkDuplicatePorts(s.Spec.Ports)
 }
 
-// checkServicePorts checks each port, then that no two share a number and
-// protocol.
+// checkServicePorts checks each port's own fields, the uniqueness of its name
+// included.
 func checkServicePorts(ports []servicePort) string {
 	names := make(map[string]bool, len(ports))
 	for i, p := range ports {
@@ -96,6 +101,11 @@ func checkServicePorts(ports []servicePort) string {
 		}
 		names[p.Name] = true
 	}
+	return ""
+}
+
+// checkDuplicatePorts checks that no two ports share a number and protocol.
+func checkDuplicatePorts(ports []servicePort) string {
 	type key struct {
 		port     int64
 		protocol string
