@@ -145,13 +145,17 @@ func checkContainers(spec podSpec, specAt string) string {
 	names := make(map[string]bool, len(spec.Containers))
 	for i, c := range spec.Containers {
 		at := fmt.Sprintf("%s.containers[%d]", specAt, i)
-		if c.Name == "" || names[c.Name] {
+		if c.Name == "" {
 			return at + ".name"
 		}
-		names[c.Name] = true
 		if bad := checkContainerPorts(c.Ports, at); bad != "" {
 			return bad
 		}
+		// The API rejects a repeated name after the container's own fields.
+		if names[c.Name] {
+			return at + ".name"
+		}
+		names[c.Name] = true
 	}
 	// The API checks the host network rule after every container.
 	if spec.HostNetwork {
