@@ -49,11 +49,19 @@ type containerPort struct {
 	Protocol      string `json:"protocol"`
 }
 
-// controller is a Deployment, StatefulSet, DaemonSet, ReplicaSet or Job.
+// controller is a Deployment, StatefulSet, DaemonSet or ReplicaSet.
 type controller struct {
 	Metadata objectMeta `json:"metadata"`
 	Spec     struct {
 		Template podTemplate `json:"template"`
+	} `json:"spec"`
+}
+
+type job struct {
+	Metadata objectMeta `json:"metadata"`
+	Spec     struct {
+		ManualSelector bool        `json:"manualSelector"`
+		Template       podTemplate `json:"template"`
 	} `json:"spec"`
 }
 
@@ -88,12 +96,26 @@ func decodePodSource(o model.Object) (podSource, error) {
 		err := decodeLenient(o.Body, &c)
 		const at = "spec.jobTemplate.spec.template"
 		return podSource{c.Metadata, c.Spec.JobTemplate.Spec.Template, at + ".metadata.labels", at + ".spec"}, err
+	case model.KindJob:
+		var j job
+		err := decodeLenient(o.Body, &j)
+		// Set before validation: a name too long for a label value is rejected.
+		if !j.Spec.ManualSelector {
+			j.Spec.Template.Metadata.Labels = withJobLabels(j.Spec.Template.Metadata.Labels, j.Metadata.Name)
+		}
+		return templateSource(j.Metadata, j.Spec.Template), err
 	default:
 		var c controller
 		err := decodeLenient(o.Body, &c)
-		const at = "spec.template"
-		return podSource{c.Metadata, c.Spec.Template, at + ".metadata.labels", at + ".spec"}, err
+		return templateSource(c.Metadata, c.Spec.Template), err
 	}
+}
+
+// templateSource is the podSource of a kind whose template sits at
+// spec.template.
+func templateSource(metadata objectMeta, template podTemplate) podSource {
+	const at = "spec.template"
+	return podSource{metadata, template, at + ".metadata.labels", at + ".spec"}
 }
 
 // workload adds the workload o creates pods as, with the warnings its pods

@@ -264,7 +264,7 @@ var keptFields = map[ObjectKind][]FieldPath{
 	KindStatefulSet: podTemplateKept,
 	KindDaemonSet:   podTemplateKept,
 	KindReplicaSet:  podTemplateKept,
-	KindJob:         podTemplateKept,
+	KindJob:         jobKept,
 	KindCronJob:     cronJobTemplateKept,
 	KindService:     {"spec.type", "spec.selector", "spec.ports"},
 	// A NetworkPolicy spec is selectors, CIDRs and ports only.
@@ -402,6 +402,10 @@ var podTemplateKept = []FieldPath{
 	"spec.template.spec.containers[].name",
 	"spec.template.spec.containers[].ports",
 }
+
+// jobKept adds the field that decides whether the API server labels a Job's
+// pods with its name.
+var jobKept = slices.Concat([]FieldPath{"spec.manualSelector"}, podTemplateKept)
 
 // cronJobTemplateKept is the same for a CronJob, whose template sits one
 // level deeper.

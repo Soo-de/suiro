@@ -1,0 +1,74 @@
+name: np-portless-port
+oracle: "Kubernetes API reference, NetworkPolicyPort: an absent port matches all ports; protocol defaults to TCP"
+sources:
+- id: shop/app
+  kind: git
+  namespace: default
+  manifests: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: all-tcp, namespace: default}
+    spec:
+      podSelector: {matchLabels: {app: tcp}}
+      policyTypes: [Ingress]
+      ingress:
+      - ports: [{}]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: all-udp, namespace: default}
+    spec:
+      podSelector: {matchLabels: {app: udp}}
+      policyTypes: [Ingress]
+      ingress:
+      - ports: [{protocol: UDP}]
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: tcp, namespace: default}
+    spec: {template: {metadata: {labels: {app: tcp}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: udp, namespace: default}
+    spec: {template: {metadata: {labels: {app: udp}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: client, namespace: default}
+    spec: {template: {metadata: {labels: {app: client}}, spec: {containers: [{name: app}]}}}
+  want:
+    workloads:
+    - {key: k8s:apps/Deployment/default/client, kind: k8s:apps/Deployment, namespace: default, name: client, podLabels: {app: client}}
+    - {key: k8s:apps/Deployment/default/tcp, kind: k8s:apps/Deployment, namespace: default, name: tcp, podLabels: {app: tcp}}
+    - {key: k8s:apps/Deployment/default/udp, kind: k8s:apps/Deployment, namespace: default, name: udp, podLabels: {app: udp}}
+    gates:
+    - id: k8s:networking.k8s.io/NetworkPolicy/default/all-tcp#ingress
+      layer: kubernetes
+      type: filter
+      direction: ingress
+      semantics: {stateful: true, isolating: true}
+      target: {pods: {namespace: default, selector: {matchLabels: {app: tcp}}}}
+      rules:
+      - action: allow
+        peers: [{all: true}]
+        ports: [{protocol: tcp, from: 0, to: 65535}]
+        origin: {locator: "spec.ingress[0]"}
+      object: k8s:networking.k8s.io/NetworkPolicy/default/all-tcp
+    - id: k8s:networking.k8s.io/NetworkPolicy/default/all-udp#ingress
+      layer: kubernetes
+      type: filter
+      direction: ingress
+      semantics: {stateful: true, isolating: true}
+      target: {pods: {namespace: default, selector: {matchLabels: {app: udp}}}}
+      rules:
+      - action: allow
+        peers: [{all: true}]
+        ports: [{protocol: udp, from: 0, to: 65535}]
+        origin: {locator: "spec.ingress[0]"}
+      object: k8s:networking.k8s.io/NetworkPolicy/default/all-udp
+paths:
+- {key: "k8s:apps/Deployment/default/client → k8s:apps/Deployment/default/tcp : tcp/0-65535", verdict: allow}
+- {key: "k8s:apps/Deployment/default/client → k8s:apps/Deployment/default/tcp : udp/0-65535", verdict: deny}
+- {key: "k8s:apps/Deployment/default/client → k8s:apps/Deployment/default/udp : udp/0-65535", verdict: allow}
+- {key: "k8s:apps/Deployment/default/client → k8s:apps/Deployment/default/udp : tcp/0-65535", verdict: deny}

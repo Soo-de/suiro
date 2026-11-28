@@ -1,0 +1,59 @@
+name: np-ipblock-masked
+oracle: "Kubernetes, Network Policies, Behavior of to and from selectors: ipBlock selects IP CIDR ranges, less except"
+sources:
+- id: shop/app
+  kind: git
+  namespace: default
+  manifests: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: host-bits, namespace: default}
+    spec:
+      podSelector: {matchLabels: {app: web}}
+      policyTypes: [Ingress, Egress]
+      ingress:
+      - from: [{ipBlock: {cidr: 10.0.0.1/24, except: [10.0.0.65/26]}}]
+        ports: [{port: 80}]
+      egress:
+      - to: [{ipBlock: {cidr: 192.168.77.9/16, except: [192.168.1.200/24, 192.168.2.1/32]}}]
+        ports: [{port: 443}]
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: web, namespace: default}
+    spec: {template: {metadata: {labels: {app: web}}, spec: {containers: [{name: app}]}}}
+  want:
+    workloads:
+    - {key: k8s:apps/Deployment/default/web, kind: k8s:apps/Deployment, namespace: default, name: web, podLabels: {app: web}}
+    gates:
+    - id: k8s:networking.k8s.io/NetworkPolicy/default/host-bits#egress
+      layer: kubernetes
+      type: filter
+      direction: egress
+      semantics: {stateful: true, isolating: true}
+      target: {pods: {namespace: default, selector: {matchLabels: {app: web}}}}
+      rules:
+      - action: allow
+        peers: [{prefix: 192.168.0.0/16, except: [192.168.1.0/24, 192.168.2.1/32]}]
+        ports: [{protocol: tcp, from: 443, to: 443}]
+        origin: {locator: "spec.egress[0]"}
+      object: k8s:networking.k8s.io/NetworkPolicy/default/host-bits
+    - id: k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress
+      layer: kubernetes
+      type: filter
+      direction: ingress
+      semantics: {stateful: true, isolating: true}
+      target: {pods: {namespace: default, selector: {matchLabels: {app: web}}}}
+      rules:
+      - action: allow
+        peers: [{prefix: 10.0.0.0/24, except: [10.0.0.64/26]}]
+        ports: [{protocol: tcp, from: 80, to: 80}]
+        origin: {locator: "spec.ingress[0]"}
+      object: k8s:networking.k8s.io/NetworkPolicy/default/host-bits
+paths:
+- {key: "external-private → k8s:apps/Deployment/default/web : tcp/80", verdict: placement}
+- {key: "external-private → k8s:apps/Deployment/default/web : tcp/81", verdict: deny}
+- {key: "internet → k8s:apps/Deployment/default/web : tcp/80", verdict: deny}
+- {key: "k8s:apps/Deployment/default/web → external-private : tcp/443", verdict: placement}
+- {key: "k8s:apps/Deployment/default/web → external-private : tcp/80", verdict: deny}
+- {key: "k8s:apps/Deployment/default/web → internet : tcp/443", verdict: deny}

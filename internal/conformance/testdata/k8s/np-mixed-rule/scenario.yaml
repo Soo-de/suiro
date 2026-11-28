@@ -14,6 +14,7 @@ sources:
       ingress:
       - from:
         - ipBlock: {cidr: "2001:db8::/32"}
+        - ipBlock: {cidr: "::ffff:10.0.0.0/104"}
         - podSelector: {matchLabels: {app: client}}
         ports:
         - {protocol: SCTP, port: 7}

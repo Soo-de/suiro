@@ -1,0 +1,93 @@
+name: np-empty-selectors
+oracle: "Kubernetes, Network Policies, Behavior of to and from selectors; Labels and Selectors: an empty selector matches all"
+sources:
+- id: shop/app
+  kind: git
+  namespace: default
+  manifests: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: any-namespace, namespace: default}
+    spec:
+      podSelector: {matchLabels: {app: shared}}
+      policyTypes: [Ingress]
+      ingress:
+      - from: [{namespaceSelector: {}}]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: own-namespace, namespace: default}
+    spec:
+      podSelector: {matchLabels: {app: local}}
+      policyTypes: [Ingress]
+      ingress:
+      - from: [{podSelector: {}}]
+    ---
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: default}
+    ---
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: other}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: shared, namespace: default}
+    spec: {template: {metadata: {labels: {app: shared}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: local, namespace: default}
+    spec: {template: {metadata: {labels: {app: local}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: client, namespace: default}
+    spec: {template: {metadata: {labels: {app: client}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: stranger, namespace: other}
+    spec: {template: {metadata: {labels: {app: stranger}}, spec: {containers: [{name: app}]}}}
+  want:
+    namespaces:
+    - {name: default, labels: {kubernetes.io/metadata.name: default}}
+    - {name: other, labels: {kubernetes.io/metadata.name: other}}
+    workloads:
+    - {key: k8s:apps/Deployment/default/client, kind: k8s:apps/Deployment, namespace: default, name: client, podLabels: {app: client}}
+    - {key: k8s:apps/Deployment/default/local, kind: k8s:apps/Deployment, namespace: default, name: local, podLabels: {app: local}}
+    - {key: k8s:apps/Deployment/default/shared, kind: k8s:apps/Deployment, namespace: default, name: shared, podLabels: {app: shared}}
+    - {key: k8s:apps/Deployment/other/stranger, kind: k8s:apps/Deployment, namespace: other, name: stranger, podLabels: {app: stranger}}
+    gates:
+    - id: k8s:networking.k8s.io/NetworkPolicy/default/any-namespace#ingress
+      layer: kubernetes
+      type: filter
+      direction: ingress
+      semantics: {stateful: true, isolating: true}
+      target: {pods: {namespace: default, selector: {matchLabels: {app: shared}}}}
+      rules:
+      - action: allow
+        peers: [{pods: {namespace: default, namespaceSelector: {}}}]
+        ports: [{protocol: all, from: 0, to: 65535}]
+        origin: {locator: "spec.ingress[0]"}
+      object: k8s:networking.k8s.io/NetworkPolicy/default/any-namespace
+    - id: k8s:networking.k8s.io/NetworkPolicy/default/own-namespace#ingress
+      layer: kubernetes
+      type: filter
+      direction: ingress
+      semantics: {stateful: true, isolating: true}
+      target: {pods: {namespace: default, selector: {matchLabels: {app: local}}}}
+      rules:
+      - action: allow
+        peers: [{pods: {namespace: default, podSelector: {}}}]
+        ports: [{protocol: all, from: 0, to: 65535}]
+        origin: {locator: "spec.ingress[0]"}
+      object: k8s:networking.k8s.io/NetworkPolicy/default/own-namespace
+paths:
+- {key: "k8s:apps/Deployment/other/stranger → k8s:apps/Deployment/default/shared : tcp/0-65535", verdict: allow}
+- {key: "k8s:apps/Deployment/default/client → k8s:apps/Deployment/default/shared : tcp/0-65535", verdict: allow}
+- {key: "internet → k8s:apps/Deployment/default/shared : tcp/80", verdict: deny}
+- {key: "k8s:apps/Deployment/default/client → k8s:apps/Deployment/default/local : tcp/0-65535", verdict: allow}
+- {key: "k8s:apps/Deployment/other/stranger → k8s:apps/Deployment/default/local : tcp/0-65535", verdict: deny}
+- {key: "internet → k8s:apps/Deployment/default/local : tcp/80", verdict: deny}
