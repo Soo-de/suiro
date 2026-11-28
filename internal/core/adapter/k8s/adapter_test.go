@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -466,7 +467,7 @@ func TestUnsupportedKinds(t *testing.T) {
 				t.Fatalf("built %s", o.Kind)
 			}
 			wantEmptyModel(t, f)
-			wantProblems(t, f, problem{reason, o.Key, anyLocator})
+			wantProblems(t, f, problem{reason, o.Key, ""})
 		})
 	}
 }
@@ -481,7 +482,7 @@ func TestIngress(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, f := git(t, "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata: {name: web, namespace: shop}\n"+spec)
 			wantEmptyModel(t, f)
-			wantProblems(t, f, problem{model.ReasonAWSControllerEffect, only(t, s).Key, anyLocator})
+			wantProblems(t, f, problem{model.ReasonAWSControllerEffect, only(t, s).Key, ""})
 		})
 	}
 }
@@ -528,7 +529,7 @@ metadata: {name: issuer}
 		t.Run(tt.name, func(t *testing.T) {
 			s, f := git(t, tt.doc)
 			wantEmptyModel(t, f)
-			wantProblems(t, f, problem{tt.want, only(t, s).Key, anyLocator})
+			wantProblems(t, f, problem{tt.want, only(t, s).Key, ""})
 		})
 	}
 }
@@ -570,6 +571,12 @@ func TestNamespaceInvalidLabels(t *testing.T) {
 		"key with two slashes":   `{"a/b/c": a}`,
 		"value of 64 characters": `{team: ` + strings.Repeat("a", 64) + `}`,
 		"value with a space":     `{team: "a b"}`,
+		"malformed key prefix":   `{"Bad_Prefix/a": b}`,
+		"key prefix too long":    `{"` + longPrefix + `/a": b}`,
+		"empty key prefix":       `{"/a": b}`,
+		"malformed key name":     `{"example.com/a_": b}`,
+		"key name too long":      `{"example.com/` + strings.Repeat("a", 64) + `": b}`,
+		"empty key name":         `{"example.com/": b}`,
 	} {
 		for _, a := range []core.Adapter{k8s.New(), k8s.NewCluster()} {
 			t.Run(name+" "+string(a.Kind()), func(t *testing.T) {
@@ -639,13 +646,28 @@ func (k workloadKind) objectKind() model.ObjectKind {
 	return model.ObjectKind("k8s:" + group + "/" + k.kind)
 }
 
-// workload is what an object of k named web in shop becomes, before its
-// labels, ports and placement.
+// workload is what an object of k named web in shop becomes when its template
+// writes no labels, before its ports and placement.
 func (k workloadKind) workload(o model.Object) model.Workload {
 	return model.Workload{
 		Key:  model.EndpointKey(model.NewObjectKey(k.objectKind(), "shop", "web")),
 		Kind: k.objectKind(), Namespace: "shop", Name: "web", Origin: o.Origin,
+		PodLabels: k.podLabels("web", nil),
 	}
+}
+
+// podLabels is what the pods of an object of k named name carry: the written
+// template labels and, for a Job, the two the API server adds on create.
+func (k workloadKind) podLabels(name string, written map[string]string) map[string]string {
+	out := maps.Clone(written)
+	if k.kind == "Job" {
+		if out == nil {
+			out = make(map[string]string)
+		}
+		out["job-name"] = name
+		out["batch.kubernetes.io/job-name"] = name
+	}
+	return out
 }
 
 const fullPodSpec = `
@@ -744,7 +766,7 @@ func TestWorkloadKinds(t *testing.T) {
 			s, f := git(t, k.manifest("{app: web, tier: front}", fullPodSpec))
 			o := only(t, s)
 			want := k.workload(o)
-			want.PodLabels = map[string]string{"app": "web", "tier": "front"}
+			want.PodLabels = k.podLabels("web", map[string]string{"app": "web", "tier": "front"})
 			want.Placement = fullPlacement()
 			want.Ports = []model.ContainerPort{
 				{Container: "web", Name: "http", Port: 8080, Protocol: model.ProtocolTCP},
@@ -757,7 +779,7 @@ func TestWorkloadKinds(t *testing.T) {
 				t.Errorf("more than a workload: %s", encode(t, f))
 			}
 			if k.kind == "Pod" {
-				wantProblems(t, f, problem{model.ReasonStandalonePod, o.Key, anyLocator})
+				wantProblems(t, f, problem{model.ReasonStandalonePod, o.Key, ""})
 			} else {
 				wantProblems(t, f)
 			}
@@ -801,7 +823,7 @@ containers:
 				{model.ReasonHostPort, o.Key, k.spec + ".containers[1].ports[2]"},
 			}
 			if k.kind == "Pod" {
-				expected = append(expected, problem{model.ReasonStandalonePod, o.Key, anyLocator})
+				expected = append(expected, problem{model.ReasonStandalonePod, o.Key, ""})
 			}
 			wantProblems(t, f, expected...)
 		})
@@ -833,12 +855,74 @@ containers:
 				{model.ReasonHostPort, o.Key, k.spec + ".containers[0].ports[1]"},
 			}
 			if k.kind == "Pod" {
-				expected = append(expected, problem{model.ReasonStandalonePod, o.Key, anyLocator})
+				expected = append(expected, problem{model.ReasonStandalonePod, o.Key, ""})
 			}
 			wantProblems(t, f, expected...)
 		})
 	}
 }
+
+// An SCTP port is dropped from the workload, but its hostPort is still one the
+// node opens, so it is reported.
+func TestHostPortOfSCTP(t *testing.T) {
+	for _, k := range workloadKinds {
+		t.Run(k.kind, func(t *testing.T) {
+			s, f := git(t, k.manifest("{}", `
+containers:
+- name: a
+  ports:
+  - {containerPort: 80}
+  - {containerPort: 9000, hostPort: 9000, protocol: SCTP}
+`))
+			o := only(t, s)
+			want := k.workload(o)
+			want.Ports = []model.ContainerPort{{Container: "a", Port: 80, Protocol: model.ProtocolTCP}}
+			same(t, "workloads", f.Workloads, []model.Workload{want})
+			expected := []problem{{model.ReasonHostPort, o.Key, k.spec + ".containers[0].ports[1]"}}
+			if k.kind == "Pod" {
+				expected = append(expected, problem{model.ReasonStandalonePod, o.Key, ""})
+			}
+			wantProblems(t, f, expected...)
+		})
+	}
+}
+
+// The API server labels a Job's pods with the Job's name on create (Jobs page,
+// "Pod selector"; labels job-name and batch.kubernetes.io/job-name) unless the
+// Job picks its own selector. A CronJob's Job names are generated.
+func TestJobPodLabels(t *testing.T) {
+	job := func(spec string) string {
+		return "apiVersion: batch/v1\nkind: Job\nmetadata: {name: db-migrate, namespace: shop}\nspec:\n" + indent(2, spec)
+	}
+	const template = "template: {metadata: {labels: {app: migrate}}, spec: {containers: [{name: c}]}}"
+	added := map[string]string{"app": "migrate", "job-name": "db-migrate", "batch.kubernetes.io/job-name": "db-migrate"}
+	written := map[string]string{"app": "migrate"}
+	for _, tt := range []struct {
+		name, doc string
+		want      map[string]string
+	}{
+		{"generated selector", job(template), added},
+		{"manualSelector false", job("manualSelector: false\n" + template), added},
+		{"no template labels", job("template: {spec: {containers: [{name: c}]}}"),
+			map[string]string{"job-name": "db-migrate", "batch.kubernetes.io/job-name": "db-migrate"}},
+		{"manualSelector true", job("manualSelector: true\nselector: {matchLabels: {app: migrate}}\n" + template), written},
+		{"cronjob", "apiVersion: batch/v1\nkind: CronJob\nmetadata: {name: db-migrate, namespace: shop}\nspec:\n" +
+			"  schedule: \"* * * * *\"\n  jobTemplate:\n    spec:\n      " + template, written},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, f := git(t, tt.doc)
+			if len(f.Workloads) != 1 {
+				t.Fatalf("want one workload: %s", encode(t, f))
+			}
+			same(t, "pod labels", f.Workloads[0].PodLabels, tt.want)
+			wantProblems(t, f)
+		})
+	}
+}
+
+// longPrefix is a DNS subdomain of 255 characters; a label key prefix may
+// have 253.
+var longPrefix = strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("a", 63)
 
 func TestInvalidWorkloads(t *testing.T) {
 	port := func(p string) string { return "containers: [{name: c, ports: [" + p + "]}]" }
@@ -866,6 +950,17 @@ func TestInvalidWorkloads(t *testing.T) {
 			"hostNetwork: true\n" + port("{containerPort: 80, hostPort: 81}"), "containers[0].ports[0]"},
 		{"first failing container", "{}",
 			"containers: [{name: a, ports: [{containerPort: 0}]}, {name: a}]", "containers[0].ports[0]"},
+		// A container's own fields are checked before duplicate names.
+		{"invalid port of a duplicate container", "{}",
+			"containers: [{name: a}, {name: a, ports: [{containerPort: 0}]}]", "containers[1].ports[0]"},
+		{"hostPort 70000", "{}", port("{containerPort: 80, hostPort: 70000}"), "containers[0].ports[0]"},
+		{"port name with two dashes", "{}", port("{containerPort: 80, name: a--b}"), "containers[0].ports[0]"},
+		{"label key prefix", `{"Bad_Prefix/a": b}`, "containers: [{name: c}]", "labels"},
+		{"label key prefix too long", `{"` + longPrefix + `/a": b}`, "containers: [{name: c}]", "labels"},
+		{"empty label key prefix", `{"/a": b}`, "containers: [{name: c}]", "labels"},
+		{"label key name", `{"example.com/-a": b}`, "containers: [{name: c}]", "labels"},
+		{"label key name too long", `{"example.com/` + strings.Repeat("a", 64) + `": b}`, "containers: [{name: c}]", "labels"},
+		{"empty label key name", `{"example.com/": b}`, "containers: [{name: c}]", "labels"},
 		{"label key", `{"-x": a}`, "containers: [{name: c}]", "labels"},
 		{"label value", `{team: ` + strings.Repeat("a", 64) + `}`, "containers: [{name: c}]", "labels"},
 	} {
@@ -990,16 +1085,35 @@ func TestServiceTypes(t *testing.T) {
 const reasonSelectsNoPods = model.ReasonCode("service-selects-no-pods")
 
 func TestServiceSelectsNoPods(t *testing.T) {
+	for _, tt := range []struct {
+		name, spec, locator string
+	}{
+		{"ExternalName", "type: ExternalName\nexternalName: my.database.example.com", "spec.type"},
+		{"ExternalName with a selector",
+			"type: ExternalName\nexternalName: my.database.example.com\nselector: {app: a}\nports: [{port: 80}]", "spec.type"},
+		{"without selector", "ports: [{protocol: TCP, port: 80, targetPort: 9376}]", "spec.selector"},
+		{"empty selector", "selector: {}\nports: [{port: 80}]", "spec.selector"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, f := git(t, service(tt.spec))
+			wantEmptyModel(t, f)
+			wantProblems(t, f, problem{reasonSelectsNoPods, only(t, s).Key, tt.locator})
+		})
+	}
+}
+
+func TestLoadBalancerSelectsNoPods(t *testing.T) {
 	for name, spec := range map[string]string{
-		"ExternalName":                 "type: ExternalName\nexternalName: my.database.example.com",
-		"ExternalName with a selector": "type: ExternalName\nexternalName: my.database.example.com\nselector: {app: a}\nports: [{port: 80}]",
-		"without selector":             "ports: [{protocol: TCP, port: 80, targetPort: 9376}]",
-		"empty selector":               "selector: {}\nports: [{port: 80}]",
+		"without selector": "type: LoadBalancer\nports: [{port: 80}]",
+		"empty selector":   "type: LoadBalancer\nselector: {}\nports: [{port: 80}]",
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, f := git(t, service(spec))
+			o := only(t, s)
 			wantEmptyModel(t, f)
-			wantProblems(t, f, problem{reasonSelectsNoPods, only(t, s).Key, anyLocator})
+			wantProblems(t, f,
+				problem{model.ReasonAWSControllerEffect, o.Key, "spec.type"},
+				problem{reasonSelectsNoPods, o.Key, "spec.selector"})
 		})
 	}
 }
@@ -1037,6 +1151,20 @@ func TestInvalidServices(t *testing.T) {
 		// A LoadBalancer would raise a problem of its own on a valid object.
 		{"invalid LoadBalancer", "type: LoadBalancer\nselector: {app: a}\nports: [{port: 0}]", "spec.ports[0]"},
 		{"invalid without selector", "ports: [{port: 0}]", "spec.ports[0]"},
+		{"name of 64 characters", ports("{name: " + strings.Repeat("a", 64) + ", port: 80}"), "spec.ports[0]"},
+		{"targetPort name with two dashes", ports("{port: 80, targetPort: a--b}"), "spec.ports[0]"},
+		{"selector label key prefix", "selector: {\"Bad_Prefix/a\": b}\nports: [{port: 80}]", "spec.selector"},
+		{"selector label key prefix too long", "selector: {\"" + longPrefix + "/a\": b}\nports: [{port: 80}]", "spec.selector"},
+		{"selector label key name too long",
+			"selector: {\"example.com/" + strings.Repeat("a", 64) + "\": b}\nports: [{port: 80}]", "spec.selector"},
+		// Validation order: each port, the selector, the type, duplicate ports.
+		{"port before type", "type: Foo\nselector: {app: a}\nports: [{port: 0}]", "spec.ports[0]"},
+		{"port before selector", "selector: {\"-x\": a}\nports: [{port: 0}]", "spec.ports[0]"},
+		{"selector before type", "type: Foo\nselector: {\"-x\": a}\nports: [{port: 80}]", "spec.selector"},
+		{"type before duplicate ports",
+			"type: Foo\nselector: {app: a}\nports: [{name: a, port: 80}, {name: b, port: 80}]", "spec.type"},
+		{"later port before duplicate ports",
+			ports("{name: a, port: 80}, {name: b, port: 80}, {name: c, port: 0}"), "spec.ports[2]"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			wantInvalid(t, k8s.New(), service(tt.spec), tt.path)
@@ -1256,6 +1384,10 @@ func TestNetworkPolicyPeers(t *testing.T) {
 		{"ipBlock is masked", "[{ipBlock: {cidr: 10.0.0.1/24, except: [10.0.0.65/26, 10.0.0.200/32]}}]",
 			[]model.Peer{block("10.0.0.0/24", "10.0.0.64/26", "10.0.0.200/32")}},
 		{"every address", "[{ipBlock: {cidr: 0.0.0.0/0}}]", []model.Peer{block("0.0.0.0/0")}},
+		// ParseCIDRSloppy reads leading zeros as decimal, not octal.
+		{"leading zero in an octet", `[{ipBlock: {cidr: "010.0.0.0/8"}}]`, []model.Peer{block("10.0.0.0/8")}},
+		{"leading zeros in cidr and except", `[{ipBlock: {cidr: "010.000.0.0/8", except: ["010.010.0.0/16"]}}]`,
+			[]model.Peer{block("10.0.0.0/8", "10.10.0.0/16")}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			directions(t, func(t *testing.T, d model.Direction, far string) {
@@ -1411,6 +1543,33 @@ func TestInvalidNetworkPolicies(t *testing.T) {
 		{"except equal to cidr", peer("{ipBlock: {cidr: 10.0.0.0/24, except: [10.0.0.0/24]}}"), from},
 		{"except that does not parse", peer("{ipBlock: {cidr: 10.0.0.0/24, except: [x]}}"), from},
 		{"IPv6 except under IPv4", peer(`{ipBlock: {cidr: 10.0.0.0/24, except: ["2001:db8::/64"]}}`), from},
+		// An IPv6 block is validated before it is dropped.
+		{"except outside an IPv6 cidr",
+			peer(`{ipBlock: {cidr: "2001:db8::/32", except: ["2001:db9::/48"]}}`), from},
+		{"except equal to an IPv6 cidr",
+			peer(`{ipBlock: {cidr: "2001:db8::/32", except: ["2001:db8::/32"]}}`), from},
+		{"IPv4 except under IPv6", peer(`{ipBlock: {cidr: "2001:db8::/32", except: [10.0.0.0/24]}}`), from},
+		{"written empty protocol", port(`{protocol: "", port: 80}`), ports},
+		{"written empty protocol alone", port(`{protocol: ""}`), ports},
+		{"port name with two dashes", port("{port: a--b}"), ports},
+		{"expression key", selector("{key: \"-x\", operator: Exists}"), "spec.podSelector"},
+		{"In with a bad value", selector(`{key: a, operator: In, values: ["b c"]}`), "spec.podSelector"},
+		{"NotIn with a long value",
+			selector("{key: a, operator: NotIn, values: [" + strings.Repeat("a", 64) + "]}"), "spec.podSelector"},
+		{"peer expression key", peer(`{podSelector: {matchExpressions: [{key: "-x", operator: Exists}]}}`), from},
+		{"peer In with a bad value",
+			peer(`{namespaceSelector: {matchExpressions: [{key: a, operator: In, values: ["b c"]}]}}`), from},
+		{"label key prefix", "podSelector: {matchLabels: {\"Bad_Prefix/a\": b}}", "spec.podSelector"},
+		{"label key prefix too long", "podSelector: {matchLabels: {\"" + longPrefix + "/a\": b}}", "spec.podSelector"},
+		{"label key name too long",
+			"podSelector: {matchLabels: {\"example.com/" + strings.Repeat("a", 64) + "\": b}}", "spec.podSelector"},
+		{"expression key name too long",
+			selector("{key: " + strings.Repeat("a", 64) + ", operator: Exists}"), "spec.podSelector"},
+		// The API checks a rule's ports before its peers.
+		{"ingress port before peer",
+			"podSelector: {}\ningress: [{from: [{}], ports: [{port: 0}]}]", "spec.ingress[0].ports[0]"},
+		{"egress port before peer",
+			"podSelector: {}\negress: [{to: [{}], ports: [{port: 0}]}]", "spec.egress[0].ports[0]"},
 		{"endPort below port", port("{port: 100, endPort: 99}"), ports},
 		{"endPort with a named port", port("{port: http, endPort: 90}"), ports},
 		{"endPort without a port", port("{endPort: 90}"), ports},
@@ -1459,11 +1618,19 @@ func TestInvalidNetworkPolicies(t *testing.T) {
 // A body that does not decode into the API type is rejected as a whole, as
 // strict field validation does.
 func TestUndecodableNetworkPolicy(t *testing.T) {
-	t.Run("unknown field", func(t *testing.T) {
-		s, f := git(t, netpol("podSelector: {}\ningres: [{}]"))
-		wantEmptyModel(t, f)
-		wantProblems(t, f, problem{model.ReasonObjectInvalid, only(t, s).Key, ""})
-	})
+	// Field names match exactly: a field in another case is an unknown one.
+	for name, spec := range map[string]string{
+		"unknown field":                "podSelector: {}\ningres: [{}]",
+		"field in another case":        "podSelector: {}\nIngress: [{}]",
+		"nested field in another case": "podSelector: {}\ningress: [{From: [{podSelector: {}}]}]",
+		"selector field in other case": "podSelector: {matchlabels: {a: b}}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, f := git(t, netpol(spec))
+			wantEmptyModel(t, f)
+			wantProblems(t, f, problem{model.ReasonObjectInvalid, only(t, s).Key, ""})
+		})
+	}
 	for name, spec := range map[string]string{
 		"ingress that is no list": "podSelector: {}\ningress: {}",
 		"cidr that is no string":  "podSelector: {}\ningress: [{from: [{ipBlock: {cidr: 10}}]}]",
@@ -1471,7 +1638,18 @@ func TestUndecodableNetworkPolicy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, f := git(t, netpol(spec))
 			wantEmptyModel(t, f)
-			wantProblems(t, f, problem{model.ReasonObjectInvalid, only(t, s).Key, anyLocator})
+			wantProblems(t, f, problem{model.ReasonObjectInvalid, only(t, s).Key, ""})
+		})
+	}
+}
+
+func TestPolicyAndServiceWithoutNamespace(t *testing.T) {
+	for name, doc := range map[string]string{
+		"NetworkPolicy": "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: p}\nspec: {podSelector: {}}",
+		"Service":       "apiVersion: v1\nkind: Service\nmetadata: {name: s}\nspec: {selector: {app: a}, ports: [{port: 80}]}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantInvalid(t, k8s.New(), doc, "metadata.namespace")
 		})
 	}
 }
@@ -1665,6 +1843,27 @@ func TestInvalidExpectations(t *testing.T) {
 		{"service beside internet", destinations("{service: payments, internet: true}"), exact("destinations.service")},
 		{"service beside rds", destinations("{service: payments, rds: db}"), exact("destinations.service")},
 		{"service beside namespaces", destinations("{service: payments, namespaces: [a]}"), exact("destinations.service")},
+		{"service beside self", destinations("{service: payments, self: true}"), exact("destinations.service")},
+		{"service beside workload", destinations("{service: payments, workload: api}"), exact("destinations.service")},
+		{"service beside application", destinations("{service: payments, application: a/b}"), exact("destinations.service")},
+		{"service beside tags", destinations("{service: payments, tags: {k: v}}"), exact("destinations.service")},
+		{"service beside arn", destinations(`{service: payments, arn: "db:a"}`), exact("destinations.service")},
+
+		// An entry breaking two rules reports the first, whichever side
+		// breaks it: form, all/endpoints/resourceKinds, labels,
+		// sources.service, destinations.service, ours, ports, quantifiers.
+		{"form before all", entry("{self: true, all: true}", "{}", onePort, "all", "all"), within("destinations")},
+		{"all before labels", entry("{self: true, labels: {matchLabels: {a: b}}}", "{self: true, all: true}",
+			onePort, "all", "all"), within("destinations")},
+		{"labels before service in sources", entry("{self: true, service: payments}",
+			"{internet: true, labels: {matchLabels: {a: b}}}", onePort, "all", "all"), within("destinations")},
+		{"service in sources before service in destinations", entry("{self: true, service: payments}",
+			"{service: payments, internet: true}", onePort, "all", "all"), exact("sources.service")},
+		{"service beside a form before neither is ours", entry(web, "{service: payments, internet: true}",
+			onePort, "all", "all"), exact("destinations.service")},
+		{"neither is ours before ports", entry(web, web, "[]", "all", "all"), exact("")},
+		{"neither is ours before quantifiers", entry(web, web, onePort, "some", "some"), exact("")},
+		{"empty ports before quantifiers", entry(self, web, "[]", "some", "some"), exact("ports")},
 
 		{"neither side is ours", entry("{application: a/b}", web, onePort, "all", "all"), exact("")},
 		{"a service destination and foreign sources", entry(web, "{service: payments}", onePort, "all", "all"), exact("")},

@@ -1,5 +1,5 @@
 name: np-invalid
-oracle: "Kubernetes API concepts, Field validation (Strict): an object with an unknown field is rejected"
+oracle: "Kubernetes API concepts, Field validation (Strict), and API server validation of NetworkPolicy and Service"
 sources:
 - id: shop/app
   kind: git
@@ -32,6 +32,34 @@ sources:
     kind: Deployment
     metadata: {name: two, namespace: other}
     spec: {template: {metadata: {labels: {app: two}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: end-below-port, namespace: shop}
+    spec:
+      podSelector: {}
+      ingress:
+      - ports: [{protocol: TCP, port: 100, endPort: 99}]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: except-outside, namespace: shop}
+    spec:
+      podSelector: {}
+      ingress:
+      - from: [{ipBlock: {cidr: 10.0.0.0/24, except: [10.0.1.0/28]}}]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: bad-operator, namespace: shop}
+    spec:
+      podSelector:
+        matchExpressions: [{key: app, operator: Equals, values: [web]}]
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata: {name: zero-port, namespace: shop}
+    spec: {selector: {app: web}, ports: [{port: 0}]}
   want:
     workloads:
     - {key: k8s:apps/Deployment/other/one, kind: k8s:apps/Deployment, namespace: other, name: one, podLabels: {app: one}}
@@ -39,6 +67,18 @@ sources:
     - {key: k8s:apps/Deployment/shop/client, kind: k8s:apps/Deployment, namespace: shop, name: client, podLabels: {app: client}}
     - {key: k8s:apps/Deployment/shop/web, kind: k8s:apps/Deployment, namespace: shop, name: web, podLabels: {app: web}}
     problems:
+    - reason: object-invalid
+      subject: k8s:core/Service/shop/zero-port
+      origin: {locator: "spec.ports[0].port"}
+    - reason: object-invalid
+      subject: k8s:networking.k8s.io/NetworkPolicy/shop/bad-operator
+      origin: {locator: "spec.podSelector.matchExpressions[0].operator"}
+    - reason: object-invalid
+      subject: k8s:networking.k8s.io/NetworkPolicy/shop/end-below-port
+      origin: {locator: "spec.ingress[0].ports[0].endPort"}
+    - reason: object-invalid
+      subject: k8s:networking.k8s.io/NetworkPolicy/shop/except-outside
+      origin: {locator: "spec.ingress[0].from[0].ipBlock.except[0]"}
     - reason: object-invalid
       subject: k8s:networking.k8s.io/NetworkPolicy/shop/typo
       origin: {}

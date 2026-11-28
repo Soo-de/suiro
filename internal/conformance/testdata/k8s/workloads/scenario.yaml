@@ -83,6 +83,16 @@ sources:
     metadata: {name: migrate, namespace: default}
     spec: {template: {spec: {containers: [{name: migrate}], restartPolicy: Never}}}
     ---
+    apiVersion: batch/v1
+    kind: Job
+    metadata: {name: reindex, namespace: default}
+    spec:
+      manualSelector: true
+      selector: {matchLabels: {app: reindex}}
+      template:
+        metadata: {labels: {app: reindex}}
+        spec: {containers: [{name: reindex}], restartPolicy: Never}
+    ---
     apiVersion: apps/v1
     kind: DaemonSet
     metadata: {name: node-agent, namespace: default}
@@ -137,7 +147,12 @@ sources:
     - {key: k8s:apps/ReplicaSet/default/frontend, kind: k8s:apps/ReplicaSet, namespace: default, name: frontend, podLabels: {tier: frontend}}
     - {key: k8s:apps/StatefulSet/default/db, kind: k8s:apps/StatefulSet, namespace: default, name: db, podLabels: {app: db}}
     - {key: k8s:batch/CronJob/default/hello, kind: k8s:batch/CronJob, namespace: default, name: hello}
-    - {key: k8s:batch/Job/default/migrate, kind: k8s:batch/Job, namespace: default, name: migrate}
+    - key: k8s:batch/Job/default/migrate
+      kind: k8s:batch/Job
+      namespace: default
+      name: migrate
+      podLabels: {job-name: migrate, batch.kubernetes.io/job-name: migrate}
+    - {key: k8s:batch/Job/default/reindex, kind: k8s:batch/Job, namespace: default, name: reindex, podLabels: {app: reindex}}
     - key: k8s:core/Pod/default/nginx
       kind: k8s:core/Pod
       namespace: default

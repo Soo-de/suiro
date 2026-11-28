@@ -1,0 +1,54 @@
+name: np-selector-expressions
+oracle: "Kubernetes, Labels and Selectors, Set-based requirement; NetworkPolicySpec.podSelector"
+sources:
+- id: shop/app
+  kind: git
+  namespace: default
+  manifests: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: guarded, namespace: default}
+    spec:
+      podSelector:
+        matchExpressions:
+        - {key: tier, operator: In, values: [db, cache]}
+        - {key: env, operator: NotIn, values: [dev]}
+      policyTypes: [Ingress]
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: db, namespace: default}
+    spec: {template: {metadata: {labels: {tier: db, env: prod}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: db-dev, namespace: default}
+    spec: {template: {metadata: {labels: {tier: db, env: dev}}, spec: {containers: [{name: app}]}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: web, namespace: default}
+    spec: {template: {metadata: {labels: {tier: web}}, spec: {containers: [{name: app}]}}}
+  want:
+    workloads:
+    - {key: k8s:apps/Deployment/default/db, kind: k8s:apps/Deployment, namespace: default, name: db, podLabels: {tier: db, env: prod}}
+    - {key: k8s:apps/Deployment/default/db-dev, kind: k8s:apps/Deployment, namespace: default, name: db-dev, podLabels: {tier: db, env: dev}}
+    - {key: k8s:apps/Deployment/default/web, kind: k8s:apps/Deployment, namespace: default, name: web, podLabels: {tier: web}}
+    gates:
+    - id: k8s:networking.k8s.io/NetworkPolicy/default/guarded#ingress
+      layer: kubernetes
+      type: filter
+      direction: ingress
+      semantics: {stateful: true, isolating: true}
+      target:
+        pods:
+          namespace: default
+          selector:
+            matchExpressions:
+            - {key: tier, operator: In, values: [db, cache]}
+            - {key: env, operator: NotIn, values: [dev]}
+      object: k8s:networking.k8s.io/NetworkPolicy/default/guarded
+paths:
+- {key: "k8s:apps/Deployment/default/web → k8s:apps/Deployment/default/db : tcp/0-65535", verdict: deny}
+- {key: "k8s:apps/Deployment/default/web → k8s:apps/Deployment/default/db-dev : tcp/0-65535", verdict: allow}
+- {key: "k8s:apps/Deployment/default/db → k8s:apps/Deployment/default/web : tcp/0-65535", verdict: allow}

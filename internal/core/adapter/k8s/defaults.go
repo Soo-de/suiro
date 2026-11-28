@@ -11,6 +11,10 @@ const (
 	// namespaceNameLabel is set on every Namespace to its name, over any
 	// written value.
 	namespaceNameLabel = "kubernetes.io/metadata.name"
+	// jobNameLabel and batchJobNameLabel are set to the Job's name on the pods
+	// of a Job without a manual selector.
+	jobNameLabel      = "job-name"
+	batchJobNameLabel = "batch.kubernetes.io/job-name"
 )
 
 // The Service types of the API.
@@ -27,6 +31,17 @@ func withDefault(written, def string) string {
 		return def
 	}
 	return written
+}
+
+// withJobLabels returns labels, never nil, with the Job name labels set to
+// name over any written value.
+func withJobLabels(labels map[string]string, name string) map[string]string {
+	if labels == nil {
+		labels = make(map[string]string, 2)
+	}
+	labels[jobNameLabel] = name
+	labels[batchJobNameLabel] = name
+	return labels
 }
 
 // defaultPolicyTypes is a NetworkPolicy's policyTypes when none are written.
