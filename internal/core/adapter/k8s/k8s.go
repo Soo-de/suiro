@@ -27,8 +27,9 @@ type adapter struct{ kind model.SourceKind }
 
 func (a adapter) Kind() model.SourceKind { return a.kind }
 
-// Translate makes one pass over the objects, so its cost is linear in the
-// size of the snapshot, plus the sorting of the result.
+// Translate makes two passes over the objects, a check of their kinds and the
+// translation, so its cost is linear in the size of the snapshot, plus the
+// sorting of the result.
 func (a adapter) Translate(ctx context.Context, s model.Snapshot) (model.Fragment, error) {
 	fail := func(err error) (model.Fragment, error) {
 		return model.Fragment{}, fmt.Errorf("k8s: translate %s: %w", s.Key.Source, err)
