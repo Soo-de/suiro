@@ -128,12 +128,34 @@ func checkRequirement(r model.LabelRequirement, locator string) string {
 }
 
 // parseCIDR returns s as a masked prefix, and false when s is not a CIDR.
+// Like the API server, it reads an IPv4 octet with leading zeros as decimal.
 func parseCIDR(s string) (netip.Prefix, bool) {
-	p, err := netip.ParsePrefix(s)
+	p, err := netip.ParsePrefix(trimOctetZeros(s))
 	if err != nil {
 		return netip.Prefix{}, false
 	}
 	return p.Masked(), true
+}
+
+// trimOctetZeros removes the leading zeros netip rejects from the dotted IPv4
+// part of a CIDR, alone or ending an IPv6 address. The rest stays as written.
+func trimOctetZeros(s string) string {
+	address, bits, found := strings.Cut(s, "/")
+	if !found || !strings.Contains(address, ".") {
+		return s
+	}
+	start := strings.LastIndexByte(address, ':') + 1
+	octets := strings.Split(address[start:], ".")
+	for i, octet := range octets {
+		if trimmed := strings.TrimLeft(octet, "0"); trimmed != octet {
+			// An octet of zeros only keeps one; "0x1" stays invalid as "x1".
+			if trimmed == "" {
+				trimmed = "0"
+			}
+			octets[i] = trimmed
+		}
+	}
+	return address[:start] + strings.Join(octets, ".") + "/" + bits
 }
 
 // strictSubset reports whether inner lies inside outer and is smaller.
