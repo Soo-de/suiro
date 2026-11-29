@@ -121,6 +121,7 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 type prepared struct {
 	merged
 	profile model.ClusterProfile
+	labels  namespaceSources
 }
 
 // check errors for a Bundle this build cannot analyze at all.
@@ -152,6 +153,9 @@ func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, erro
 		return nil, err
 	}
 	p.profile = profile
+	p.problems = append(p.problems, problems...)
+	labels, problems := namespaceLabels(b, fragments, p.merged, profile)
+	p.labels = labels
 	p.problems = append(p.problems, problems...)
 	return p, nil
 }
