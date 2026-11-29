@@ -108,7 +108,8 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 	if err != nil {
 		return fail(err)
 	}
-	if err := ctx.Err(); err != nil {
+	paths, reached, err := p.paths(ctx, a.opts.Limits)
+	if err != nil {
 		return fail(err)
 	}
 	out := a.envelope(b)
@@ -116,10 +117,8 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 	for _, n := range p.nodes {
 		out.Endpoints = append(out.Endpoints, n.Endpoint)
 	}
-	for _, q := range p.computedPairs() {
-		out.Paths = append(out.Paths, p.evaluatePair(p.nodes[q.source], p.nodes[q.destination])...)
-	}
-	out.Problems, out.Status = report(p.problems)
+	out.Paths = append(out.Paths, paths...)
+	out.Problems, out.Status = report(append(p.problems, reached...))
 	return out, nil
 }
 
