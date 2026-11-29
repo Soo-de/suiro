@@ -1,9 +1,14 @@
 package core
 
 import (
+	"context"
 	"encoding/binary"
+	"fmt"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -34,6 +39,137 @@ func (p *prepared) computedPairs() []pair {
 			}
 		}
 	}
+	return out
+}
+
+// paths returns the paths of every computed pair in canonical order (step 4)
+// and one problem per limit reached. Pairs are evaluated in parallel; which
+// are cut off does not depend on scheduling. It returns ctx's error, and no
+// paths, once ctx is done. Beyond the pairs' own cost (see evaluatePair) it
+// is O(endpoints² + paths).
+func (p *prepared) paths(ctx context.Context, limits model.Limits) ([]model.Path, []sourced, error) {
+	pairs := p.computedPairs()
+	cut := make([]bool, len(pairs))
+	need := make([]int, len(pairs))
+	err := parallel(ctx, len(pairs), func(i int) {
+		s, d := p.nodes[pairs[i].source], p.nodes[pairs[i].destination]
+		cut[i] = p.needs.rules > limits.Rules || s.cutOff || d.cutOff
+		if !cut[i] {
+			need[i] = evaluations(s, d)
+		}
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	over := spend(limits.Evaluations, need, cut)
+
+	results := make([][]model.Path, len(pairs))
+	ranges := make([]int, len(pairs))
+	err = parallel(ctx, len(pairs), func(i int) {
+		s, d := p.nodes[pairs[i].source], p.nodes[pairs[i].destination]
+		if !cut[i] {
+			results[i] = p.evaluatePair(s, d)
+			ranges[i] = len(results[i])
+		}
+		if cut[i] || ranges[i] > limits.PortRangesPerPair {
+			results[i] = p.cutOffPaths(s, d)
+		}
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	mostRanges := 0
+	for _, n := range ranges {
+		mostRanges = max(mostRanges, n)
+	}
+	return slices.Concat(results...), limitProblems(limits, p.needs, mostRanges, over), nil
+}
+
+// parallel calls do for every index below n, on up to GOMAXPROCS goroutines.
+// It stops starting calls once ctx is done and then returns ctx's error.
+func parallel(ctx context.Context, n int, do func(i int)) error {
+	var next atomic.Int64
+	var workers sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), n) {
+		workers.Go(func() {
+			for ctx.Err() == nil {
+				i := int(next.Add(1)) - 1
+				if i >= n {
+					return
+				}
+				do(i)
+			}
+		})
+	}
+	workers.Wait()
+	return ctx.Err()
+}
+
+// evaluations is the chain evaluations a pair needs: every port range its
+// rules cut, before equal neighbors are merged, times its class pairs.
+func evaluations(s, d *node) int {
+	ranges := 0
+	for _, starts := range portCuts(s, d) {
+		ranges += len(starts)
+	}
+	return ranges * len(s.Classes) * len(d.Classes)
+}
+
+// spend gives the budget to the pairs not yet cut off, in order. The first
+// that does not fit and every later one are cut off; it then returns the
+// evaluations needed up to that pair, else 0.
+func spend(budget int, need []int, cut []bool) int {
+	spent := 0
+	for i, n := range need {
+		if cut[i] {
+			continue
+		}
+		if n > budget-spent {
+			for j := i; j < len(cut); j++ {
+				cut[j] = true
+			}
+			return spent + n
+		}
+		spent += n
+	}
+	return 0
+}
+
+// cutOffPaths are the paths a pair gets in place of its own once a limit cuts
+// it off: every port of each protocol, Unknown.
+func (p *prepared) cutOffPaths(s, d *node) []model.Path {
+	reasons := union([]model.ReasonCode{model.ReasonAnalysisLimit}, p.overrides.input.of(s, d))
+	out := make([]model.Path, len(pathProtocols))
+	for i, protocol := range pathProtocols {
+		out[i] = model.Path{
+			Key: model.PathKey{
+				Source: s.Key, Destination: d.Key,
+				Ports: model.PortRange{Protocol: protocol, From: 0, To: lastPort},
+			},
+			Verdict: model.Unknown,
+			Reasons: slices.Clone(reasons),
+		}
+	}
+	return out
+}
+
+// limitProblems is one problem per limit the input exceeds; evaluations is 0
+// when every pair fit the budget.
+func limitProblems(limits model.Limits, needs limitNeeds, portRanges, evaluations int) []sourced {
+	var out []sourced
+	reached := func(name string, limit, need int, format string) {
+		if need > limit {
+			out = append(out, sourced{Problem: model.Problem{
+				Reason: model.ReasonAnalysisLimit, Subject: name,
+				Message: fmt.Sprintf("limit %d; "+format, limit, need),
+			}})
+		}
+	}
+	reached("endpoints", limits.Endpoints, needs.endpoints, "the input has %d endpoints")
+	reached("rules", limits.Rules, needs.rules, "the input has %d filter rules")
+	reached("prefixesPerEndpoint", limits.PrefixesPerEndpoint, needs.prefixes, "an endpoint needs %d")
+	reached("portRangesPerPair", limits.PortRangesPerPair, portRanges, "a pair needs %d")
+	reached("evaluations", limits.Evaluations, evaluations, "the input needs at least %d")
 	return out
 }
 
