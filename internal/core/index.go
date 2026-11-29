@@ -207,18 +207,26 @@ func (p *prepared) unresolvedPorts(egress []*rule) []sourced {
 		for name := range n.ports {
 			declared[name] = true
 		}
-		for _, r := range n.ingress.rules {
-			for _, name := range r.namedOnce() {
-				if _, ok := n.ports[name]; !ok {
-					out = append(out, r.unresolved(name, "workload "+string(n.Key)+" declares no"))
-				}
-			}
-		}
+		out = append(out, n.undeclaredIngress()...)
 	}
 	for _, r := range egress {
 		for _, name := range r.namedOnce() {
 			if !declared[name] {
 				out = append(out, r.unresolved(name, "no workload declares a"))
+			}
+		}
+	}
+	return out
+}
+
+// undeclaredIngress warns for each named port of an ingress rule selecting
+// the workload that it does not declare.
+func (n *node) undeclaredIngress() []sourced {
+	var out []sourced
+	for _, r := range n.ingress.rules {
+		for _, name := range r.namedOnce() {
+			if _, ok := n.ports[name]; !ok {
+				out = append(out, r.unresolved(name, "workload "+string(n.Key)+" declares no"))
 			}
 		}
 	}
