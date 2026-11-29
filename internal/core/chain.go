@@ -84,7 +84,7 @@ func (p *prepared) newSide(target, far *node, step filterStep) *side {
 	case len(unsupported) > 0:
 		r := stepUnknown(unsupported...)
 		s.settled = &r
-	case p.profile.NetworkPolicyEnforcement == model.ToggleOff || step.members == 0:
+	case p.profile.NetworkPolicyEnforcement == model.ToggleOff || len(step.gates) == 0:
 		s.settled = &stepPass
 	case onHostNetwork(target) || onHostNetwork(far):
 		r := stepUnknown(model.ReasonHostNetwork)

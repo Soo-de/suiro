@@ -45,23 +45,14 @@ func (p *prepared) computedPairs() []pair {
 // paths returns the paths of every computed pair in canonical order (step 4)
 // and one problem per limit reached. Pairs are evaluated in parallel; which
 // are cut off does not depend on scheduling. It returns ctx's error, and no
-// paths, once ctx is done. Beyond the pairs' own cost (see evaluatePair) it
-// is O(endpoints² + paths).
+// paths, once ctx is done. Beyond the pairs' own cost (see spans) it is
+// O(endpoints² + paths).
 func (p *prepared) paths(ctx context.Context, limits model.Limits) ([]model.Path, []sourced, error) {
 	pairs := p.computedPairs()
-	cut := make([]bool, len(pairs))
-	need := make([]int, len(pairs))
-	err := parallel(ctx, len(pairs), func(i int) {
-		s, d := p.nodes[pairs[i].source], p.nodes[pairs[i].destination]
-		cut[i] = p.needs.rules > limits.Rules || s.cutOff || d.cutOff
-		if !cut[i] {
-			need[i] = evaluations(s, d)
-		}
-	})
+	cut, over, err := p.plan(ctx, pairs, limits)
 	if err != nil {
 		return nil, nil, err
 	}
-	over := spend(limits.Evaluations, need, cut)
 
 	results := make([][]model.Path, len(pairs))
 	ranges := make([]int, len(pairs))
@@ -83,6 +74,27 @@ func (p *prepared) paths(ctx context.Context, limits model.Limits) ([]model.Path
 		mostRanges = max(mostRanges, n)
 	}
 	return slices.Concat(results...), limitProblems(limits, p.needs, mostRanges, over), nil
+}
+
+// plan says which of pairs a limit cuts off before they are evaluated, and
+// the evaluations needed up to the first that the budget does not fit (0
+// when all fit). A pair's cut depends only on the pairs before it, so a
+// prefix of the computed pairs gives the same answers as all of them. It
+// returns ctx's error once ctx is done. O(Σ portCuts over pairs).
+func (p *prepared) plan(ctx context.Context, pairs []pair, limits model.Limits) (cut []bool, over int, err error) {
+	cut = make([]bool, len(pairs))
+	need := make([]int, len(pairs))
+	err = parallel(ctx, len(pairs), func(i int) {
+		s, d := p.nodes[pairs[i].source], p.nodes[pairs[i].destination]
+		cut[i] = p.needs.rules > limits.Rules || s.cutOff || d.cutOff
+		if !cut[i] {
+			need[i] = evaluations(s, d)
+		}
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return cut, spend(limits.Evaluations, need, cut), nil
 }
 
 // parallel calls do for every index below n, on up to GOMAXPROCS goroutines.
@@ -196,7 +208,7 @@ func pairRules(s, d *node) []*rule {
 // mismatchesOf returns the ports of d that a port mismatch cuts out on the
 // way from s: none unless some policy guards the egress of s.
 func mismatchesOf(s, d *node) []portNumber {
-	if s.egress.members == 0 {
+	if len(s.egress.gates) == 0 {
 		return nil
 	}
 	return d.mismatched
@@ -363,6 +375,19 @@ func sign(b *strings.Builder, s stepResult) {
 	b.WriteByte(';')
 }
 
+// classSteps are the steps of source class i toward destination class j in
+// path order; a nil step does not apply.
+func (e *evaluation) classSteps(g groupResult, i, j int) [4]*stepResult {
+	var egress, ingress *stepResult
+	if g.egress != nil {
+		egress = &g.egress[j]
+	}
+	if g.ingress != nil {
+		ingress = &g.ingress[i]
+	}
+	return [...]*stepResult{e.before, egress, ingress, e.after}
+}
+
 // summary is the path of one range, without its key, from the pair's steps:
 // the class pairs in pair order, source class first. O(class pairs).
 func (e *evaluation) summary(g groupResult) model.Path {
@@ -371,14 +396,7 @@ func (e *evaluation) summary(g groupResult) model.Path {
 	var reasons []model.ReasonCode
 	for i := range sources {
 		for j := range destinations {
-			var egress, ingress *stepResult
-			if g.egress != nil {
-				egress = &g.egress[j]
-			}
-			if g.ingress != nil {
-				ingress = &g.ingress[i]
-			}
-			steps := [...]*stepResult{e.before, egress, ingress, e.after}
+			steps := e.classSteps(g, i, j)
 			outcome := chain(steps[:]...)
 			outcomes = append(outcomes, outcome)
 			if outcome == letterUndetermined {
@@ -431,18 +449,27 @@ func verdict(outcomes []byte) model.Verdict {
 	return model.Unknown
 }
 
-// evaluatePair returns the paths from s to d: tcp then udp, each cut only
+// span is a port range whose steps all have the same outcomes and reasons.
+type span struct {
+	ports model.PortRange
+	group groupResult
+	// covered are the rule sets of the ranges merged into the span, kept
+	// only on request.
+	covered []bitset
+}
+
+// spans returns the port ranges of the pair: tcp then udp, each cut only
 // where some step differs. Each distinct set of covering rules is evaluated
 // once, so its cost is O(r² + g × classes × r) in the pair's r rules and g
-// distinct sets.
-func (p *prepared) evaluatePair(s, d *node) []model.Path {
-	e := p.newEvaluation(s, d)
+// distinct sets. keep records each span's rule sets.
+func (e *evaluation) spans(keep bool) []span {
+	s, d := e.source, e.destination
 	rules := pairRules(s, d)
 	cuts := portCuts(s, d)
 	groups := map[string]groupResult{}
-	var out []model.Path
+	var out []span
 	for i, protocol := range pathProtocols {
-		previous := ""
+		first := len(out)
 		for j, covered := range coverage(protocol, cuts[i], rules, s, d) {
 			key := covered.key()
 			g, ok := groups[key]
@@ -454,18 +481,27 @@ func (p *prepared) evaluatePair(s, d *node) []model.Path {
 			if j+1 < len(cuts[i]) {
 				to = uint16(cuts[i][j+1] - 1) //nolint:gosec // one below a port
 			}
-			if j > 0 && g.signature == previous {
-				out[len(out)-1].Key.Ports.To = to
-				continue
+			if len(out) > first && g.signature == out[len(out)-1].group.signature {
+				out[len(out)-1].ports.To = to
+			} else {
+				out = append(out, span{ports: model.PortRange{Protocol: protocol, From: from, To: to}, group: g})
 			}
-			previous = g.signature
-			path := e.summary(g)
-			path.Key = model.PathKey{
-				Source: s.Key, Destination: d.Key,
-				Ports: model.PortRange{Protocol: protocol, From: from, To: to},
+			if keep {
+				out[len(out)-1].covered = append(out[len(out)-1].covered, covered)
 			}
-			out = append(out, path)
 		}
+	}
+	return out
+}
+
+// evaluatePair returns the paths from s to d, one per span.
+func (p *prepared) evaluatePair(s, d *node) []model.Path {
+	e := p.newEvaluation(s, d)
+	spans := e.spans(false)
+	out := make([]model.Path, len(spans))
+	for i, sp := range spans {
+		out[i] = e.summary(sp.group)
+		out[i].Key = model.PathKey{Source: s.Key, Destination: d.Key, Ports: sp.ports}
 	}
 	return out
 }

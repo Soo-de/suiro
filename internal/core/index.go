@@ -14,6 +14,8 @@ type rule struct {
 	ports []model.PortRange
 	named []model.NamedPort
 	peers []peer
+	// gate is the filter gate the rule belongs to.
+	gate model.GateID
 	// object and origin are the policy and the place of the rule in it.
 	object model.ObjectKey
 	origin model.Origin
@@ -37,9 +39,9 @@ type block struct {
 
 // filterStep is the policies of one direction that select one workload.
 type filterStep struct {
-	// members counts the policies; one without rules still isolates.
-	members int
-	rules   []*rule
+	// gates are the policies in ID order; one without rules still isolates.
+	gates []model.GateOrigin
+	rules []*rule
 }
 
 // cniVPC is the ClusterProfile.CNI of the AWS VPC CNI.
@@ -103,13 +105,14 @@ func (p *prepared) indexTargets(space sets.Space) (egress []*rule) {
 type policy struct {
 	direction model.Direction
 	selector  model.LabelSelector
+	origin    model.GateOrigin
 	rules     []*rule
 }
 
 func (x *podIndex) policy(g model.Gate) policy {
-	out := policy{direction: g.Direction, selector: g.Target.Pods.Selector}
+	out := policy{direction: g.Direction, selector: g.Target.Pods.Selector, origin: gateOrigin(g)}
 	for _, r := range g.Rules {
-		compiled := &rule{ports: r.Ports, named: r.NamedPorts, object: g.Object, origin: r.Origin}
+		compiled := &rule{ports: r.Ports, named: r.NamedPorts, gate: g.ID, object: g.Object, origin: r.Origin}
 		for _, q := range r.Peers {
 			c := peer{Peer: q}
 			if q.Prefix.IsValid() {
@@ -120,6 +123,10 @@ func (x *podIndex) policy(g model.Gate) policy {
 		out.rules = append(out.rules, compiled)
 	}
 	return out
+}
+
+func gateOrigin(g model.Gate) model.GateOrigin {
+	return model.GateOrigin{ID: g.ID, Object: g.Object, Origin: g.Origin}
 }
 
 // block returns what the ipBlock of q matches, computed once per distinct
@@ -172,7 +179,7 @@ func (n *node) selectPolicies(policies []policy) {
 		if q.direction == model.Egress {
 			step = &n.egress
 		}
-		step.members++
+		step.gates = append(step.gates, q.origin)
 		step.rules = append(step.rules, q.rules...)
 	}
 }

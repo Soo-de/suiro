@@ -28,6 +28,8 @@ type node struct {
 	// slot is the network class slot of a network endpoint's first class (see
 	// block).
 	slot int
+	// serviceGates are the gates of Endpoint.Services, in the same order.
+	serviceGates []model.GateOrigin
 	// ports are a workload's named container ports.
 	ports           map[namedPortKey]uint16
 	ingress, egress filterStep
@@ -112,13 +114,14 @@ func workloadNodes(space sets.Space, m merged, podCIDRs []netip.Prefix) []*node 
 	out := make([]*node, len(m.workloads))
 	for i := range m.workloads {
 		w := &m.workloads[i]
-		out[i] = &node{workload: w, Endpoint: model.Endpoint{
+		selecting, serviceGates := endpointServices(w, services[w.Namespace])
+		out[i] = &node{workload: w, serviceGates: serviceGates, Endpoint: model.Endpoint{
 			Key:       w.Key,
 			Kind:      model.EndpointKindWorkload,
 			Name:      w.Name,
 			Namespace: w.Namespace,
 			Labels:    maps.Clone(w.PodLabels),
-			Services:  endpointServices(w, services[w.Namespace]),
+			Services:  selecting,
 			Classes:   []model.PlacementClass{{Name: model.ClassCluster, Addresses: slices.Clone(pods)}},
 			Source:    w.source,
 			Object:    model.ObjectKey(w.Key),
@@ -128,9 +131,13 @@ func workloadNodes(space sets.Space, m merged, podCIDRs []netip.Prefix) []*node 
 }
 
 // endpointServices returns the Services among gates that select w, sorted by
-// name, with their target ports resolved for w.
-func endpointServices(w *workload, gates []model.Gate) []model.EndpointService {
-	var out []model.EndpointService
+// name, with their target ports resolved for w, and the gate of each.
+func endpointServices(w *workload, gates []model.Gate) ([]model.EndpointService, []model.GateOrigin) {
+	type selected struct {
+		service model.EndpointService
+		gate    model.GateOrigin
+	}
+	var found []selected
 	labels := labelView{labels: w.PodLabels}
 	names := portNames(w)
 	for _, g := range gates {
@@ -141,10 +148,17 @@ func endpointServices(w *workload, gates []model.Gate) []model.EndpointService {
 		if _, namespace, object, err := g.Object.Parse(); err == nil {
 			name = namespace + "/" + object
 		}
-		out = append(out, model.EndpointService{Name: name, Mappings: resolveMappings(g.Mappings, names)})
+		service := model.EndpointService{Name: name, Mappings: resolveMappings(g.Mappings, names)}
+		found = append(found, selected{service, gateOrigin(g)})
 	}
-	slices.SortStableFunc(out, func(a, b model.EndpointService) int { return cmp.Compare(a.Name, b.Name) })
-	return out
+	slices.SortStableFunc(found, func(a, b selected) int { return cmp.Compare(a.service.Name, b.service.Name) })
+	var out []model.EndpointService
+	var origins []model.GateOrigin
+	for _, f := range found {
+		out = append(out, f.service)
+		origins = append(origins, f.gate)
+	}
+	return out, origins
 }
 
 // resolveMappings returns the mappings with each target port resolved against
