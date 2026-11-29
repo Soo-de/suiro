@@ -21,9 +21,9 @@ var ErrVersion = errors.New("core: bundle of another schema or algorithm version
 
 // NewAnalyzer returns the Analyzer that translates each snapshot with the
 // adapter of its kind, builds every set from a Space that newSpace returns
-// (one per worker of each analysis, see sets.Space) and runs under opts. It
-// errors when an adapter is nil, two adapters share a Kind, newSpace is nil,
-// or a limit in opts is not positive.
+// (one per analysis, before pairs run in parallel, see sets.Space) and runs
+// under opts. It errors when an adapter is nil, two adapters share a Kind,
+// newSpace is nil, or a limit in opts is not positive.
 func NewAnalyzer(adapters []Adapter, newSpace func() sets.Space, opts Options) (Analyzer, error) {
 	byKind := make(map[model.SourceKind]Adapter, len(adapters))
 	for i, a := range adapters {
