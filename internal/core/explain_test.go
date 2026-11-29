@@ -393,3 +393,506 @@ func TestExplainDeterministicAndLeavesTheBundleAlone(t *testing.T) {
 		t.Error("Explain changed its Bundle")
 	}
 }
+
+// npID is the GateID of a NetworkPolicy of namespace "default".
+func npID(name string, d model.Direction) model.GateID {
+	return model.GateID("k8s:networking.k8s.io/NetworkPolicy/default/" + name + "#" + string(d))
+}
+
+func svcID(name string) model.GateID { return model.GateID("k8s:core/Service/default/" + name) }
+
+func ids(list ...model.GateID) []model.GateID { return list }
+
+// rule names a deciding rule by its gate and locator.
+func rule(gate model.GateID, locator string) model.RuleRef {
+	return model.RuleRef{Gate: gate, Origin: model.Origin{Locator: locator}}
+}
+
+// filter is the Kubernetes filter step of one direction.
+func filter(d model.Direction, outcome model.Outcome, reason model.ReasonCode, members []model.GateID,
+	rules ...model.RuleRef) model.GateResult {
+	if members == nil {
+		members = []model.GateID{}
+	}
+	return model.GateResult{
+		Gate:    model.GateRef{Layer: model.LayerKubernetes, Type: model.GateFilter, Direction: d, Members: members},
+		Outcome: outcome, Reason: reason, Rules: rules,
+	}
+}
+
+// openStep is the step of a direction in which no policy selects the target.
+func openStep(d model.Direction) model.GateResult { return filter(d, model.Pass, "", nil) }
+
+func endpointStep(key model.EndpointKey, reason model.ReasonCode) model.GateResult {
+	return filter("", model.Undetermined, reason, ids(model.GateID("endpoint:"+string(key))))
+}
+
+func serviceStep(members []model.GateID, mappings ...model.MappingRef) model.GateResult {
+	return model.GateResult{
+		Gate:    model.GateRef{Layer: model.LayerKubernetes, Type: model.GateTransform, Members: members},
+		Outcome: model.Pass, Mappings: mappings,
+	}
+}
+
+// mapping is a TCP Service port with its resolved target port.
+func mapping(service, name string, port, target uint16, targetName string) model.MappingRef {
+	return model.MappingRef{Gate: svcID(service), Mapping: model.PortMapping{
+		Name: name, Protocol: model.ProtocolTCP, Port: port, TargetPort: target, TargetPortName: targetName}}
+}
+
+// bare reduces every rule's origin to its locator, after checking that it
+// names a file and line, and writes empty rules and mappings as nil.
+func bare(t testing.TB, gates []model.GateResult) []model.GateResult {
+	t.Helper()
+	out := []model.GateResult{}
+	for _, g := range gates {
+		var rules []model.RuleRef
+		for _, r := range g.Rules {
+			if r.Origin.Source == "" || r.Origin.File == "" || r.Origin.Line == 0 {
+				t.Errorf("rule %+v does not say where it is declared", r)
+			}
+			r.Origin = model.Origin{Locator: r.Origin.Locator}
+			rules = append(rules, r)
+		}
+		g.Rules = rules
+		if len(g.Mappings) == 0 {
+			g.Mappings = nil
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// explainAt explains the one path of b covering the port and checks it
+// against its summary.
+func explainAt(t testing.TB, b model.Bundle, source, destination model.EndpointKey, protocol model.Protocol,
+	port uint16) model.PathDetail {
+	t.Helper()
+	a := analyze(t, b)
+	p := at(t, a, source, destination, protocol, port)
+	d := explainLimits(t, b, roomy(), p.Key)
+	checkDetail(t, a, p, d)
+	return d
+}
+
+// wantSteps checks the steps of the TCP path covering the port, which has one
+// class pair.
+func wantSteps(t testing.TB, b model.Bundle, source, destination model.EndpointKey, port uint16,
+	expected ...model.GateResult) {
+	t.Helper()
+	d := explainAt(t, b, source, destination, model.ProtocolTCP, port)
+	if len(d.Classes) != 1 {
+		t.Fatalf("%s: %d classes, want 1", d.Key, len(d.Classes))
+	}
+	if got := bare(t, d.Classes[0].Gates); !reflect.DeepEqual(got, expected) {
+		t.Errorf("%s steps:\n got %+v\nwant %+v", d.Key, got, expected)
+	}
+}
+
+func lab(t testing.TB, docs ...string) model.Bundle {
+	t.Helper()
+	return app(t, testutil.LabProfile(), docs...)
+}
+
+func TestExplainFilterSteps(t *testing.T) {
+	in, eg := model.Ingress, model.Egress
+
+	t.Run("no policy", func(t *testing.T) {
+		b := lab(t, clientServer()...)
+		wantSteps(t, b, client, server, 80, openStep(eg), openStep(in))
+		wantSteps(t, b, client, model.EndpointInternet, 80, openStep(eg))
+		wantSteps(t, b, model.EndpointInternet, server, 80, openStep(in))
+		out, err := json.Marshal(explainAt(t, b, client, server, model.ProtocolTCP, 80))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(out, []byte(`"members":[]`)) || bytes.Contains(out, []byte("null")) ||
+			bytes.Contains(out, []byte("gateOrigins")) {
+			t.Errorf("JSON %s, want empty member lists and no gate origins", out)
+		}
+	})
+	t.Run("one allowing policy and a block", func(t *testing.T) {
+		b := lab(t, clientServer(ingressPorts("default", "in", "server", "{port: 80}"))...)
+		member := ids(npID("in", in))
+		wantSteps(t, b, client, server, 80, openStep(eg),
+			filter(in, model.Pass, "", member, rule(npID("in", in), "spec.ingress[0]")))
+		wantSteps(t, b, client, server, 81, openStep(eg), filter(in, model.Block, "", member))
+	})
+	t.Run("every allowing rule of both directions", func(t *testing.T) {
+		b := lab(t, clientServer(
+			policy("default", "b", "podSelector: {matchLabels: {app: server}}, policyTypes: [Ingress], "+
+				"ingress: [{ports: [{port: 80}]}, {ports: [{port: 90}]}, "+
+				"{from: [{podSelector: {}}], ports: [{port: 80}]}]"),
+			ingressPorts("default", "a", "server", "{port: 80}"),
+			egressPorts("default", "out", "client", "{port: 80}, {port: 90}"),
+		)...)
+		wantSteps(t, b, client, server, 80,
+			filter(eg, model.Pass, "", ids(npID("out", eg)), rule(npID("out", eg), "spec.egress[0]")),
+			filter(in, model.Pass, "", ids(npID("a", in), npID("b", in)),
+				rule(npID("a", in), "spec.ingress[0]"),
+				rule(npID("b", in), "spec.ingress[0]"),
+				rule(npID("b", in), "spec.ingress[2]")))
+	})
+	t.Run("rules matching part of a merged range", func(t *testing.T) {
+		b := lab(t, clientServer(
+			ingressPorts("default", "a", "server", "{port: 80}"),
+			ingressPorts("default", "b", "server", "{port: 81}"),
+		)...)
+		d := explainAt(t, b, client, server, model.ProtocolTCP, 80)
+		if d.Key.Ports.From != 80 || d.Key.Ports.To != 81 {
+			t.Fatalf("path %s, want the merged range 80-81", d.Key)
+		}
+		wantSteps(t, b, client, server, 81, openStep(eg),
+			filter(in, model.Pass, "", ids(npID("a", in), npID("b", in)),
+				rule(npID("a", in), "spec.ingress[0]"), rule(npID("b", in), "spec.ingress[0]")))
+	})
+}
+
+// undeterminedRules is a server whose ingress rules are undetermined for two
+// reasons toward the worker of namespace jobs, whose labels nothing declares.
+func undeterminedRules(t testing.TB, more ...string) model.Bundle {
+	t.Helper()
+	return lab(t, append([]string{
+		deploy("default", "server", "", ""), deploy("jobs", "worker", "", ""),
+		ingressFrom("default", "block", "server", "{ipBlock: {cidr: 10.0.0.0/8}}"),
+		ingressFrom("default", "labels", "server", "{namespaceSelector: {matchLabels: {team: x}}}"),
+		ingressFrom("default", "nobody", "server", "{podSelector: {matchLabels: {app: nobody}}}"),
+	}, more...)...)
+}
+
+func TestExplainUndeterminedRules(t *testing.T) {
+	in, eg, worker := model.Ingress, model.Egress, dep("jobs", "worker")
+	block, labels, nobody := npID("block", in), npID("labels", in), npID("nobody", in)
+
+	t.Run("two reasons", func(t *testing.T) {
+		b := undeterminedRules(t)
+		wantSteps(t, b, worker, server, 80, openStep(eg),
+			filter(in, model.Undetermined, model.ReasonIPBlockPodMatchUnknown, ids(block, labels, nobody),
+				rule(block, "spec.ingress[0]"), rule(labels, "spec.ingress[0]")))
+		d := explainAt(t, b, worker, server, model.ProtocolTCP, 80)
+		want := []model.ReasonCode{model.ReasonIPBlockPodMatchUnknown, model.ReasonNamespaceLabelsUnknown}
+		if !slices.Equal(d.Reasons, want) {
+			t.Errorf("reasons %v, want %v", d.Reasons, want)
+		}
+	})
+	t.Run("an allowing rule beside them", func(t *testing.T) {
+		b := undeterminedRules(t, ingressPorts("default", "web", "server", "{port: 80}"))
+		web := npID("web", in)
+		wantSteps(t, b, worker, server, 80, openStep(eg),
+			filter(in, model.Pass, "", ids(block, labels, nobody, web), rule(web, "spec.ingress[0]")))
+	})
+}
+
+func TestExplainOverrides(t *testing.T) {
+	in, eg := model.Ingress, model.Egress
+	allow := ingressPorts("default", "in", "server", "{port: 80}")
+	member := ids(npID("in", in))
+
+	t.Run("enforcement off", func(t *testing.T) {
+		p := testutil.LabProfile()
+		p.NetworkPolicyEnforcement = model.ToggleOff
+		b := app(t, p, clientServer(allow)...)
+		wantSteps(t, b, client, server, 80, openStep(eg), filter(in, model.Pass, "", member))
+	})
+	t.Run("enforcement unknown", func(t *testing.T) {
+		p := testutil.LabProfile()
+		p.NetworkPolicyEnforcement = model.ToggleUnknown
+		b := app(t, p, clientServer(allow)...)
+		wantSteps(t, b, client, server, 80, openStep(eg),
+			filter(in, model.Pass, "", member, rule(npID("in", in), "spec.ingress[0]")))
+		wantSteps(t, b, client, server, 81, openStep(eg),
+			filter(in, model.Undetermined, model.ReasonPolicyEnforcementUnknown, member))
+	})
+	t.Run("host network", func(t *testing.T) {
+		agent := dep("default", "agent")
+		b := lab(t, clientServer(hostDeploy("default", "agent"),
+			ingressPorts("default", "in", "agent", "{port: 80}"))...)
+		wantSteps(t, b, client, agent, 80, openStep(eg),
+			filter(in, model.Undetermined, model.ReasonHostNetwork, member))
+	})
+	t.Run("unsupported policy kind", func(t *testing.T) {
+		b := lab(t, deploy("calico", "c", "", ""), deploy("calico", "d", "", ""), calico,
+			policy("calico", "in", "podSelector: {matchLabels: {app: d}}, policyTypes: [Ingress], ingress: [{}]"))
+		wantSteps(t, b, dep("calico", "c"), dep("calico", "d"), 80,
+			filter(eg, model.Undetermined, model.ReasonPolicyKindUnsupported, nil),
+			filter(in, model.Undetermined, model.ReasonPolicyKindUnsupported,
+				ids("k8s:networking.k8s.io/NetworkPolicy/calico/in#ingress")))
+	})
+	t.Run("service port mismatch", func(t *testing.T) {
+		p := testutil.LabProfile()
+		p.CNI = "vpc-cni"
+		b := app(t, p, clientServer(
+			service("default", "api", "server", "{port: 80, targetPort: 8080}"),
+			egressPorts("default", "out", "client", "{port: 8080}"), allow)...)
+		// The ingress policy admits port 80 only, so it blocks whatever the
+		// egress step is.
+		wantSteps(t, b, client, server, 8080,
+			serviceStep(ids(svcID("api")), mapping("api", "", 80, 8080, "")),
+			filter(eg, model.Undetermined, model.ReasonServicePortMismatch, ids(npID("out", eg))),
+			filter(in, model.Block, "", member))
+	})
+}
+
+func TestExplainEndpointSteps(t *testing.T) {
+	in, eg := model.Ingress, model.Egress
+	lone, other := podKey("default", "lone"), podKey("default", "other")
+	b := lab(t, deploy("default", "server", "", ""), barePod("default", "lone"), barePod("default", "other"),
+		`apiVersion: v1
+kind: Service
+metadata: {name: public, namespace: default}
+spec: {type: LoadBalancer, selector: {app: lone}, ports: [{port: 80}]}`)
+	public := serviceStep(ids(svcID("public")), mapping("public", "", 80, 80, ""))
+	standalone := model.ReasonStandalonePod
+
+	// Every path here covers all ports, port 80 included.
+	wantSteps(t, b, model.EndpointInternet, lone, 80,
+		public, openStep(in), endpointStep(lone, model.ReasonAWSControllerEffect))
+	wantSteps(t, b, lone, server, 80, endpointStep(lone, standalone), openStep(eg), openStep(in))
+	wantSteps(t, b, server, lone, 80, public, openStep(eg), openStep(in), endpointStep(lone, standalone))
+	wantSteps(t, b, other, lone, 80, endpointStep(other, standalone), public, openStep(eg), openStep(in),
+		endpointStep(lone, standalone))
+	wantSteps(t, b, lone, model.EndpointInternet, 80, endpointStep(lone, standalone), openStep(eg))
+
+	d := explainAt(t, b, model.EndpointInternet, lone, model.ProtocolTCP, 80)
+	want := []model.ReasonCode{model.ReasonAWSControllerEffect, standalone}
+	if !slices.Equal(d.Reasons, want) {
+		t.Errorf("reasons %v, want %v", d.Reasons, want)
+	}
+}
+
+func TestExplainServiceStep(t *testing.T) {
+	in, eg := model.Ingress, model.Egress
+	both := ids(svcID("alt"), svcID("api"))
+
+	t.Run("only the mappings into the range", func(t *testing.T) {
+		b := lab(t, deploy("default", "client", "", ""),
+			deploy("default", "server", "", "{containerPort: 8080, name: http}"),
+			service("default", "api", "server", "{port: 80, targetPort: http}"),
+			service("default", "alt", "server", "{port: 8000, targetPort: 9000}"),
+			ingressPorts("default", "in", "server", "{port: 8080}, {port: 7000}, {port: 9000}"))
+		member := ids(npID("in", in))
+		allowed := filter(in, model.Pass, "", member, rule(npID("in", in), "spec.ingress[0]"))
+		api, alt := mapping("api", "", 80, 8080, "http"), mapping("alt", "", 8000, 9000, "")
+		wantSteps(t, b, client, server, 8080, serviceStep(both, api), openStep(eg), allowed)
+		wantSteps(t, b, client, server, 9000, serviceStep(both, alt), openStep(eg), allowed)
+		wantSteps(t, b, model.EndpointInternet, server, 8080, serviceStep(both, api), allowed)
+		wantSteps(t, b, client, server, 7000, openStep(eg), allowed)
+		wantSteps(t, b, client, server, 80, openStep(eg), filter(in, model.Block, "", member))
+	})
+	t.Run("every mapping of an uncut range, and no other protocol", func(t *testing.T) {
+		b := lab(t, clientServer(
+			service("default", "api", "server",
+				"{name: b, port: 81, targetPort: 8081}, {name: a, port: 80, targetPort: 8080}"),
+			service("default", "alt", "server", "{port: 90}"))...)
+		wantSteps(t, b, client, server, 1,
+			serviceStep(both, mapping("alt", "", 90, 90, ""), mapping("api", "a", 80, 8080, ""),
+				mapping("api", "b", 81, 8081, "")),
+			openStep(eg), openStep(in))
+		d := explainAt(t, b, client, server, model.ProtocolUDP, 80)
+		if got := bare(t, d.Classes[0].Gates); !reflect.DeepEqual(got, []model.GateResult{openStep(eg), openStep(in)}) {
+			t.Errorf("udp steps %+v, want no Service step", got)
+		}
+		// A path to a network endpoint has none.
+		wantSteps(t, b, server, model.EndpointInternet, 80, openStep(eg))
+	})
+	t.Run("undeclared target port name", func(t *testing.T) {
+		b := lab(t, clientServer(service("default", "api", "server", "{port: 80, targetPort: nothing}"))...)
+		wantSteps(t, b, client, server, 80, openStep(eg), openStep(in))
+	})
+	t.Run("each destination's own target port", func(t *testing.T) {
+		b := lab(t, namedPorts(`apiVersion: v1
+kind: Service
+metadata: {name: group, namespace: default}
+spec: {selector: {group: g}, ports: [{port: 80, targetPort: http}]}`)...)
+		for name, port := range map[string]uint16{"a": 8080, "b": 8081} {
+			wantSteps(t, b, client, dep("default", name), port,
+				serviceStep(ids(svcID("group")), mapping("group", "", 80, port, "http")), openStep(eg), openStep(in))
+		}
+	})
+}
+
+func TestExplainGateOrigins(t *testing.T) {
+	b := lab(t, clientServer(
+		service("default", "api", "server", "{port: 8080}"),
+		egressPorts("default", "out", "client", "{port: 8080}"),
+		ingressPorts("default", "in", "server", "{port: 8080}"),
+		ingressPorts("default", "unrelated", "client", "{port: 1}"),
+	)...)
+	fragment, err := k8s.New().Translate(context.Background(), b.Snapshots[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected []model.GateOrigin
+	for _, id := range ids(svcID("api"), npID("in", model.Ingress), npID("out", model.Egress)) {
+		i := slices.IndexFunc(fragment.Gates, func(g model.Gate) bool { return g.ID == id })
+		if i < 0 {
+			t.Fatalf("the adapter has no gate %s", id)
+		}
+		g := fragment.Gates[i]
+		expected = append(expected, model.GateOrigin{ID: g.ID, Object: g.Object, Origin: g.Origin})
+	}
+	d := explainAt(t, b, client, server, model.ProtocolTCP, 8080)
+	if !reflect.DeepEqual(d.GateOrigins, expected) {
+		t.Errorf("gate origins %+v, want %+v", d.GateOrigins, expected)
+	}
+}
+
+func TestExplainInputCoveredPath(t *testing.T) {
+	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, appSource, clientServer(denyIngress("default"))...), "default").
+		Problem(model.Problem{Reason: model.ReasonRenderFailed, Subject: string(appSource)}).Build(t)
+	d := explainAt(t, b, client, server, model.ProtocolTCP, 80)
+	if d.Verdict != model.Unknown || len(d.Classes) != 1 || d.Classes[0].Outcome != model.Undetermined {
+		t.Fatalf("detail %+v, want unknown", d)
+	}
+	want := []model.GateResult{openStep(model.Egress),
+		filter(model.Ingress, model.Block, "", ids(npID("deny-ingress", model.Ingress)))}
+	if got := bare(t, d.Classes[0].Gates); !reflect.DeepEqual(got, want) {
+		t.Errorf("steps %+v, want the evaluated ones %+v", got, want)
+	}
+}
+
+func TestExplainSplitClass(t *testing.T) {
+	eg := model.Egress
+	b := lab(t, clientServer(egressTo("out", "{cidr: 10.0.0.0/24}"))...)
+	d := explainAt(t, b, client, model.EndpointExternalPrivate, model.ProtocolTCP, 80)
+	if d.Verdict != model.PlacementDependent || len(d.Classes) != 2 {
+		t.Fatalf("detail %+v, want placement over two classes", d)
+	}
+	member := ids(npID("out", eg))
+	for i, want := range []model.GateResult{
+		filter(eg, model.Pass, "", member, rule(npID("out", eg), "spec.egress[0]")),
+		filter(eg, model.Block, "", member),
+	} {
+		c := d.Classes[i]
+		if got := bare(t, c.Gates); c.Outcome != want.Outcome || !reflect.DeepEqual(got, []model.GateResult{want}) {
+			t.Errorf("class %d: %s %+v, want %+v", i, c.Outcome, got, want)
+		}
+		if inside := slices.Equal(c.Pair.Destination.Addresses, pfx("10.0.0.0/24")); inside != (i == 0) {
+			t.Errorf("class %d holds %v", i, c.Pair.Destination.Addresses)
+		}
+	}
+}
+
+func TestExplainClassesOwnTheirLists(t *testing.T) {
+	b := lab(t, clientServer(
+		service("default", "api", "server", "{port: 80}"),
+		ingressPorts("default", "all", "server", "{port: 80}"),
+		ingressFrom("default", "block", "server", "{ipBlock: {cidr: 8.8.8.0/24}}"),
+	)...)
+	d := explainAt(t, b, model.EndpointInternet, server, model.ProtocolTCP, 80)
+	if len(d.Classes) != 2 {
+		t.Fatalf("%d classes, want 2", len(d.Classes))
+	}
+	for changed, other := range []int{1, 0} {
+		before, err := json.Marshal(d.Classes[other])
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries := 0
+		for _, g := range d.Classes[changed].Gates {
+			for i := range g.Gate.Members {
+				g.Gate.Members[i] = "changed"
+				entries++
+			}
+			for i := range g.Rules {
+				g.Rules[i] = model.RuleRef{Gate: "changed"}
+				entries++
+			}
+			for i := range g.Mappings {
+				g.Mappings[i] = model.MappingRef{Gate: "changed"}
+				entries++
+			}
+		}
+		after, err := json.Marshal(d.Classes[other])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entries == 0 || !bytes.Equal(before, after) {
+			t.Errorf("changing %d entries of class %d changed class %d:\n%s\n%s",
+				entries, changed, other, before, after)
+		}
+	}
+}
+
+// checkCutOff explains every cut-off path of b under limits and checks its
+// shape, then that every path agrees with its summary.
+func checkCutOff(t *testing.T, b model.Bundle, limits model.Limits) {
+	t.Helper()
+	a := analyzeLimits(t, b, limits)
+	an := newAnalyzerWith(t, adapters(), limits)
+	cuts := 0
+	for _, p := range a.Paths {
+		if !slices.Contains(p.Reasons, model.ReasonAnalysisLimit) {
+			continue
+		}
+		cuts++
+		d := explainLimits(t, b, limits, p.Key)
+		checkDetail(t, a, p, d)
+		if d.Verdict != model.Unknown || d.GateOrigins != nil || len(d.Classes) == 0 {
+			t.Errorf("%s: %+v, want an unknown path with classes and no gate origins", p.Key, d)
+		}
+		for _, c := range d.Classes {
+			if c.Outcome != model.Undetermined || c.Gates == nil || len(c.Gates) != 0 {
+				t.Errorf("%s: class %+v, want undetermined with an empty step list", p.Key, c)
+			}
+		}
+		out, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(out, []byte(`"gates":[]`)) {
+			t.Errorf("%s: JSON %s, want gates []", p.Key, out)
+		}
+		for _, other := range []model.PortRange{
+			{Protocol: model.ProtocolTCP, From: 80, To: 80},
+			{Protocol: model.ProtocolTCP, From: 0, To: 79},
+			{Protocol: model.ProtocolUDP, From: 1, To: 65535},
+		} {
+			k := p.Key
+			k.Ports = other
+			if _, err := tryExplain(context.Background(), t, an, b, k); !errors.Is(err, core.ErrNoPath) {
+				t.Errorf("%s: error %v, want ErrNoPath", k, err)
+			}
+		}
+		if t.Failed() {
+			t.FailNow()
+		}
+	}
+	if cuts == 0 {
+		t.Fatal("the case cuts no pair")
+	}
+	agree(t, b, limits, 1)
+}
+
+func TestExplainCutOffPairs(t *testing.T) {
+	split := egressTo("out", "{cidr: 10.0.0.0/24}", "{cidr: 192.168.1.0/24}")
+	for name, tt := range map[string]struct {
+		docs   []string
+		limits model.Limits
+	}{
+		"endpoints":   {limits: limited(func(l *model.Limits) { l.Endpoints = 3 })},
+		"rules":       {docs: []string{intoB(), split}, limits: limited(func(l *model.Limits) { l.Rules = 1 })},
+		"prefixes":    {docs: []string{split}, limits: limited(func(l *model.Limits) { l.PrefixesPerEndpoint = 1 })},
+		"port ranges": {docs: []string{intoB()}, limits: limited(func(l *model.Limits) { l.PortRangesPerPair = 3 })},
+		// The first pair takes 2 of 5 and the second needs 4.
+		"evaluations": {docs: []string{intoB()}, limits: limited(func(l *model.Limits) { l.Evaluations = 5 })},
+		// Ten pairs fit; the eleventh and twelfth do not.
+		"evaluations boundary": {limits: limited(func(l *model.Limits) { l.Evaluations = 21 })},
+	} {
+		t.Run(name, func(t *testing.T) { checkCutOff(t, twoWorkloads(t, tt.docs...), tt.limits) })
+	}
+}
+
+func TestExplainCutOffPairKeepsInputReasons(t *testing.T) {
+	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, appSource, deploy("default", "a", "", "")), "default").
+		Problem(model.Problem{Reason: model.ReasonRenderFailed, Subject: string(appSource)}).Build(t)
+	limits := limited(func(l *model.Limits) { l.Evaluations = 1 })
+	d := explainLimits(t, b, limits, pathKey(dep("default", "a"), model.EndpointInternet,
+		model.ProtocolUDP, 0, 65535))
+	want := []model.ReasonCode{model.ReasonAnalysisLimit, model.ReasonRenderFailed}
+	if d.Verdict != model.Unknown || !slices.Equal(d.Reasons, want) {
+		t.Errorf("%s %v, want unknown %v", d.Verdict, d.Reasons, want)
+	}
+}
