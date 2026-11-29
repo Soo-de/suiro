@@ -778,3 +778,146 @@ spec: {subnet: subnet-0123}`
 		t.Errorf("status %s", a.Status)
 	}
 }
+
+// A hostNetwork pod that a policy selects is Undetermined even when the
+// policy has no rule, which would deny an ordinary pod.
+func TestHostNetworkUnderDenyAll(t *testing.T) {
+	host := dep("default", "agent")
+	a := run(t, clientServer(hostDeploy("default", "agent"), policy("default", "deny",
+		"podSelector: {matchLabels: {app: agent}}, policyTypes: [Ingress, Egress]"))...)
+	for _, other := range []model.EndpointKey{client, server, model.EndpointInternet, model.EndpointExternalPrivate} {
+		wantAll(t, a, host, other, model.Unknown, model.ReasonHostNetwork)
+		wantAll(t, a, other, host, model.Unknown, model.ReasonHostNetwork)
+	}
+	wantAll(t, a, host, model.EndpointLinkLocal, model.Unknown, model.ReasonHostNetwork)
+	wantAll(t, a, client, server, model.Allow)
+}
+
+// An except narrows its own ipBlock only: another policy naming the same cidr
+// without it still allows the addresses.
+func TestExceptAppliesToItsOwnPolicy(t *testing.T) {
+	const (
+		holed = "{ipBlock: {cidr: 10.0.0.0/16, except: [10.0.1.0/24]}}"
+		whole = "{ipBlock: {cidr: 10.0.0.0/16}}"
+	)
+	egress := func(name, peer, ports string) string {
+		return policy("default", name, "podSelector: {matchLabels: {app: client}}, policyTypes: [Egress], "+
+			"egress: [{to: ["+peer+"], ports: ["+ports+"]}]")
+	}
+	ingress := func(name, peer, ports string) string {
+		return policy("default", name, "podSelector: {matchLabels: {app: server}}, policyTypes: [Ingress], "+
+			"ingress: [{from: ["+peer+"], ports: ["+ports+"]}]")
+	}
+	// The classes are the cidr outside the except, the except, and the rest
+	// of the network.
+	check := func(t *testing.T, a model.Analysis, source, destination model.EndpointKey) {
+		t.Helper()
+		for port, outcomes := range map[uint16]string{80: "PPB", 81: "PBB"} {
+			p := at(t, a, source, destination, model.ProtocolTCP, port)
+			if p.Verdict != model.PlacementDependent || p.Outcomes != outcomes {
+				t.Errorf("%s: %s %q, want placement %s", p.Key, p.Verdict, p.Outcomes, outcomes)
+			}
+		}
+	}
+	for name, names := range map[string][2]string{
+		"except listed first": {"a", "b"},
+		"except listed last":  {"b", "a"},
+	} {
+		t.Run(name+" egress", func(t *testing.T) {
+			a := run(t, clientServer(egress(names[0], holed, "{port: 80}, {port: 81}"),
+				egress(names[1], whole, "{port: 80}"))...)
+			check(t, a, client, model.EndpointExternalPrivate)
+		})
+		t.Run(name+" ingress", func(t *testing.T) {
+			a := run(t, clientServer(ingress(names[0], holed, "{port: 80}, {port: 81}"),
+				ingress(names[1], whole, "{port: 80}"))...)
+			check(t, a, model.EndpointExternalPrivate, server)
+		})
+	}
+}
+
+// The port mismatch affects the source's egress step alone, so a blocking
+// ingress policy still decides.
+func TestServicePortMismatchLeavesIngressAlone(t *testing.T) {
+	vpc := testutil.LabProfile()
+	vpc.CNI = "vpc-cni"
+	a := runWith(t, vpc, clientServer(
+		service("default", "api", "server", "{port: 80, targetPort: 8080}"),
+		egressPorts("default", "out", "client", "{port: 8080}"),
+		policy("default", "deny", "podSelector: {matchLabels: {app: server}}, policyTypes: [Ingress]"),
+	)...)
+	wantTCP(t, a, client, server, 8080, model.Deny)
+}
+
+// A peer that cannot match whatever the unknown labels are matches nothing.
+func TestUnknownLabelsInAPeerThatCannotMatch(t *testing.T) {
+	worker := dep("jobs", "worker")
+	for name, peer := range map[string]string{
+		"the name label does not hold": "{namespaceSelector: {matchLabels: " +
+			"{team: x, kubernetes.io/metadata.name: reports}}}",
+		"the name expression does not hold": "{namespaceSelector: {matchLabels: {team: x}, matchExpressions: " +
+			"[{key: kubernetes.io/metadata.name, operator: NotIn, values: [jobs]}]}}",
+		"the pod selector does not match": "{namespaceSelector: {matchLabels: {team: x}}, " +
+			"podSelector: {matchLabels: {app: nobody}}}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := run(t, deploy("default", "server", "", ""), deploy("jobs", "worker", "", ""),
+				ingressFrom("default", "in", "server", peer))
+			wantAll(t, a, worker, server, model.Deny)
+		})
+	}
+}
+
+func TestProfileLabelsKeepTheNameLabel(t *testing.T) {
+	a := labelled(t, "{matchLabels: {team: x, kubernetes.io/metadata.name: jobs}}",
+		map[string]map[string]string{"jobs": {"team": "x"}}, "", nil)
+	wantAll(t, a, dep("jobs", "worker"), server, model.Allow)
+}
+
+func TestNamedPortListedTwiceWarnsOnce(t *testing.T) {
+	for name, doc := range map[string]string{
+		"ingress": ingressPorts("default", "in", "server", "{port: metrics}, {port: metrics}"),
+		"egress":  egressPorts("default", "out", "client", "{port: metrics}, {port: metrics}"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := run(t, clientServer(doc)...)
+			if n := len(problems(a, model.ReasonNamedPortUnresolved)); n != 1 {
+				t.Errorf("%d named-port warnings, want 1: %+v", n, a.Problems)
+			}
+		})
+	}
+}
+
+// An unsupported policy kind comes first, then enforcement and member
+// policies, then the host network, then the rules.
+func TestFilterStepPrecedence(t *testing.T) {
+	off := testutil.LabProfile()
+	off.NetworkPolicyEnforcement = model.ToggleOff
+	host := dep("default", "agent")
+
+	t.Run("enforcement off over a mapped port", func(t *testing.T) {
+		p := off
+		p.CNI = "vpc-cni"
+		a := runWith(t, p, clientServer(service("default", "api", "server", "{port: 80, targetPort: 8080}"),
+			egressPorts("default", "out", "client", "{port: 8080}"))...)
+		wantTCP(t, a, client, server, 8080, model.Allow)
+	})
+	t.Run("enforcement off over the host network", func(t *testing.T) {
+		a := runWith(t, off, clientServer(hostDeploy("default", "agent"), denyIngress("default"),
+			denyEgress("default"))...)
+		wantAll(t, a, client, host, model.Allow)
+		wantAll(t, a, host, server, model.Allow)
+	})
+	t.Run("an unsupported kind over enforcement off", func(t *testing.T) {
+		a := runWith(t, off, deploy("calico", "c", "", ""), deploy("default", "client", "", ""), calico)
+		wantAll(t, a, client, dep("calico", "c"), model.Unknown, model.ReasonPolicyKindUnsupported)
+		wantAll(t, a, dep("calico", "c"), client, model.Unknown, model.ReasonPolicyKindUnsupported)
+	})
+	t.Run("an unsupported kind over the host network", func(t *testing.T) {
+		agent := dep("calico", "agent")
+		a := run(t, hostDeploy("calico", "agent"), calico,
+			policy("calico", "deny", "podSelector: {}, policyTypes: [Ingress, Egress]"))
+		wantAll(t, a, agent, model.EndpointInternet, model.Unknown, model.ReasonPolicyKindUnsupported)
+		wantAll(t, a, model.EndpointInternet, agent, model.Unknown, model.ReasonPolicyKindUnsupported)
+	})
+}
