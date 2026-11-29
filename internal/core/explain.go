@@ -31,15 +31,17 @@ func (p *prepared) explain(ctx context.Context, k model.PathKey, limits model.Li
 	if err != nil {
 		return none, err
 	}
-	e := p.newEvaluation(p.nodes[source], p.nodes[destination])
+	s, d := p.nodes[source], p.nodes[destination]
+	var e evaluation
 	var spans []span
 	if !cut[at] {
+		e = p.newEvaluation(s, d)
 		spans = e.spans(true)
 	}
 	var out model.PathDetail
 	found := false
 	if cut[at] || len(spans) > limits.PortRangesPerPair {
-		out, found = p.cutOffDetail(e.source, e.destination, k)
+		out, found = p.cutOffDetail(s, d, k)
 	} else if i := slices.IndexFunc(spans, func(s span) bool { return s.ports == k.Ports }); i >= 0 {
 		out, found = e.detail(spans[i]), true
 	}

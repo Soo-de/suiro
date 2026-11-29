@@ -214,7 +214,8 @@ func (j *judge) forms(own model.SourceID, s model.EndpointSelector, destination 
 	service := picksNothing
 	// A Service picks only as the one form of the destinations.
 	alone := destination && len(out) == 0 && s.RDS == "" && s.ARN == "" && len(s.Tags) == 0
-	if name := j.serviceName(own, s.Service); alone {
+	if alone {
+		name := j.serviceName(own, s.Service)
 		service = func(e model.Endpoint) bool { return serviceIndex(e, name) >= 0 }
 	}
 	add(s.Service != "", "service", service)
