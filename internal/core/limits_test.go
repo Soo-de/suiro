@@ -171,6 +171,25 @@ func TestPrefixLimitIsOneProblem(t *testing.T) {
 	}
 }
 
+// A prefix several rules name splits an endpoint once.
+func TestPrefixLimitCountsDistinctPrefixes(t *testing.T) {
+	const block = "{cidr: 10.0.0.0/24}"
+	for name, docs := range map[string][]string{
+		"two policies":   {egressTo("a", block), egressTo("b", block)},
+		"two directions": {egressTo("a", block), ingressFrom("default", "in", "b", "{ipBlock: "+block+"}")},
+		"two peers":      {egressTo("a", block, block)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := twoWorkloads(t, docs...)
+			got := analyzeLimits(t, b, limited(func(l *model.Limits) { l.PrefixesPerEndpoint = 1 }))
+			wantUnlimited(t, got, analyze(t, b))
+			if n := len(endpoint(t, got, model.EndpointExternalPrivate).Classes); n != 2 {
+				t.Errorf("%d classes, want the split", n)
+			}
+		})
+	}
+}
+
 // intoB admits TCP 80 on b, so every pair into b has four paths and every
 // other pair two.
 func intoB() string { return ingressPorts("default", "in", "b", "{port: 80}") }
