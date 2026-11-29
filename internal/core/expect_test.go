@@ -900,6 +900,60 @@ func TestExpectationOnePortProblemEach(t *testing.T) {
 	}
 }
 
+// The Ports entries order the failures before the backends do: alpha comes
+// first in key order, but it fails only on the second entry's port.
+func TestExpectationMessageOrdersPortEntriesBeforeBackends(t *testing.T) {
+	b := lab(t,
+		deploy("default", "client", "", ""),
+		deploy("default", "alpha", "group: g", "{containerPort: 8080, name: http}"),
+		deploy("default", "omega", "group: g", "{containerPort: 9090, name: metrics}"),
+		`apiVersion: v1
+kind: Service
+metadata: {name: group, namespace: default}
+spec:
+  selector: {group: g}
+  ports: [{name: first, port: 80, targetPort: http}, {name: second, port: 90, targetPort: metrics}]`)
+	a := withExpectations(t, b, roomy(), required(selector{Workload: "client"}, selector{Service: "group"},
+		tcpPorts(80, 80), tcpPorts(90, 90)))
+	p := problems(a, model.ReasonServicePortUnresolved)
+	if len(p) != 1 {
+		t.Fatalf("problems %+v, want one", p)
+	}
+	for _, name := range []string{"omega", "http"} {
+		if !strings.Contains(p[0].Message, name) {
+			t.Errorf("message %q, want it to name %q", p[0].Message, name)
+		}
+	}
+	for _, name := range []string{"alpha", "metrics"} {
+		if strings.Contains(p[0].Message, name) {
+			t.Errorf("message %q, want it not to name %q", p[0].Message, name)
+		}
+	}
+}
+
+// tags is the last of these AWS forms in field order.
+func TestExpectationTagsComeAfterRDSAndARN(t *testing.T) {
+	b := closed(t)
+	web := selector{Workload: "web"}
+	tags := map[string]string{"k": "v"}
+	for name, tt := range map[string]struct {
+		form    selector
+		locator string
+	}{
+		"arn before tags": {selector{ARN: "arn:aws:rds:eu-central-1:000000000000:db:x", Tags: tags}, "arn"},
+		"rds before tags": {selector{RDS: "x", Tags: tags}, "rds"},
+	} {
+		t.Run("sources "+name, func(t *testing.T) {
+			a := withExpectations(t, b, roomy(), required(tt.form, web))
+			wantFindings(t, a, unmatched("sources."+tt.locator))
+		})
+		t.Run("destinations "+name, func(t *testing.T) {
+			a := withExpectations(t, b, roomy(), required(web, tt.form))
+			wantFindings(t, a, unmatched("destinations."+tt.locator))
+		})
+	}
+}
+
 // An application is picked by its whole source ID, not by a prefix of it.
 func TestExpectationApplicationIsAnExactSource(t *testing.T) {
 	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
