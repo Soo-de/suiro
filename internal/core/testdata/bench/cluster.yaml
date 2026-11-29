@@ -1,0 +1,6 @@
+# One Namespace object of the benchmark cluster read.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: "${ns}"
+  labels: {team: "${ns}", stage: "${stage}"}
