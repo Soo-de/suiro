@@ -22,7 +22,7 @@ func twoWorkloads(t *testing.T, more ...string) model.Bundle {
 	return app(t, testutil.LabProfile(), docs...)
 }
 
-var limitA, limitB = dep("default", "a"), dep("default", "b")
+var limitB = dep("default", "b")
 
 // wantCut checks that exactly the pairs cut names were cut off, each with
 // one Unknown path per protocol over every port, and that the limit changed

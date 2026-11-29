@@ -54,13 +54,14 @@ func wantClasses(t *testing.T, a model.Analysis, key model.EndpointKey, expected
 		t.Errorf("%s: %d classes %+v, want %d", key, len(e.Classes), e.Classes, len(expected))
 		return
 	}
-	for i, c := range e.Classes {
+	for i, want := range expected {
+		c := e.Classes[i]
 		name := string(key)
 		if len(expected) > 1 {
-			name += " " + expected[i][0].String()
+			name += " " + want[0].String()
 		}
-		if c.Name != name || !slices.Equal(c.Addresses, expected[i]) {
-			t.Errorf("%s class %d: %q %v, want %q %v", key, i, c.Name, c.Addresses, name, expected[i])
+		if c.Name != name || !slices.Equal(c.Addresses, want) {
+			t.Errorf("%s class %d: %q %v, want %q %v", key, i, c.Name, c.Addresses, name, want)
 		}
 		if c.NodeGroup != "" || c.Subnet != "" || c.PublicAddress || len(c.SecurityGroups) != 0 {
 			t.Errorf("%s class %d has a placement: %+v", key, i, c)
