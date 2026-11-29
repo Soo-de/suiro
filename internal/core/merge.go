@@ -43,7 +43,9 @@ type merged struct {
 	gates     []model.Gate
 	// namespaces holds the declarations of each namespace name in source order.
 	namespaces map[string][]declaration
-	problems   []sourced
+	// expectations are those of every fragment, in source order.
+	expectations []model.Expectation
+	problems     []sourced
 }
 
 // checkSources errors for a source or snapshot this build cannot read, before
@@ -121,6 +123,7 @@ func merge(b model.Bundle, fragments []translated) merged {
 		for _, p := range t.fragment.Problems {
 			m.problems = append(m.problems, sourced{p, id})
 		}
+		m.expectations = append(m.expectations, t.fragment.Expectations...)
 		for _, n := range t.fragment.Namespaces {
 			m.namespaces[n.Name] = append(m.namespaces[n.Name], declaration{n, t.source})
 		}

@@ -129,7 +129,12 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 		out.Endpoints = append(out.Endpoints, n.Endpoint)
 	}
 	out.Paths = append(out.Paths, paths...)
-	out.Problems, out.Status = report(append(p.problems, reached...))
+	findings, raised := p.findings(b.Sources, out.Endpoints, out.Paths)
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+	out.Findings = findings
+	out.Problems, out.Status = report(slices.Concat(p.problems, reached, raised))
 	return out, nil
 }
 

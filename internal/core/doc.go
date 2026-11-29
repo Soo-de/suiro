@@ -45,6 +45,7 @@
 // An endpoint step is core's own, GateRef{Layer kubernetes, Type filter,
 // Members ["endpoint:<EndpointKey>"]}, always Undetermined.
 //
-// This build takes steps 1 to 4; the fragments' required expectations (step
-// 6) and Explain come in the next build.
+// This build takes steps 1 to 4 and, of step 6, the fragments' required
+// expectations; it refuses a Bundle with a Before or with forbidden or
+// hygiene rules (see Analyzer.Analyze).
 package core
