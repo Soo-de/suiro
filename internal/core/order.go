@@ -59,3 +59,23 @@ func compareMappingRef(a, b model.MappingRef) int {
 		cmp.Compare(a.Mapping.Port, b.Mapping.Port),
 	)
 }
+
+// comparePathKey is PathKey order.
+func comparePathKey(a, b model.PathKey) int {
+	return cmp.Or(
+		cmp.Compare(a.Source, b.Source),
+		cmp.Compare(a.Destination, b.Destination),
+		cmp.Compare(a.Ports.Protocol, b.Ports.Protocol),
+		cmp.Compare(a.Ports.From, b.Ports.From),
+	)
+}
+
+// compareFinding is the canonical order of findings.
+func compareFinding(a, b model.Finding) int {
+	return cmp.Or(
+		cmp.Compare(a.Rule, b.Rule),
+		cmp.Compare(a.Subject, b.Subject),
+		cmp.Compare(a.Kind, b.Kind),
+		cmp.Compare(a.Origin.Locator, b.Origin.Locator),
+	)
+}
