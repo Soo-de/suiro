@@ -605,3 +605,30 @@ func TestAWSIsRefusedWithAnAdapter(t *testing.T) {
 		})
 	}
 }
+
+// newSpace is called after every snapshot is translated, so canceling there
+// cancels an analysis whose translation is complete.
+func TestCanceledAfterTranslation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var canceled atomic.Bool
+	canceling := func() sets.Space {
+		cancel()
+		canceled.Store(true)
+		return sets.NewIntervalSpace()
+	}
+	an, err := core.NewAnalyzer(adapters(), canceling, core.Options{Limits: roomy()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := try(ctx, t, an, busy(t))
+	if !canceled.Load() {
+		t.Fatal("newSpace was never called")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error %v, want context.Canceled", err)
+	}
+	if !reflect.DeepEqual(a, model.Analysis{}) {
+		t.Errorf("a result came with the error: %+v", a)
+	}
+}

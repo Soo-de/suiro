@@ -494,3 +494,24 @@ func TestCoveredPathToASplitNetworkHasNoOutcomes(t *testing.T) {
 		t.Errorf("%+v, want unknown render-failed without outcomes", p)
 	}
 }
+
+// A carrier with no registered and no used namespace covers every path, even
+// when the problem's Subject names another source.
+func TestCarrierWithNoNamespaceCoversEveryPath(t *testing.T) {
+	const bare = model.SourceID("team/d")
+	carrier := withSnapshotProblem(t, snap(t, bare),
+		model.Problem{Reason: model.ReasonRenderFailed, Subject: string(sourceB)})
+	b := threeSources(t, nil).Git(carrier, "").Build(t)
+	if used := b.UsedNamespaces[bare]; len(used) != 0 {
+		t.Fatalf("carrier uses namespaces %v, want none", used)
+	}
+	a := analyze(t, b)
+	wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra, inBeta, inGamma}, model.ReasonRenderFailed)
+	// Neither the carrier nor the Subject holds these.
+	for _, third := range []model.EndpointKey{inAlpha, inGamma} {
+		wantAll(t, a, third, model.EndpointInternet, model.Unknown, model.ReasonRenderFailed)
+		wantAll(t, a, model.EndpointInternet, third, model.Unknown, model.ReasonRenderFailed)
+	}
+	wantAll(t, a, inAlpha, inGamma, model.Unknown, model.ReasonRenderFailed)
+	wantAll(t, a, inGamma, inAlpha, model.Unknown, model.ReasonRenderFailed)
+}

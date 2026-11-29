@@ -961,3 +961,29 @@ func TestFilterStepPrecedence(t *testing.T) {
 		wantAll(t, a, model.EndpointInternet, agent, model.Unknown, model.ReasonPolicyKindUnsupported)
 	})
 }
+
+// The codes of a Pod's endpoint step do not depend on which source is read
+// first.
+func TestEndpointStepReasonsAcrossSources(t *testing.T) {
+	const first, second = model.SourceID("team/a"), model.SourceID("team/b")
+	lone := podKey("default", "lone")
+	for name, tt := range map[string]struct{ kind, pod model.SourceID }{
+		"unsupported kind read first": {kind: first, pod: second},
+		"standalone pod read first":   {kind: second, pod: first},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := analyze(t, testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+				Git(snap(t, tt.kind, rollout("default")), "default").
+				Git(snap(t, tt.pod, barePod("default", "lone")), "default").
+				Build(t))
+			for _, other := range []model.EndpointKey{model.EndpointInternet, model.EndpointExternalPrivate} {
+				wantAll(t, a, other, lone, model.Unknown,
+					model.ReasonStandalonePod, model.ReasonWorkloadKindUnsupported)
+				wantAll(t, a, lone, other, model.Unknown,
+					model.ReasonStandalonePod, model.ReasonWorkloadKindUnsupported)
+			}
+			wantAll(t, a, lone, model.EndpointLinkLocal, model.Unknown,
+				model.ReasonStandalonePod, model.ReasonWorkloadKindUnsupported)
+		})
+	}
+}
