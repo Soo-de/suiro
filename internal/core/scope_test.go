@@ -262,6 +262,73 @@ func TestNamespaceObjectsNeverConflictAsResources(t *testing.T) {
 	}
 }
 
+// A problem about a file or a chart belongs to the source that carried it.
+func TestSnapshotProblemAboutNoSourceCoversItsCarrier(t *testing.T) {
+	b := threeSources(t, nil).Build(t)
+	for i, s := range b.Snapshots {
+		if s.Key.Source == sourceA {
+			b.Snapshots[i] = withSnapshotProblem(t, s,
+				model.Problem{Reason: model.ReasonRenderFailed, Subject: "charts/app"})
+		}
+	}
+	wantCovered(t, analyze(t, b), []model.EndpointKey{inAlpha, inExtra}, model.ReasonRenderFailed)
+}
+
+// clusterAdapter reads cluster snapshots and adds a problem to the fragment.
+type clusterAdapter struct{ problem model.Problem }
+
+func (c clusterAdapter) Kind() model.SourceKind { return model.SourceCluster }
+
+func (c clusterAdapter) Translate(ctx context.Context, s model.Snapshot) (model.Fragment, error) {
+	out, err := k8s.NewCluster().Translate(ctx, s)
+	out.Problems = append(out.Problems, c.problem)
+	return out, err
+}
+
+func TestClusterFragmentProblemMakesTheReadUnusable(t *testing.T) {
+	adapter := clusterAdapter{model.Problem{Reason: model.ReasonIPFamilyUnsupported, Subject: "namespaces"}}
+	an := newAnalyzerWith(t, []core.Adapter{k8s.New(), adapter}, roomy())
+	worker := dep("jobs", "worker")
+	tests := map[string]struct {
+		profile map[string]map[string]string
+		verdict model.Verdict
+		reasons []model.ReasonCode
+	}{
+		"nothing to fall back to": {verdict: model.Unknown,
+			reasons: []model.ReasonCode{model.ReasonNamespaceLabelsUnknown}},
+		"profile": {profile: map[string]map[string]string{"jobs": {"team": "z"}}, verdict: model.Deny},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			p := testutil.LabProfile()
+			p.NamespaceLabels = tt.profile
+			b := testutil.NewBundle("lab").Profile(p).
+				Git(snap(t, appSource, deploy("default", "server", "", ""), deploy("jobs", "worker", "", ""),
+					ingressFrom("default", "in", "server", unlabelledPeer)), "default").
+				Cluster(snap(t, clusterSource, namespaceDoc("default", ""), namespaceDoc("jobs", "team: x"))).
+				Build(t)
+			a, err := try(context.Background(), t, an, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantAll(t, a, worker, server, tt.verdict, tt.reasons...)
+			wantAll(t, a, server, worker, model.Allow)
+		})
+	}
+}
+
+func TestDuplicateServiceIsListedOnce(t *testing.T) {
+	shared := service("gamma", "api", "c", "{port: 80}")
+	a := analyze(t, threeSources(t, map[model.SourceID][]string{sourceA: {shared}, sourceC: {shared}}).Build(t))
+	got := endpoint(t, a, inGamma).Services
+	if len(got) != 1 || got[0].Name != "gamma/api" || len(got[0].Mappings) != 1 {
+		t.Errorf("services %+v, want gamma/api once", got)
+	}
+	if n := len(problems(a, model.ReasonDuplicateResource)); n != 2 {
+		t.Errorf("%d duplicate-resource problems, want one per source: %+v", n, a.Problems)
+	}
+}
+
 // undeterminedPeers are the two peers whose match against the pod jobs/worker
 // cannot be told, each for its own reason.
 const (
