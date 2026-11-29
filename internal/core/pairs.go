@@ -1,0 +1,335 @@
+package core
+
+import (
+	"encoding/binary"
+	"slices"
+	"strings"
+
+	"github.com/Soo-de/suiro/internal/model"
+)
+
+const lastPort = 65535
+
+// pathProtocols are the protocols the paths of a pair partition, in path
+// order.
+var pathProtocols = [...]model.Protocol{model.ProtocolTCP, model.ProtocolUDP}
+
+// pair is two endpoints, by their place in the sorted endpoints.
+type pair struct{ source, destination int }
+
+// computed reports whether the paths from s to d are computed (see
+// model.Analysis.Paths); without an AWS layer there is no AWS resource for a
+// network to reach.
+func computed(s, d *node) bool {
+	return s != d && (s.workload != nil || d.workload != nil) && s.Kind != model.EndpointKindLinkLocal
+}
+
+// computedPairs returns every computed pair in canonical order.
+func (p *prepared) computedPairs() []pair {
+	var out []pair
+	for i, s := range p.nodes {
+		for j, d := range p.nodes {
+			if computed(s, d) {
+				out = append(out, pair{i, j})
+			}
+		}
+	}
+	return out
+}
+
+// bitset is a set of small numbers: the rules that cover a port range.
+type bitset []uint64
+
+func (b bitset) set(i int)      { b[i/64] |= 1 << (i % 64) }
+func (b bitset) has(i int) bool { return b[i/64]&(1<<(i%64)) != 0 }
+
+func (b bitset) key() string {
+	out := make([]byte, 0, 8*len(b))
+	for _, w := range b {
+		out = binary.LittleEndian.AppendUint64(out, w)
+	}
+	return string(out)
+}
+
+// pairRules are the rules that can decide a pair, in the numbering of its
+// bitsets: the source's egress rules, then the destination's ingress rules.
+func pairRules(s, d *node) []*rule {
+	return slices.Concat(s.egress.rules, d.ingress.rules)
+}
+
+// mismatchesOf returns the ports of d that a port mismatch cuts out on the
+// way from s: none unless some policy guards the egress of s.
+func mismatchesOf(s, d *node) []portNumber {
+	if s.egress.members == 0 {
+		return nil
+	}
+	return d.mismatched
+}
+
+// resolved returns the port ranges of r toward d: its numbered ranges and its
+// named ports as d declares them. A name d does not declare matches nothing.
+func resolved(r *rule, d *node) []model.PortRange {
+	if len(r.named) == 0 {
+		return r.ports
+	}
+	out := slices.Clone(r.ports)
+	for _, name := range r.namedOnce() {
+		if port, ok := d.ports[name]; ok {
+			out = append(out, model.PortRange{Protocol: name.protocol, From: port, To: port})
+		}
+	}
+	return out
+}
+
+// portCuts returns, per protocol of pathProtocols, the sorted first ports of
+// the ranges whose ports every rule of the pair treats alike. Its cost is
+// O(r log r) in the port ranges of the pair's rules.
+func portCuts(s, d *node) (cuts [len(pathProtocols)][]int) {
+	for i := range cuts {
+		cuts[i] = []int{0}
+	}
+	add := func(protocol model.Protocol, from, to int) {
+		for i, q := range pathProtocols {
+			if protocol == q || protocol == model.ProtocolAll {
+				cuts[i] = append(cuts[i], from, to+1)
+			}
+		}
+	}
+	for _, r := range pairRules(s, d) {
+		for _, ports := range resolved(r, d) {
+			add(ports.Protocol, int(ports.From), int(ports.To))
+		}
+	}
+	for _, m := range mismatchesOf(s, d) {
+		add(m.protocol, int(m.port), int(m.port))
+	}
+	for i := range cuts {
+		slices.Sort(cuts[i])
+		cuts[i] = slices.Compact(cuts[i])
+		if cuts[i][len(cuts[i])-1] > lastPort {
+			cuts[i] = cuts[i][:len(cuts[i])-1]
+		}
+	}
+	return cuts
+}
+
+// coverage returns, per range that starts at one of starts, the rules and
+// the mismatch bit that cover it. O(ranges of the rules × starts).
+func coverage(protocol model.Protocol, starts []int, rules []*rule, s, d *node) []bitset {
+	words := len(rules)/64 + 1
+	out := make([]bitset, len(starts))
+	backing := make(bitset, words*len(starts))
+	for i := range out {
+		out[i] = backing[i*words : (i+1)*words]
+	}
+	mark := func(bit, from, to int) {
+		i, _ := slices.BinarySearch(starts, from)
+		for ; i < len(starts) && starts[i] <= to; i++ {
+			out[i].set(bit)
+		}
+	}
+	for bit, r := range rules {
+		for _, ports := range resolved(r, d) {
+			if ports.Protocol == protocol || ports.Protocol == model.ProtocolAll {
+				mark(bit, int(ports.From), int(ports.To))
+			}
+		}
+	}
+	// The mismatch bit follows the last rule's.
+	for _, m := range mismatchesOf(s, d) {
+		if m.protocol == protocol {
+			mark(len(rules), int(m.port), int(m.port))
+		}
+	}
+	return out
+}
+
+// evaluation is one pair being evaluated.
+type evaluation struct {
+	source, destination *node
+	// egress and ingress are nil where the end has no such step.
+	egress, ingress *side
+	// before and after are the endpoint steps of the source and destination,
+	// nil where there is none.
+	before, after *stepResult
+	// covered are the input-level reasons over the whole pair.
+	covered []model.ReasonCode
+}
+
+func (p *prepared) newEvaluation(s, d *node) evaluation {
+	e := evaluation{source: s, destination: d, covered: p.overrides.input.of(s, d)}
+	if s.workload != nil {
+		e.egress = p.newSide(s, d, s.egress)
+	}
+	if d.workload != nil {
+		e.ingress = p.newSide(d, s, d.ingress)
+	}
+	if len(s.reasons) > 0 {
+		r := stepUnknown(s.reasons...)
+		e.before = &r
+	}
+	reasons := d.reasons
+	if d.exposed && s.Key == model.EndpointInternet {
+		reasons = union(reasons, []model.ReasonCode{model.ReasonAWSControllerEffect})
+	}
+	if len(reasons) > 0 {
+		r := stepUnknown(reasons...)
+		e.after = &r
+	}
+	return e
+}
+
+// groupResult is what every filter step of a pair says on the port ranges one
+// set of rules covers: egress per destination class, ingress per source
+// class.
+type groupResult struct {
+	egress, ingress []stepResult
+	// signature is equal for two results whose steps all have the same
+	// outcomes and reasons; the endpoint steps are the same on every port.
+	signature string
+}
+
+// group evaluates the filter steps for the rules in covered, once per far
+// class. O(classes × rules).
+func (e *evaluation) group(covered bitset) groupResult {
+	var g groupResult
+	var signature strings.Builder
+	if e.egress != nil {
+		offset := 0
+		mismatched := covered.has(len(e.egress.rules) + e.ingressRules())
+		g.egress = make([]stepResult, len(e.destination.Classes))
+		for c := range g.egress {
+			g.egress[c] = e.egress.evaluate(c, covered, offset, mismatched)
+			sign(&signature, g.egress[c])
+		}
+	}
+	signature.WriteByte('|')
+	if e.ingress != nil {
+		offset := len(e.source.egress.rules)
+		g.ingress = make([]stepResult, len(e.source.Classes))
+		for c := range g.ingress {
+			g.ingress[c] = e.ingress.evaluate(c, covered, offset, false)
+			sign(&signature, g.ingress[c])
+		}
+	}
+	g.signature = signature.String()
+	return g
+}
+
+func (e *evaluation) ingressRules() int { return len(e.destination.ingress.rules) }
+
+func sign(b *strings.Builder, s stepResult) {
+	b.WriteByte(s.outcome)
+	for _, r := range s.reasons {
+		b.WriteByte(' ')
+		b.WriteString(string(r))
+	}
+	b.WriteByte(';')
+}
+
+// summary is the path of one range, without its key, from the pair's steps:
+// the class pairs in pair order, source class first. O(class pairs).
+func (e *evaluation) summary(g groupResult) model.Path {
+	sources, destinations := len(e.source.Classes), len(e.destination.Classes)
+	outcomes := make([]byte, 0, sources*destinations)
+	var reasons []model.ReasonCode
+	for i := range sources {
+		for j := range destinations {
+			var egress, ingress *stepResult
+			if g.egress != nil {
+				egress = &g.egress[j]
+			}
+			if g.ingress != nil {
+				ingress = &g.ingress[i]
+			}
+			steps := [...]*stepResult{e.before, egress, ingress, e.after}
+			outcome := chain(steps[:]...)
+			outcomes = append(outcomes, outcome)
+			if outcome == letterUndetermined {
+				reasons = reasonsOf(reasons, steps[:])
+			}
+		}
+	}
+	path := model.Path{Verdict: verdict(outcomes), Reasons: reasons}
+	if slices.ContainsFunc(outcomes, func(o byte) bool { return o != outcomes[0] }) {
+		path.Outcomes = string(outcomes)
+	}
+	if len(e.covered) > 0 {
+		path.Verdict, path.Outcomes, path.Reasons = model.Unknown, "", union(reasons, e.covered)
+	}
+	path.Reasons = slices.Clone(path.Reasons)
+	return path
+}
+
+// reasonsOf adds to reasons those of the Undetermined steps.
+func reasonsOf(reasons []model.ReasonCode, steps []*stepResult) []model.ReasonCode {
+	for _, s := range steps {
+		if s != nil {
+			reasons = union(reasons, s.reasons)
+		}
+	}
+	return reasons
+}
+
+// verdict reads the class pair outcomes as model.Verdict states.
+func verdict(outcomes []byte) model.Verdict {
+	var pass, block, undetermined bool
+	for _, o := range outcomes {
+		switch o {
+		case letterPass:
+			pass = true
+		case letterBlock:
+			block = true
+		default:
+			undetermined = true
+		}
+	}
+	switch {
+	case pass && block:
+		return model.PlacementDependent
+	case pass && !undetermined:
+		return model.Allow
+	case block && !undetermined:
+		return model.Deny
+	}
+	return model.Unknown
+}
+
+// evaluatePair returns the paths from s to d: tcp then udp, each cut only
+// where some step differs. Each distinct set of covering rules is evaluated
+// once, so its cost is O(r² + g × classes × r) in the pair's r rules and g
+// distinct sets.
+func (p *prepared) evaluatePair(s, d *node) []model.Path {
+	e := p.newEvaluation(s, d)
+	rules := pairRules(s, d)
+	cuts := portCuts(s, d)
+	groups := map[string]groupResult{}
+	var out []model.Path
+	for i, protocol := range pathProtocols {
+		previous := ""
+		for j, covered := range coverage(protocol, cuts[i], rules, s, d) {
+			key := covered.key()
+			g, ok := groups[key]
+			if !ok {
+				g = e.group(covered)
+				groups[key] = g
+			}
+			from, to := uint16(cuts[i][j]), uint16(lastPort) //nolint:gosec // a cut is a port
+			if j+1 < len(cuts[i]) {
+				to = uint16(cuts[i][j+1] - 1) //nolint:gosec // one below a port
+			}
+			if j > 0 && g.signature == previous {
+				out[len(out)-1].Key.Ports.To = to
+				continue
+			}
+			previous = g.signature
+			path := e.summary(g)
+			path.Key = model.PathKey{
+				Source: s.Key, Destination: d.Key,
+				Ports: model.PortRange{Protocol: protocol, From: from, To: to},
+			}
+			out = append(out, path)
+		}
+	}
+	return out
+}

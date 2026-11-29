@@ -116,6 +116,9 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 	for _, n := range p.nodes {
 		out.Endpoints = append(out.Endpoints, n.Endpoint)
 	}
+	for _, q := range p.computedPairs() {
+		out.Paths = append(out.Paths, p.evaluatePair(p.nodes[q.source], p.nodes[q.destination])...)
+	}
 	out.Problems, out.Status = report(p.problems)
 	return out, nil
 }
