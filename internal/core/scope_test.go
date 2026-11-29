@@ -274,6 +274,65 @@ func TestSnapshotProblemAboutNoSourceCoversItsCarrier(t *testing.T) {
 	wantCovered(t, analyze(t, b), []model.EndpointKey{inAlpha, inExtra}, model.ReasonRenderFailed)
 }
 
+// A source-wide or unknown code covers the source that carried it together
+// with the source its Subject names.
+func TestCoverageByCarrierAndSubject(t *testing.T) {
+	both := []model.EndpointKey{inAlpha, inExtra, inBeta}
+	carrier := []model.EndpointKey{inAlpha, inExtra}
+	for _, code := range []model.ReasonCode{"from-a-newer-build", model.ReasonRenderFailed} {
+		for name, tt := range map[string]struct {
+			subject string
+			covered []model.EndpointKey
+		}{
+			"another source": {string(sourceB), both},
+			"no source":      {"nobody", carrier},
+		} {
+			problem := model.Problem{Reason: code, Subject: tt.subject}
+			t.Run(string(code)+" in a snapshot about "+name, func(t *testing.T) {
+				b := threeSources(t, nil).Build(t)
+				for i, s := range b.Snapshots {
+					if s.Key.Source == sourceA {
+						b.Snapshots[i] = withSnapshotProblem(t, s, problem)
+					}
+				}
+				wantCovered(t, analyze(t, b), tt.covered, code)
+			})
+		}
+	}
+	for name, tt := range map[string]struct {
+		subject string
+		covered []model.EndpointKey
+	}{
+		"another source": {string(sourceB), both},
+		"no source":      {"nobody", carrier},
+	} {
+		t.Run("in a fragment about "+name, func(t *testing.T) {
+			adapter := fakeAdapter{change: func(f *model.Fragment) {
+				if f.Source == sourceA {
+					f.Problems = append(f.Problems,
+						model.Problem{Reason: model.ReasonIPFamilyUnsupported, Subject: tt.subject})
+				}
+			}}
+			an := newAnalyzerWith(t, []core.Adapter{adapter, k8s.NewCluster()}, roomy())
+			a, err := try(context.Background(), t, an, threeSources(t, nil).Build(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantCovered(t, a, tt.covered, model.ReasonIPFamilyUnsupported)
+		})
+	}
+	t.Run("in the Bundle about no source", func(t *testing.T) {
+		const code = model.ReasonCode("from-a-newer-build")
+		a := analyze(t, threeSources(t, nil).Problem(model.Problem{Reason: code, Subject: "nobody"}).Build(t))
+		wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra, inBeta, inGamma}, code)
+		for _, p := range a.Paths {
+			if p.Verdict != model.Unknown {
+				t.Errorf("%s: %s, want every path unknown", p.Key, p.Verdict)
+			}
+		}
+	})
+}
+
 // clusterAdapter reads cluster snapshots and adds a problem to the fragment.
 type clusterAdapter struct{ problem model.Problem }
 

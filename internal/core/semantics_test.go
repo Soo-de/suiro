@@ -779,6 +779,46 @@ spec: {subnet: subnet-0123}`
 	}
 }
 
+// The backends of a LoadBalancer Service without a selector are not known, so
+// every pod of its namespace may be exposed.
+func TestSelectorlessLoadBalancer(t *testing.T) {
+	reason := model.ReasonAWSControllerEffect
+	other := dep("other", "api")
+	for name, spec := range map[string]string{
+		"no selector":    "{type: LoadBalancer, ports: [{port: 80}]}",
+		"empty selector": "{type: LoadBalancer, selector: {}, ports: [{port: 80}]}",
+	} {
+		loadBalancer := `apiVersion: v1
+kind: Service
+metadata: {name: public, namespace: default}
+spec: ` + spec
+		bundle := func(t *testing.T, more ...string) model.Bundle {
+			docs := clientServer(append(more, loadBalancer)...)
+			return testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+				Git(snap(t, appSource, docs...), "default").
+				Git(snap(t, "team/other", deploy("other", "api", "", "")), "other").Build(t)
+		}
+		t.Run(name, func(t *testing.T) {
+			a := analyze(t, bundle(t))
+			wantAll(t, a, model.EndpointInternet, client, model.Unknown, reason)
+			wantAll(t, a, model.EndpointInternet, server, model.Unknown, reason)
+			wantAll(t, a, model.EndpointInternet, other, model.Allow)
+			wantAll(t, a, model.EndpointExternalPrivate, server, model.Allow)
+			wantAll(t, a, client, server, model.Allow)
+			wantAll(t, a, other, server, model.Allow)
+			wantAll(t, a, server, model.EndpointInternet, model.Allow)
+			wantAll(t, a, other, model.EndpointInternet, model.Allow)
+			if a.Status != model.AnalysisPartial {
+				t.Errorf("status %s", a.Status)
+			}
+		})
+		t.Run(name+", a blocking policy still denies", func(t *testing.T) {
+			a := analyze(t, bundle(t, denyIngress("default")))
+			wantAll(t, a, model.EndpointInternet, server, model.Deny)
+		})
+	}
+}
+
 // A hostNetwork pod that a policy selects is Undetermined even when the
 // policy has no rule, which would deny an ordinary pod.
 func TestHostNetworkUnderDenyAll(t *testing.T) {
