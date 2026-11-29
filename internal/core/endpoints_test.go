@@ -194,6 +194,27 @@ func TestNetworkEndpoints(t *testing.T) {
 	})
 }
 
+func TestPodCIDRsLeaveLinkLocal(t *testing.T) {
+	linkLocal := pfx("169.254.0.0/16")
+	pods := pfx("10.244.0.0/16", "169.254.0.0/24")
+	web := deploy("default", "web", "", "")
+
+	t.Run("the catch-all", func(t *testing.T) {
+		p := testutil.LabProfile()
+		p.PodCIDRs = pods
+		a := runWith(t, p, web)
+		wantClasses(t, a, model.EndpointLinkLocal, less(linkLocal, pods))
+	})
+	t.Run("named networks", func(t *testing.T) {
+		p := testutil.LabProfile()
+		p.PodCIDRs = pods
+		p.LinkLocalNetworks = []model.NamedNetwork{{Name: "wide", Prefixes: pfx("169.254.0.0/23")}}
+		a := runWith(t, p, web)
+		wantClasses(t, a, "link-local:wide", pfx("169.254.1.0/24"))
+		wantClasses(t, a, model.EndpointLinkLocal, less(linkLocal, pfx("169.254.0.0/23")))
+	})
+}
+
 // egressTo allows web to reach the ipBlocks.
 func egressTo(name string, blocks ...string) string {
 	var peers []string
