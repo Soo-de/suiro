@@ -351,21 +351,25 @@ type ClassResult struct {
 	Pair ClassPair `json:"pair"`
 	// Outcome is the class pair's outcome as Path defines it; under an
 	// input-level reason it is Undetermined while Gates still show what
-	// each step says.
+	// each step says, except on a pair a limit cuts off (see Limits), whose
+	// steps are not evaluated and whose Gates are empty.
 	Outcome Outcome `json:"outcome"`
 	// Gates is the chain in path order. Every step is evaluated, not only
 	// up to the first block, so a Deny lists every blocking step. A Service
 	// step (GateTransform) appears where a Service that selects the
-	// destination maps a port onto the path's port; it passes. An SNAT step
-	// appears only with an AWS layer, on traffic from a pod that leaves the
-	// VPC.
+	// destination maps a port onto one of the path's ports; it passes, and
+	// its Members are every Service that selects the destination. An SNAT
+	// step appears only with an AWS layer, on traffic from a pod that leaves
+	// the VPC.
 	Gates []GateResult `json:"gates"`
 }
 
 // GateRef names one chain step: the gates of one Layer and Direction that
 // guard the same target, joined (every Security Group on an interface,
 // every NetworkPolicy selecting a pod). An Isolating step with no Members
-// that is not Redacted means no policy selects the target, which passes.
+// that is not Redacted means no policy selects the target, which passes
+// unless an unsupported policy kind makes the layer Undetermined
+// (ReasonPolicyKindUnsupported).
 type GateRef struct {
 	Layer     Layer     `json:"layer"`
 	Type      GateType  `json:"type"`
@@ -396,12 +400,20 @@ type GateResult struct {
 	// Rules are the rules that decided: for a union filter every matching
 	// allow rule; for an ordered filter the first match, or its default rule
 	// (Locator "*") when nothing matched, for each direction it checked;
-	// for a route the longest-prefix route.
+	// for a route the longest-prefix route. A path's step lists them over its
+	// whole port range: a union filter's Pass every allow rule that matches
+	// on some port of it, its Undetermined step the rules whose match is
+	// undetermined, its Block none. A step whose outcome does not rest on its
+	// rules (enforcement off, an unsupported policy kind, a host-network end,
+	// a Service port mismatch) lists none.
 	Rules []RuleRef `json:"rules,omitempty"`
-	// Reason is set when Outcome is Undetermined.
+	// Reason is set when Outcome is Undetermined. When several reasons hold
+	// on one step (rules undetermined for different reasons, an endpoint with
+	// several), it is the least of them in code order; Path.Reasons lists
+	// every one for a class pair whose chain is Undetermined.
 	Reason ReasonCode `json:"reason,omitempty"`
-	// Mappings is set on a Service step: the Service ports that lead to the
-	// path's port, each with its Service, so a reader sees 80→8080.
+	// Mappings is set on a Service step: the Service ports that lead to one
+	// of the path's ports, each with its Service, so a reader sees 80→8080.
 	Mappings []MappingRef `json:"mappings,omitempty"`
 	// TranslatedTo is set on an SNAT step: the addresses and Security Groups
 	// the source takes from there on (its node's, or the NAT gateway's).
