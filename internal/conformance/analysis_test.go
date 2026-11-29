@@ -9,7 +9,7 @@ import (
 	"github.com/Soo-de/suiro/internal/core/adapter/k8s"
 	"github.com/Soo-de/suiro/internal/core/sets"
 	"github.com/Soo-de/suiro/internal/model"
-	"github.com/Soo-de/suiro/internal/testutil" //nolint:depguard // the suite is itself a test helper
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // TestAnalysis holds the engine to every verdict probe of every scenario.
