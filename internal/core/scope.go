@@ -191,8 +191,8 @@ func within(workloads map[string][]*node, r reach) []*node {
 }
 
 // exposed returns the workloads a load balancer controller opens: those a
-// Service selects, and for another kind, whose backends are not kept, every
-// workload of its namespace.
+// Service selects, and for a Service without a selector or another kind,
+// whose backends are not known, every workload of its namespace.
 func (s scopes) exposed(p sourced, services map[model.GateID]model.Gate, workloads map[string][]*node) []*node {
 	kind, _, _, err := model.ObjectKey(p.Subject).Parse()
 	if err != nil || kind != model.KindService {
@@ -200,7 +200,7 @@ func (s scopes) exposed(p sourced, services map[model.GateID]model.Gate, workloa
 	}
 	g, ok := services[model.GateID(p.Subject)]
 	if !ok || g.Target.Pods == nil {
-		return nil
+		return within(workloads, s.object(p))
 	}
 	var out []*node
 	for _, n := range workloads[g.Target.Pods.Namespace] {
