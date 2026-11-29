@@ -207,10 +207,10 @@ const (
 	// TargetGroupBinding makes the AWS Load Balancer Controller write
 	// Security Group rules the model does not see. Paths from the internet
 	// and load balancers to the exposed pods are Undetermined; the exposed
-	// pods are those a LoadBalancer Service selects, and for an Ingress or
-	// TargetGroupBinding, whose backends are not kept, every pod of its
-	// namespace; without an AWS layer an endpoint step stands for the AWS
-	// steps.
+	// pods are those a LoadBalancer Service selects, and for a LoadBalancer
+	// Service without a selector, an Ingress or a TargetGroupBinding, whose
+	// backends are not known, every pod of its namespace; without an AWS
+	// layer an endpoint step stands for the AWS steps.
 	ReasonAWSControllerEffect ReasonCode = "aws-controller-effect"
 	// ReasonWorkloadKindUnsupported: an object of a kind outside the model
 	// carries a pod template (spec.template.spec.containers, as an Argo
