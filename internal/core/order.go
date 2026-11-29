@@ -35,3 +35,27 @@ func compareProblem(a, b model.Problem) int {
 		cmp.Compare(a.Message, b.Message),
 	)
 }
+
+// compareRuleRef is the canonical order of a step's rules.
+func compareRuleRef(a, b model.RuleRef) int {
+	back := func(r model.RuleRef) int {
+		if r.Return {
+			return 1
+		}
+		return 0
+	}
+	return cmp.Or(
+		cmp.Compare(a.Gate, b.Gate),
+		cmp.Compare(a.Origin.Locator, b.Origin.Locator),
+		cmp.Compare(back(a), back(b)),
+	)
+}
+
+// compareMappingRef is the canonical order of a Service step's mappings.
+func compareMappingRef(a, b model.MappingRef) int {
+	return cmp.Or(
+		cmp.Compare(a.Gate, b.Gate),
+		cmp.Compare(a.Mapping.Protocol, b.Mapping.Protocol),
+		cmp.Compare(a.Mapping.Port, b.Mapping.Port),
+	)
+}

@@ -191,6 +191,18 @@ type bitset []uint64
 func (b bitset) set(i int)      { b[i/64] |= 1 << (i % 64) }
 func (b bitset) has(i int) bool { return b[i/64]&(1<<(i%64)) != 0 }
 
+// with returns b joined with c, which is as long as b unless b is nil. It
+// may change b, never c.
+func (b bitset) with(c bitset) bitset {
+	if b == nil {
+		return slices.Clone(c)
+	}
+	for i, w := range c {
+		b[i] |= w
+	}
+	return b
+}
+
 func (b bitset) key() string {
 	out := make([]byte, 0, 8*len(b))
 	for _, w := range b {

@@ -94,9 +94,20 @@ type Analyzer interface {
 	Explain(ctx context.Context, b model.Bundle, k model.PathKey) (model.PathDetail, error)
 }
 
-// Explain is not part of this build; it always errors.
-func (a *analyzer) Explain(context.Context, model.Bundle, model.PathKey) (model.PathDetail, error) {
-	return model.PathDetail{}, errors.New("core: Explain is not implemented in this build")
+// Explain implements Analyzer.
+func (a *analyzer) Explain(ctx context.Context, b model.Bundle, k model.PathKey) (model.PathDetail, error) {
+	fail := func(err error) (model.PathDetail, error) {
+		return model.PathDetail{}, fmt.Errorf("core: explain: %w", err)
+	}
+	p, err := a.prepare(ctx, b)
+	if err != nil {
+		return fail(err)
+	}
+	detail, err := p.explain(ctx, k, a.opts.Limits)
+	if err != nil {
+		return fail(err)
+	}
+	return detail, nil
 }
 
 // Analyze implements Analyzer.
