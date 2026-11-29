@@ -198,24 +198,6 @@ func TestAnalyzeCannotRun(t *testing.T) {
 	}
 }
 
-func TestExplainIsNotBuiltYet(t *testing.T) {
-	an := newAnalyzerWith(t, adapters(), roomy())
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("Explain panicked: %v", r)
-		}
-	}()
-	key := model.PathKey{Source: dep("default", "web"), Destination: model.EndpointInternet,
-		Ports: model.PortRange{Protocol: model.ProtocolTCP, From: 0, To: 65535}}
-	_, err := an.Explain(context.Background(), plainBundle(t), key)
-	if err == nil {
-		t.Fatal("Explain returned no error")
-	}
-	if errors.Is(err, core.ErrNoPath) {
-		t.Errorf("Explain returned ErrNoPath: %v", err)
-	}
-}
-
 func TestRulesWithOnlyAVersion(t *testing.T) {
 	b := plainBundle(t)
 	b.Rules = model.RuleSet{Version: 7}
