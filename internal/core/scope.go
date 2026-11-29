@@ -45,16 +45,28 @@ func (s scopes) source(id model.SourceID) reach {
 	return reach{namespaces: namespaces}
 }
 
-// subject is the scope of a source-wide problem: that of the source its
-// Subject names, else of the source that carried it, else everything.
+// subject is the scope of a source-wide problem: that of the source that
+// carried it joined with that of the source its Subject names; with
+// neither, everything.
 func (s scopes) subject(p sourced) reach {
-	if id := model.SourceID(p.Subject); s.known(id) {
-		return s.source(id)
-	}
-	if p.carrier != "" {
+	named := model.SourceID(p.Subject)
+	switch {
+	case p.carrier != "" && s.known(named):
+		return s.source(p.carrier).join(s.source(named))
+	case p.carrier != "":
 		return s.source(p.carrier)
+	case s.known(named):
+		return s.source(named)
 	}
 	return everywhere
+}
+
+// join is what r and o reach together.
+func (r reach) join(o reach) reach {
+	if r.everything || o.everything {
+		return everywhere
+	}
+	return reach{namespaces: append(append([]string(nil), r.namespaces...), o.namespaces...)}
 }
 
 func (s scopes) known(id model.SourceID) bool {
