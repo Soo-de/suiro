@@ -442,6 +442,10 @@ func TestExpectationPorts(t *testing.T) {
 		a := withExpectations(t, b, roomy(), required(from, to, tcpPorts(80, 81)))
 		wantFindings(t, a, finding(model.Violated, nil, denied))
 	})
+	t.Run("two ranges on one path list it once", func(t *testing.T) {
+		a := withExpectations(t, b, roomy(), required(from, to, tcpPorts(81, 81), tcpPorts(90, 90)))
+		wantFindings(t, a, finding(model.Violated, nil, denied))
+	})
 	t.Run("every port range", func(t *testing.T) {
 		a := withExpectations(t, b, roomy(), required(from, to, tcpPorts(80, 80),
 			model.PortRange{Protocol: model.ProtocolUDP, From: 53, To: 53}))
@@ -479,6 +483,17 @@ func TestExpectationOnPlacementAndUnknownPaths(t *testing.T) {
 		wantFindings(t, a, finding(model.Unverifiable, []model.ReasonCode{model.ReasonAnalysisLimit},
 			pathKey(client, server, model.ProtocolTCP, 0, 65535)))
 	})
+}
+
+func TestExpectationReasonsOfEveryPath(t *testing.T) {
+	lone, agent := podKey("default", "lone"), dep("default", "agent")
+	b := lab(t, clientServer(barePod("default", "lone"), hostDeploy("default", "agent"),
+		ingressPorts("default", "in", "agent", "{port: 80}"))...)
+	a := withExpectations(t, b, roomy(), required(only(client), only(lone, agent)))
+	wantFindings(t, a, finding(model.Unverifiable,
+		[]model.ReasonCode{model.ReasonHostNetwork, model.ReasonStandalonePod},
+		pathKey(client, agent, model.ProtocolTCP, 0, 65535),
+		pathKey(client, lone, model.ProtocolTCP, 0, 65535)))
 }
 
 // group is a Service on port 80 whose target port "http" is 8080 on a and
