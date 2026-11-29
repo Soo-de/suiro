@@ -12,14 +12,17 @@ import (
 	"github.com/Soo-de/suiro/internal/testutil"
 )
 
-// TestAnalysis holds the engine to every verdict probe of every scenario.
-// Status probes are not judged yet.
+// TestAnalysis holds the engine to every verdict and status probe of every
+// scenario.
 func TestAnalysis(t *testing.T) {
 	for _, s := range Load(t, "k8s") {
 		t.Run(s.Name, func(t *testing.T) {
 			a := analyzeScenario(t, s)
 			for _, probe := range s.Paths {
 				checkProbe(t, a, probe)
+			}
+			for _, probe := range s.Statuses {
+				checkStatus(t, s, a, probe)
 			}
 		})
 	}
@@ -114,6 +117,33 @@ func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
 		t.Fatalf("result does not validate: %v", err)
 	}
 	return a
+}
+
+// checkStatus checks the status of a declared expectation: satisfied when it
+// has no finding, else the status of its one finding.
+func checkStatus(t *testing.T, s Scenario, a model.Analysis, probe StatusProbe) {
+	t.Helper()
+	if !slices.ContainsFunc(s.Sources, func(src Source) bool {
+		return slices.ContainsFunc(src.Want.Expectations, func(e model.Expectation) bool {
+			return e.ID == probe.Expectation
+		})
+	}) {
+		t.Errorf("status probe %s: no source declares it", probe.Expectation)
+	}
+	var found []model.Finding
+	for _, f := range a.Findings {
+		if f.Rule == probe.Expectation {
+			found = append(found, f)
+		}
+	}
+	switch {
+	case len(found) > 1:
+		t.Errorf("status probe %s: %d findings, want at most one", probe.Expectation, len(found))
+	case len(found) == 0 && probe.Status != model.Satisfied:
+		t.Errorf("status probe %s: satisfied (no finding), want %s", probe.Expectation, probe.Status)
+	case len(found) == 1 && found[0].Status != probe.Status:
+		t.Errorf("status probe %s: finding %+v, want %s", probe.Expectation, found[0], probe.Status)
+	}
 }
 
 // checkProbe checks that the pair's paths cover the probed range and that
