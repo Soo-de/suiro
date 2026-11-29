@@ -261,3 +261,110 @@ func TestNamespaceObjectsNeverConflictAsResources(t *testing.T) {
 		t.Errorf("git and cluster declarations raised %+v", a.Problems)
 	}
 }
+
+// undeterminedPeers are the two peers whose match against the pod jobs/worker
+// cannot be told, each for its own reason.
+const (
+	unlabelledPeer = "{namespaceSelector: {matchLabels: {team: x}}}"
+	podBlockPeer   = "{ipBlock: {cidr: 10.0.0.0/8}}"
+)
+
+// Neighboring ports with one verdict but different reasons stay apart.
+func TestDifferentReasonsDoNotMerge(t *testing.T) {
+	in := policy("default", "in", "podSelector: {matchLabels: {app: server}}, policyTypes: [Ingress], ingress: ["+
+		"{from: ["+unlabelledPeer+"], ports: [{port: 80}]}, {from: ["+podBlockPeer+"], ports: [{port: 81}]}]")
+	a := run(t, deploy("default", "server", "", ""), deploy("jobs", "worker", "", ""), in)
+	worker := dep("jobs", "worker")
+	got := ranges(a, worker, server)
+	expected := []string{"tcp/0-79=deny", "tcp/80-80=unknown", "tcp/81-81=unknown", "tcp/82-65535=deny",
+		"udp/0-65535=deny"}
+	if !slices.Equal(got, expected) {
+		t.Fatalf("ranges %v, want %v", got, expected)
+	}
+	wantTCP(t, a, worker, server, 80, model.Unknown, model.ReasonNamespaceLabelsUnknown)
+	wantTCP(t, a, worker, server, 81, model.Unknown, model.ReasonIPBlockPodMatchUnknown)
+}
+
+func TestEveryUndeterminedPeerGivesItsReason(t *testing.T) {
+	for name, peers := range map[string]string{
+		"selector first": unlabelledPeer + ", " + podBlockPeer,
+		"block first":    podBlockPeer + ", " + unlabelledPeer,
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := run(t, deploy("default", "server", "", ""), deploy("jobs", "worker", "", ""),
+				ingressFrom("default", "in", "server", peers))
+			wantAll(t, a, dep("jobs", "worker"), server, model.Unknown,
+				model.ReasonIPBlockPodMatchUnknown, model.ReasonNamespaceLabelsUnknown)
+		})
+	}
+}
+
+func TestInputAndStepReasonsAreBothListed(t *testing.T) {
+	lone := podKey("default", "lone")
+	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, appSource, deploy("default", "client", "", ""), barePod("default", "lone")), "default").
+		Problem(model.Problem{Reason: model.ReasonRenderFailed, Subject: string(appSource)}).Build(t)
+	a := analyze(t, b)
+	wantAll(t, a, dep("default", "client"), lone, model.Unknown,
+		model.ReasonRenderFailed, model.ReasonStandalonePod)
+	wantAll(t, a, lone, model.EndpointInternet, model.Unknown,
+		model.ReasonRenderFailed, model.ReasonStandalonePod)
+	wantAll(t, a, dep("default", "client"), model.EndpointInternet, model.Unknown, model.ReasonRenderFailed)
+}
+
+// One endpoint step per endpoint carries every code that puts it there.
+func TestEndpointStepListsEveryCode(t *testing.T) {
+	lone := podKey("default", "lone")
+	loadBalancer := `apiVersion: v1
+kind: Service
+metadata: {name: public, namespace: default}
+spec: {type: LoadBalancer, selector: {app: lone}, ports: [{port: 80}]}`
+	pod := barePod("default", "lone")
+	effect, alone, kind := model.ReasonAWSControllerEffect, model.ReasonStandalonePod,
+		model.ReasonWorkloadKindUnsupported
+
+	t.Run("standalone pod beside an unsupported kind", func(t *testing.T) {
+		a := run(t, pod, rollout("default"))
+		wantAll(t, a, model.EndpointInternet, lone, model.Unknown, alone, kind)
+		wantAll(t, a, lone, model.EndpointInternet, model.Unknown, alone, kind)
+	})
+	t.Run("exposed standalone pod", func(t *testing.T) {
+		a := run(t, pod, loadBalancer)
+		wantAll(t, a, model.EndpointInternet, lone, model.Unknown, effect, alone)
+		wantAll(t, a, lone, model.EndpointInternet, model.Unknown, alone)
+	})
+	t.Run("all three", func(t *testing.T) {
+		a := run(t, pod, loadBalancer, rollout("default"))
+		wantAll(t, a, model.EndpointInternet, lone, model.Unknown, effect, alone, kind)
+	})
+}
+
+// A cut-off pair says nothing about its steps.
+func TestCutOffPairDropsStepReasons(t *testing.T) {
+	x := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, appSource, barePod("default", "lone")), "default")
+	cut := limited(func(l *model.Limits) { l.Evaluations = 1 })
+	a := analyzeLimits(t, x.Build(t), cut)
+	wantAll(t, a, podKey("default", "lone"), model.EndpointInternet, model.Unknown, model.ReasonAnalysisLimit)
+	wantAll(t, a, model.EndpointInternet, podKey("default", "lone"), model.Unknown, model.ReasonAnalysisLimit)
+
+	x.Problem(model.Problem{Reason: model.ReasonRenderFailed, Subject: string(appSource)})
+	a = analyzeLimits(t, x.Build(t), cut)
+	wantAll(t, a, model.EndpointInternet, podKey("default", "lone"), model.Unknown,
+		model.ReasonAnalysisLimit, model.ReasonRenderFailed)
+}
+
+func TestCoveredPathToASplitNetworkHasNoOutcomes(t *testing.T) {
+	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, appSource, deploy("default", "web", "", ""), egressTo("out", "{cidr: 10.0.0.0/24}")), "default").
+		Problem(model.Problem{Reason: model.ReasonRenderFailed, Subject: string(appSource)}).Build(t)
+	a := analyze(t, b)
+	if n := len(endpoint(t, a, model.EndpointExternalPrivate).Classes); n != 2 {
+		t.Fatalf("%d classes, want a split network", n)
+	}
+	p := at(t, a, dep("default", "web"), model.EndpointExternalPrivate, model.ProtocolTCP, 80)
+	if p.Verdict != model.Unknown || p.Outcomes != "" ||
+		!slices.Equal(p.Reasons, []model.ReasonCode{model.ReasonRenderFailed}) {
+		t.Errorf("%+v, want unknown render-failed without outcomes", p)
+	}
+}
