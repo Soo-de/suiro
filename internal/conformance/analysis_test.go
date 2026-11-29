@@ -25,9 +25,48 @@ func TestAnalysis(t *testing.T) {
 	}
 }
 
-// analyzeScenario analyzes the scenario's sources under its profile with the
-// Kubernetes adapters and limits no scenario comes near.
-func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
+// TestExplain holds Explain to the summary of every path of every scenario.
+func TestExplain(t *testing.T) {
+	for _, s := range Load(t, "k8s") {
+		t.Run(s.Name, func(t *testing.T) {
+			b, analyzer := scenarioBundle(t, s), scenarioAnalyzer(t)
+			for _, p := range analyzeScenario(t, s).Paths {
+				d, err := analyzer.Explain(context.Background(), b, p.Key)
+				if err != nil {
+					t.Fatalf("Explain(%s): %v", p.Key, err)
+				}
+				checkAgreement(t, p, d)
+			}
+		})
+	}
+}
+
+// checkAgreement checks the detail's key, verdict, reasons and class
+// outcomes against the path's summary.
+func checkAgreement(t *testing.T, p model.Path, d model.PathDetail) {
+	t.Helper()
+	if d.Key != p.Key || d.Verdict != p.Verdict || !slices.Equal(d.Reasons, p.Reasons) {
+		t.Errorf("detail %s %s %v, summary %s %s %v", d.Key, d.Verdict, d.Reasons, p.Key, p.Verdict, p.Reasons)
+	}
+	if len(d.Classes) == 0 || p.Outcomes != "" && len(d.Classes) != len(p.Outcomes) {
+		t.Errorf("%s: %d class results for outcomes %q", p.Key, len(d.Classes), p.Outcomes)
+		return
+	}
+	letters := map[model.Outcome]byte{model.Pass: 'P', model.Block: 'B', model.Undetermined: 'U'}
+	uniform := map[model.Verdict]byte{model.Allow: 'P', model.Deny: 'B', model.Unknown: 'U'}
+	for i, c := range d.Classes {
+		want := uniform[p.Verdict]
+		if p.Outcomes != "" {
+			want = p.Outcomes[i]
+		}
+		if letters[c.Outcome] != want {
+			t.Errorf("%s class %d: outcome %q, summary says %c", p.Key, i, c.Outcome, want)
+		}
+	}
+}
+
+// scenarioBundle is the Bundle of the scenario's sources under its profile.
+func scenarioBundle(t *testing.T, s Scenario) model.Bundle {
 	t.Helper()
 	bundle := testutil.NewBundle("lab").Profile(s.Profile)
 	for _, src := range s.Sources {
@@ -37,13 +76,13 @@ func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
 			bundle.Git(src.Snapshot, src.Namespace)
 		}
 	}
-	b := bundle.Build(t)
+	return bundle.Build(t)
+}
 
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("the engine panicked: %v", r)
-		}
-	}()
+// scenarioAnalyzer reads the scenarios with the Kubernetes adapters and
+// limits no scenario comes near.
+func scenarioAnalyzer(t *testing.T) core.Analyzer {
+	t.Helper()
 	analyzer, err := core.NewAnalyzer([]core.Adapter{k8s.New(), k8s.NewCluster()}, sets.NewIntervalSpace,
 		core.Options{Limits: model.Limits{
 			Endpoints:           1 << 20,
@@ -55,7 +94,19 @@ func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
 	if err != nil {
 		t.Fatalf("NewAnalyzer: %v", err)
 	}
-	a, err = analyzer.Analyze(context.Background(), b)
+	return analyzer
+}
+
+// analyzeScenario analyzes the scenario's sources.
+func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
+	t.Helper()
+	b, analyzer := scenarioBundle(t, s), scenarioAnalyzer(t)
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("the engine panicked: %v", r)
+		}
+	}()
+	a, err := analyzer.Analyze(context.Background(), b)
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
