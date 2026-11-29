@@ -1,0 +1,263 @@
+package core_test
+
+import (
+	"context"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/Soo-de/suiro/internal/core"
+	"github.com/Soo-de/suiro/internal/core/adapter/k8s"
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
+)
+
+const (
+	sourceA = model.SourceID("team/a")
+	sourceB = model.SourceID("team/b")
+	sourceC = model.SourceID("team/c")
+)
+
+var (
+	inAlpha = dep("alpha", "a")
+	inExtra = dep("extra", "x")
+	inBeta  = dep("beta", "b")
+	inGamma = dep("gamma", "c")
+)
+
+// threeSources are sources a, b and c, registered on alpha, beta and gamma,
+// with one workload each; a also uses namespace extra. docs are added to the
+// source they are listed under.
+func threeSources(t *testing.T, docs map[model.SourceID][]string) *testutil.Bundle {
+	t.Helper()
+	x := testutil.NewBundle("lab").Profile(testutil.LabProfile())
+	own := map[model.SourceID][]string{
+		sourceA: {deploy("alpha", "a", "", ""), deploy("extra", "x", "", "")},
+		sourceB: {deploy("beta", "b", "", "")},
+		sourceC: {deploy("gamma", "c", "", "")},
+	}
+	for id, namespace := range map[model.SourceID]string{sourceA: "alpha", sourceB: "beta", sourceC: "gamma"} {
+		x.Git(snap(t, id, slices.Concat(own[id], docs[id])...), namespace)
+	}
+	return x
+}
+
+// wantCovered checks that exactly the pairs with a covered end are Unknown
+// for the reasons, with no outcomes, and that every other pair is allowed.
+func wantCovered(t *testing.T, a model.Analysis, covered []model.EndpointKey, reasons ...model.ReasonCode) {
+	t.Helper()
+	for _, p := range a.Paths {
+		if !slices.Contains(covered, p.Key.Source) && !slices.Contains(covered, p.Key.Destination) {
+			if p.Verdict != model.Allow || p.Reasons != nil {
+				t.Errorf("%s: %s %v, want an uncovered allow", p.Key, p.Verdict, p.Reasons)
+			}
+			continue
+		}
+		if p.Verdict != model.Unknown || p.Outcomes != "" || !slices.Equal(p.Reasons, reasons) {
+			t.Errorf("%s: %s %q %v, want unknown %v", p.Key, p.Verdict, p.Outcomes, p.Reasons, reasons)
+		}
+	}
+	if len(a.Paths) == 0 {
+		t.Error("no paths")
+	}
+}
+
+func TestBundleProblemCoversItsSource(t *testing.T) {
+	failed := model.Problem{Reason: model.ReasonRenderFailed, Subject: string(sourceA)}
+	a := analyze(t, threeSources(t, nil).Problem(failed).Build(t))
+	wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra}, model.ReasonRenderFailed)
+	if a.Status != model.AnalysisPartial {
+		t.Errorf("status %s", a.Status)
+	}
+}
+
+func TestInputReasonOverridesGates(t *testing.T) {
+	docs := map[model.SourceID][]string{sourceA: {denyIngress("alpha"), denyEgress("alpha")}}
+	failed := model.Problem{Reason: model.ReasonRenderFailed, Subject: string(sourceA)}
+	a := analyze(t, threeSources(t, docs).Problem(failed).Build(t))
+	wantAll(t, a, inBeta, inAlpha, model.Unknown, model.ReasonRenderFailed)
+	wantAll(t, a, inAlpha, inBeta, model.Unknown, model.ReasonRenderFailed)
+}
+
+func TestUnreadSourceCoversItsNamespaces(t *testing.T) {
+	// Source b writes into the namespaces source a is registered on and has
+	// used before.
+	docs := map[model.SourceID][]string{sourceB: {deploy("alpha", "other", "", ""), deploy("old", "yard", "", "")}}
+	b := threeSources(t, docs).
+		Problem(model.Problem{Reason: model.ReasonSourceUnread, Subject: string(sourceA)}).Build(t)
+	b.Snapshots = slices.DeleteFunc(b.Snapshots, func(s model.Snapshot) bool { return s.Key.Source == sourceA })
+	b.UsedNamespaces[sourceA] = []string{"old"}
+	a := analyze(t, b)
+	wantCovered(t, a, []model.EndpointKey{dep("alpha", "other"), dep("old", "yard")}, model.ReasonSourceUnread)
+}
+
+func TestSnapshotProblemCoversItsSource(t *testing.T) {
+	b := threeSources(t, nil).Build(t)
+	for i, s := range b.Snapshots {
+		if s.Key.Source == sourceA {
+			b.Snapshots[i] = withSnapshotProblem(t, s,
+				model.Problem{Reason: model.ReasonRenderTimeout, Subject: string(sourceA)})
+		}
+	}
+	a := analyze(t, b)
+	wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra}, model.ReasonRenderTimeout)
+	if len(problems(a, model.ReasonRenderTimeout)) != 1 {
+		t.Errorf("problems %+v", a.Problems)
+	}
+}
+
+func TestFragmentProblemCoversItsSource(t *testing.T) {
+	adapter := fakeAdapter{change: func(f *model.Fragment) {
+		if f.Source == sourceA {
+			f.Problems = append(f.Problems,
+				model.Problem{Reason: model.ReasonIPFamilyUnsupported, Subject: string(sourceA)})
+		}
+	}}
+	an := newAnalyzerWith(t, []core.Adapter{adapter, k8s.NewCluster()}, roomy())
+	a, err := try(context.Background(), t, an, threeSources(t, nil).Build(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra}, model.ReasonIPFamilyUnsupported)
+}
+
+func TestInvalidObject(t *testing.T) {
+	t.Run("namespaced covers its namespace only", func(t *testing.T) {
+		bad := policy("extra", "bad", "podSelector: {}, ingres: []")
+		a := analyze(t, threeSources(t, map[model.SourceID][]string{sourceA: {bad}}).Build(t))
+		wantCovered(t, a, []model.EndpointKey{inExtra}, model.ReasonObjectInvalid)
+	})
+	t.Run("cluster scoped covers its source", func(t *testing.T) {
+		bad := namespaceDoc("zeta", `team: "not a label value!"`)
+		a := analyze(t, threeSources(t, map[model.SourceID][]string{sourceA: {bad}}).Build(t))
+		wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra}, model.ReasonObjectInvalid)
+	})
+}
+
+func TestProblemsThatCoverNoPath(t *testing.T) {
+	cluster := snap(t, clusterSource, namespaceDoc("alpha", ""), namespaceDoc("beta", ""), namespaceDoc("gamma", ""))
+	tests := map[string]model.Problem{
+		"cluster input problem": {Reason: model.ReasonAccessDenied, Subject: string(clusterSource)},
+		"cluster unknown code":  {Reason: "from-a-newer-build", Subject: string(clusterSource)},
+		"warning":               {Reason: model.ReasonSourceStale, Subject: string(sourceA)},
+	}
+	for name, problem := range tests {
+		t.Run(name, func(t *testing.T) {
+			a := analyze(t, threeSources(t, nil).Cluster(cluster).Problem(problem).Build(t))
+			wantCovered(t, a, nil)
+		})
+	}
+	t.Run("cluster snapshot problem", func(t *testing.T) {
+		broken := withSnapshotProblem(t, cluster,
+			model.Problem{Reason: model.ReasonSnapshotLimit, Subject: string(clusterSource)})
+		wantCovered(t, analyze(t, threeSources(t, nil).Cluster(broken).Build(t)), nil)
+	})
+}
+
+func TestUnknownReasonCode(t *testing.T) {
+	const code = model.ReasonCode("from-a-newer-build")
+	t.Run("about a source", func(t *testing.T) {
+		a := analyze(t, threeSources(t, nil).
+			Problem(model.Problem{Reason: code, Subject: string(sourceB)}).Build(t))
+		wantCovered(t, a, []model.EndpointKey{inBeta}, code)
+	})
+	t.Run("in a snapshot", func(t *testing.T) {
+		b := threeSources(t, nil).Build(t)
+		for i, s := range b.Snapshots {
+			if s.Key.Source == sourceB {
+				b.Snapshots[i] = withSnapshotProblem(t, s, model.Problem{Reason: code, Subject: "something"})
+			}
+		}
+		// It covers at least the source that carried it.
+		a := analyze(t, b)
+		wantAll(t, a, inAlpha, inBeta, model.Unknown, code)
+		wantAll(t, a, inBeta, model.EndpointInternet, model.Unknown, code)
+	})
+	t.Run("about no source", func(t *testing.T) {
+		a := analyze(t, threeSources(t, nil).Problem(model.Problem{Reason: code, Subject: "nobody"}).Build(t))
+		wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra, inBeta, inGamma}, code)
+	})
+}
+
+func TestEveryCoveringReasonIsListed(t *testing.T) {
+	b := threeSources(t, nil).
+		Problem(model.Problem{Reason: model.ReasonSourceUnread, Subject: string(sourceA)}).
+		Problem(model.Problem{Reason: model.ReasonRenderFailed, Subject: string(sourceA)}).
+		Problem(model.Problem{Reason: model.ReasonAccessDenied, Subject: string(sourceB)}).
+		Build(t)
+	a := analyze(t, b)
+	wantAll(t, a, inAlpha, inBeta, model.Unknown,
+		model.ReasonAccessDenied, model.ReasonRenderFailed, model.ReasonSourceUnread)
+	wantAll(t, a, inAlpha, inGamma, model.Unknown, model.ReasonRenderFailed, model.ReasonSourceUnread)
+	wantAll(t, a, inGamma, inBeta, model.Unknown, model.ReasonAccessDenied)
+}
+
+func TestEqualDuplicates(t *testing.T) {
+	// a ships the same policy and workload of namespace gamma as c does.
+	shared := []string{denyIngress("gamma"), deploy("gamma", "c", "", "")}
+	once := analyze(t, threeSources(t, map[model.SourceID][]string{sourceC: {denyIngress("gamma")}}).Build(t))
+	a := analyze(t, threeSources(t, map[model.SourceID][]string{
+		sourceA: shared, sourceC: {denyIngress("gamma")},
+	}).Build(t))
+	// Two keys, each from two sources.
+	if n := len(problems(a, model.ReasonDuplicateResource)); n != 4 {
+		t.Errorf("%d duplicate-resource problems, want one per key and source: %+v", n, a.Problems)
+	}
+	if len(problems(a, model.ReasonConflictingResource)) != 0 || a.Status != model.AnalysisDone {
+		t.Errorf("status %s problems %+v", a.Status, a.Problems)
+	}
+	if !reflect.DeepEqual(a.Paths, once.Paths) {
+		t.Errorf("paths changed:\n%+v\n%+v", a.Paths, once.Paths)
+	}
+	if got, expected := keys(a), keys(once); !slices.Equal(got, expected) {
+		t.Errorf("endpoints %v, want %v", got, expected)
+	}
+	wantAll(t, a, inAlpha, inGamma, model.Deny)
+}
+
+func TestConflictingResources(t *testing.T) {
+	inDelta, other := dep("delta", "d"), dep("delta", "e")
+	tests := map[string][2]string{
+		"policy":   {denyIngress("shared"), policy("shared", "deny-ingress", "podSelector: {}, policyTypes: [Egress]")},
+		"workload": {deploy("shared", "w", "", ""), deploy("shared", "w", "tier: other", "")},
+	}
+	for name, bodies := range tests {
+		t.Run(name, func(t *testing.T) {
+			x := threeSources(t, map[model.SourceID][]string{sourceA: {bodies[0]}, sourceB: {bodies[1]}})
+			x.Git(snap(t, "team/d", deploy("delta", "d", "", ""), deploy("delta", "e", "", "")), "delta")
+			a := analyze(t, x.Build(t))
+
+			var subjects []string
+			for _, p := range problems(a, model.ReasonConflictingResource) {
+				subjects = append(subjects, p.Subject)
+				if p.Origin == nil || string(p.Origin.Source) != p.Subject {
+					t.Errorf("problem about %s has origin %+v", p.Subject, p.Origin)
+				}
+			}
+			if !slices.Equal(subjects, []string{string(sourceA), string(sourceB)}) {
+				t.Errorf("subjects %v, want both sources once", subjects)
+			}
+			if a.Status != model.AnalysisPartial {
+				t.Errorf("status %s", a.Status)
+			}
+			reason := model.ReasonConflictingResource
+			for _, covered := range []model.EndpointKey{inAlpha, inExtra, inBeta} {
+				wantAll(t, a, covered, inDelta, model.Unknown, reason)
+				wantAll(t, a, inDelta, covered, model.Unknown, reason)
+			}
+			wantAll(t, a, inDelta, other, model.Allow)
+			wantAll(t, a, inGamma, inDelta, model.Allow)
+		})
+	}
+}
+
+func TestNamespaceObjectsNeverConflictAsResources(t *testing.T) {
+	x := threeSources(t, map[model.SourceID][]string{sourceA: {namespaceDoc("alpha", "team: x")}})
+	x.Cluster(snap(t, clusterSource, namespaceDoc("alpha", "team: z"), namespaceDoc("beta", ""),
+		namespaceDoc("gamma", "")))
+	a := analyze(t, x.Build(t))
+	wantCovered(t, a, nil)
+	if n := len(problems(a, model.ReasonConflictingResource)) + len(problems(a, model.ReasonDuplicateResource)); n != 0 {
+		t.Errorf("git and cluster declarations raised %+v", a.Problems)
+	}
+}
