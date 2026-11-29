@@ -706,3 +706,214 @@ func TestExpectationsWithRulesAreStillRefused(t *testing.T) {
 		})
 	}
 }
+
+// A source whose only destination is itself has no computed destination, so it
+// is skipped rather than satisfying ∃ or leaving ∀ undetermined.
+func TestExpectationSkipsPairsNotComputed(t *testing.T) {
+	a, p := dep("default", "a"), dep("default", "p")
+	t.Run("a skipped source does not satisfy any", func(t *testing.T) {
+		e := required(only(a, p), only(p))
+		e.SourceQuantifier = model.QuantifyAny
+		got := withExpectations(t, quad(t, admit("p", "nobody")), roomy(), e)
+		wantFindings(t, got, finding(model.Violated, nil, pathKey(a, p, model.ProtocolTCP, 0, 65535)))
+	})
+	t.Run("self pairs do not leave all undetermined", func(t *testing.T) {
+		both := only(a, dep("default", "b"))
+		wantFindings(t, withExpectations(t, quad(t), roomy(), required(both, both)))
+	})
+}
+
+func TestExpectationPortBetweenServicePorts(t *testing.T) {
+	b := lab(t, clientServer(service("default", "api", "server",
+		"{name: a, port: 80}, {name: b, port: 90}"))...)
+	a := withExpectations(t, b, roomy(), required(only(client), selector{Service: "api"}, tcpPorts(80, 90)))
+	got := findings(a)
+	if len(got) != 1 || got[0].Status != model.Unverifiable ||
+		!slices.Contains(got[0].Reasons, model.ReasonServicePortUnresolved) {
+		t.Errorf("findings %+v, want unverifiable with service-port-unresolved", got)
+	}
+	p := problems(a, model.ReasonServicePortUnresolved)
+	if len(p) != 1 || !strings.Contains(p[0].Message, "81") {
+		t.Errorf("problems %+v, want one naming port 81", p)
+	}
+}
+
+// A blocking class pair decides a path that also has an undetermined one.
+func TestExpectationBlockDecidesOverUndetermined(t *testing.T) {
+	lone := podKey("default", "lone")
+	b := lab(t, barePod("default", "lone"), `apiVersion: v1
+kind: Service
+metadata: {name: public, namespace: default}
+spec: {type: LoadBalancer, selector: {app: lone}, ports: [{port: 80}]}`,
+		ingressFrom("default", "in", "lone", "{ipBlock: {cidr: 8.8.8.0/24}}"))
+	e := required(internetOnly, only(lone))
+	a := withExpectations(t, b, roomy(), e)
+	p := at(t, a, model.EndpointInternet, lone, model.ProtocolTCP, 80)
+	if !strings.Contains(p.Outcomes, "B") || !strings.Contains(p.Outcomes, "U") || strings.Contains(p.Outcomes, "P") {
+		t.Fatalf("path %+v, want one blocked and one undetermined class pair", p)
+	}
+	wantFindings(t, a, finding(model.Violated,
+		[]model.ReasonCode{model.ReasonAWSControllerEffect, model.ReasonStandalonePod}, p.Key))
+}
+
+func TestExpectationSeveralPortRanges(t *testing.T) {
+	b := lab(t, clientServer(ingressPorts("default", "in", "server", "{port: 80}"))...)
+	from, to := only(client), only(server)
+	tcpDenied := pathKey(client, server, model.ProtocolTCP, 81, 65535)
+	udpDenied := pathKey(client, server, model.ProtocolUDP, 0, 65535)
+	udp53 := model.PortRange{Protocol: model.ProtocolUDP, From: 53, To: 53}
+
+	t.Run("a later allowed range does not undo a block", func(t *testing.T) {
+		a := withExpectations(t, b, roomy(), required(from, to, tcpPorts(81, 81), tcpPorts(80, 80)))
+		wantFindings(t, a, finding(model.Violated, nil, tcpDenied))
+	})
+	t.Run("every blocked path is listed", func(t *testing.T) {
+		a := withExpectations(t, b, roomy(), required(from, to, tcpPorts(81, 81), udp53))
+		wantFindings(t, a, finding(model.Violated, nil, tcpDenied, udpDenied))
+	})
+}
+
+// Another Service of the same backend lends the named one no port.
+func TestExpectationUsesTheNamedServicesPorts(t *testing.T) {
+	b := lab(t, clientServer(
+		service("default", "alt", "server", "{port: 90}"),
+		service("default", "api", "server", "{port: 80}"))...)
+	from, to := only(client), selector{Service: "api"}
+
+	t.Run("its own port", func(t *testing.T) {
+		a := withExpectations(t, b, roomy(), required(from, to))
+		wantFindings(t, a)
+		if p := problems(a, model.ReasonServicePortUnresolved); len(p) != 0 {
+			t.Errorf("problems %+v", p)
+		}
+	})
+	t.Run("the other Service's port", func(t *testing.T) {
+		got := findings(withExpectations(t, b, roomy(), required(from, to, tcpPorts(90, 90))))
+		if len(got) != 1 || got[0].Status != model.Unverifiable ||
+			!slices.Contains(got[0].Reasons, model.ReasonServicePortUnresolved) {
+			t.Errorf("findings %+v, want unverifiable with service-port-unresolved", got)
+		}
+	})
+}
+
+func TestExpectationCanonicalOrder(t *testing.T) {
+	b := lab(t, clientServer(denyIngress("default"))...)
+
+	t.Run("paths", func(t *testing.T) {
+		udp53 := model.PortRange{Protocol: model.ProtocolUDP, From: 53, To: 53}
+		a := withExpectations(t, b, roomy(), required(only(client), only(server), udp53, tcpPorts(80, 80)))
+		want := []model.PathKey{
+			pathKey(client, server, model.ProtocolTCP, 0, 65535),
+			pathKey(client, server, model.ProtocolUDP, 0, 65535),
+		}
+		if len(a.Findings) != 1 || !slices.Equal(a.Findings[0].Paths, want) {
+			t.Errorf("findings %+v, want paths %v in this order", a.Findings, want)
+		}
+	})
+	t.Run("findings", func(t *testing.T) {
+		var list []model.Expectation
+		for _, name := range []string{"b", "a"} {
+			e := required(only(client), only(server))
+			e.ID, e.Name = string(appSource)+"#"+name, name
+			list = append(list, e)
+		}
+		a := withExpectations(t, b, roomy(), list...)
+		var got []string
+		for _, f := range a.Findings {
+			got = append(got, f.Rule)
+		}
+		if want := []string{string(appSource) + "#a", string(appSource) + "#b"}; !slices.Equal(got, want) {
+			t.Errorf("rules %v, want %v", got, want)
+		}
+	})
+}
+
+func TestExpectationMessageNamesTheFirstBackend(t *testing.T) {
+	// Declared out of key order.
+	b := group(t, deploy("default", "omega-lacking", "group: g", ""),
+		deploy("default", "alpha-lacking", "group: g", ""))
+	a := withExpectations(t, b, roomy(), required(selector{Workload: "client"}, selector{Service: "group"}))
+	p := problems(a, model.ReasonServicePortUnresolved)
+	if len(p) != 1 {
+		t.Fatalf("problems %+v, want one", p)
+	}
+	if !strings.Contains(p[0].Message, "alpha-lacking") || strings.Contains(p[0].Message, "omega-lacking") {
+		t.Errorf("message %q, want it to name alpha-lacking only", p[0].Message)
+	}
+}
+
+// The first form in field order that picks nothing names the finding.
+func TestExpectationFirstFailingFormInFieldOrder(t *testing.T) {
+	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, appSource, deploy("default", "web", "", "")), "default").
+		Git(snap(t, "team/empty", namespaceDoc("empty", "")), "empty").
+		Build(t)
+	web := selector{Workload: "web"}
+	for name, tt := range map[string]struct {
+		source                model.SourceID
+		sources, destinations selector
+		locator               string
+	}{
+		"rds before arn": {appSource, selector{RDS: "x", ARN: "arn:aws:rds:eu-central-1:000000000000:db:x"}, web,
+			"sources.rds"},
+		"workload before application": {appSource, selector{Workload: "gone", Application: "team/gone"}, web,
+			"sources.workload"},
+		"endpoints before self": {"team/empty",
+			selector{Endpoints: []model.EndpointKey{dep("default", "gone")}, Self: true}, internetOnly,
+			"sources.endpoints[0]"},
+		"service before rds": {appSource, web, selector{Service: "api", RDS: "x"}, "destinations.service"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := required(tt.sources, tt.destinations)
+			e.ID, e.Origin.Source = string(tt.source)+"#e", tt.source
+			want := unmatched(tt.locator)
+			want.Rule, want.Subject = e.ID, e.ID
+			want.Origin.Source = tt.source
+			wantFindings(t, withExpectations(t, b, roomy(), e), want)
+		})
+	}
+}
+
+func TestExpectationWithNothingEvaluatedRaisesNoPortProblem(t *testing.T) {
+	b := lab(t, clientServer(service("default", "api", "server", "{port: 80}"))...)
+	a := withExpectations(t, b, roomy(), required(only(server), selector{Service: "api"}, tcpPorts(81, 81)))
+	wantFindings(t, a, unmatched(""))
+	if p := problems(a, model.ReasonServicePortUnresolved); len(p) != 0 {
+		t.Errorf("problems %+v, want none", p)
+	}
+}
+
+func TestExpectationOnePortProblemEach(t *testing.T) {
+	b := lab(t, clientServer(service("default", "api", "server", "{port: 80}"))...)
+	var list []model.Expectation
+	for _, name := range []string{"a", "b"} {
+		e := required(only(client), selector{Service: "api"}, tcpPorts(81, 81))
+		e.ID, e.Name = string(appSource)+"#"+name, name
+		list = append(list, e)
+	}
+	var got []string
+	for _, p := range problems(withExpectations(t, b, roomy(), list...), model.ReasonServicePortUnresolved) {
+		got = append(got, p.Subject)
+	}
+	if want := []string{string(appSource) + "#a", string(appSource) + "#b"}; !slices.Equal(got, want) {
+		t.Errorf("problem subjects %v, want %v", got, want)
+	}
+}
+
+// An application is picked by its whole source ID, not by a prefix of it.
+func TestExpectationApplicationIsAnExactSource(t *testing.T) {
+	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, appSource, deploy("default", "web", "", ""), denyEgress("default")), "default").
+		Git(snap(t, "team/app-two", deploy("two", "other", "", ""), denyEgress("two")), "two").
+		Build(t)
+	for application, picked := range map[string]model.EndpointKey{
+		"team/app":     dep("default", "web"),
+		"team/app-two": dep("two", "other"),
+	} {
+		t.Run(application, func(t *testing.T) {
+			a := withExpectations(t, b, roomy(), required(selector{Application: application}, internetOnly))
+			wantFindings(t, a, finding(model.Violated, nil,
+				pathKey(picked, model.EndpointInternet, model.ProtocolTCP, 0, 65535)))
+		})
+	}
+}

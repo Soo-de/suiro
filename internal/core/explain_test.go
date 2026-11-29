@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/netip"
 	"reflect"
 	"runtime"
 	"slices"
@@ -895,4 +897,169 @@ func TestExplainCutOffPairKeepsInputReasons(t *testing.T) {
 	if d.Verdict != model.Unknown || !slices.Equal(d.Reasons, want) {
 		t.Errorf("%s %v, want unknown %v", d.Verdict, d.Reasons, want)
 	}
+}
+
+// Each class of a split network lists only the rule whose ipBlock holds it,
+// and the class outside every block lists none.
+func TestExplainRulesPerClass(t *testing.T) {
+	const blocks = "[{%[1]s: [{ipBlock: {cidr: %[2]s}}]}, {%[1]s: [{ipBlock: {cidr: %[3]s}}]}]"
+	for name, tt := range map[string]struct {
+		direction           model.Direction
+		spec                string
+		source, destination model.EndpointKey
+		first, second       string
+		locator             string
+	}{
+		"egress": {model.Egress,
+			"podSelector: {matchLabels: {app: client}}, policyTypes: [Egress], egress: " +
+				fmt.Sprintf(blocks, "to", "10.0.0.0/24", "10.0.1.0/24"),
+			client, model.EndpointExternalPrivate, "10.0.0.0/24", "10.0.1.0/24", "spec.egress"},
+		"ingress": {model.Ingress,
+			"podSelector: {matchLabels: {app: server}}, policyTypes: [Ingress], ingress: " +
+				fmt.Sprintf(blocks, "from", "8.8.8.0/24", "9.9.9.0/24"),
+			model.EndpointInternet, server, "8.8.8.0/24", "9.9.9.0/24", "spec.ingress"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := lab(t, clientServer(policy("default", "split", tt.spec))...)
+			d := explainAt(t, b, tt.source, tt.destination, model.ProtocolTCP, 80)
+			if len(d.Classes) != 3 {
+				t.Fatalf("%d classes, want 3", len(d.Classes))
+			}
+			id := npID("split", tt.direction)
+			member := ids(id)
+			seen := map[string]bool{}
+			for _, c := range d.Classes {
+				network := c.Pair.Destination
+				if tt.direction == model.Ingress {
+					network = c.Pair.Source
+				}
+				block := "rest"
+				want := filter(tt.direction, model.Block, "", member)
+				for i, cidr := range []string{tt.first, tt.second} {
+					if slices.Equal(network.Addresses, pfx(cidr)) {
+						block = cidr
+						want = filter(tt.direction, model.Pass, "", member,
+							rule(id, fmt.Sprintf("%s[%d]", tt.locator, i)))
+					}
+				}
+				seen[block] = true
+				if got := bare(t, c.Gates); !reflect.DeepEqual(got, []model.GateResult{want}) {
+					t.Errorf("class %s: steps %+v, want %+v", block, got, want)
+				}
+			}
+			if len(seen) != 3 {
+				t.Errorf("classes seen %v, want both blocks and the rest", seen)
+			}
+		})
+	}
+}
+
+// A Service port mismatch overrides the step, so the undetermined rules it
+// would otherwise list are not named.
+func TestExplainPortMismatchOverUndeterminedRules(t *testing.T) {
+	eg := model.Egress
+	p := testutil.LabProfile()
+	p.CNI = "vpc-cni"
+	p.IPBlockAppliesToPods = model.ToggleUnknown
+	b := app(t, p, clientServer(
+		service("default", "api", "server", "{port: 80, targetPort: 8080}"),
+		egressTo("out", "{cidr: 10.0.0.0/8}"))...)
+	member := ids(npID("out", eg))
+	// Off the mapped port the same rule is what leaves the step undetermined.
+	wantSteps(t, b, client, server, 9090,
+		filter(eg, model.Undetermined, model.ReasonIPBlockPodMatchUnknown, member,
+			rule(npID("out", eg), "spec.egress[0]")),
+		openStep(model.Ingress))
+	wantSteps(t, b, client, server, 8080,
+		serviceStep(ids(svcID("api")), mapping("api", "", 80, 8080, "")),
+		filter(eg, model.Undetermined, model.ReasonServicePortMismatch, member),
+		openStep(model.Ingress))
+}
+
+// scribble overwrites every entry of every list of c and returns how many it
+// wrote.
+func scribble(c model.ClassResult) int {
+	written := 0
+	for _, g := range c.Gates {
+		for i := range g.Gate.Members {
+			g.Gate.Members[i] = "changed"
+			written++
+		}
+		for i := range g.Rules {
+			g.Rules[i] = model.RuleRef{Gate: "changed"}
+			written++
+		}
+		for i := range g.Mappings {
+			g.Mappings[i] = model.MappingRef{Gate: "changed"}
+			written++
+		}
+	}
+	for _, addresses := range [][]netip.Prefix{c.Pair.Source.Addresses, c.Pair.Destination.Addresses} {
+		for i := range addresses {
+			addresses[i] = netip.MustParsePrefix("203.0.113.7/32")
+			written++
+		}
+	}
+	return written
+}
+
+// Class results with equal lists, and an end whose class they share, still own
+// them.
+func TestExplainClassesOwnEqualListsAndAddresses(t *testing.T) {
+	for name, tt := range map[string]struct {
+		docs                []string
+		source, destination model.EndpointKey
+	}{
+		// A rule on another workload splits the source network, so both class
+		// pairs have the same steps and the same destination class.
+		"shared destination class": {[]string{
+			service("default", "api", "server", "{port: 80}"),
+			ingressPorts("default", "in", "server", "{port: 80}"),
+			ingressFrom("default", "split", "client", "{ipBlock: {cidr: 8.8.8.0/24}}"),
+		}, model.EndpointInternet, server},
+		// The same toward a network, where the source class is shared.
+		"shared source class": {[]string{
+			egressPorts("default", "out", "client", "{port: 80}"),
+			policy("default", "split", "podSelector: {matchLabels: {app: server}}, policyTypes: [Egress], "+
+				"egress: [{to: [{ipBlock: {cidr: 10.0.0.0/24}}]}]"),
+		}, client, model.EndpointExternalPrivate},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := lab(t, clientServer(tt.docs...)...)
+			for changed, other := range []int{1, 0} {
+				d := explainAt(t, b, tt.source, tt.destination, model.ProtocolTCP, 80)
+				if len(d.Classes) != 2 || !reflect.DeepEqual(d.Classes[0].Gates, d.Classes[1].Gates) {
+					t.Fatalf("classes %+v, want two with equal steps", d.Classes)
+				}
+				before, err := json.Marshal(d.Classes[other])
+				if err != nil {
+					t.Fatal(err)
+				}
+				written := scribble(d.Classes[changed])
+				after, err := json.Marshal(d.Classes[other])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if written == 0 || !bytes.Equal(before, after) {
+					t.Errorf("writing %d entries of class %d changed class %d:\n%s\n%s",
+						written, changed, other, before, after)
+				}
+			}
+		})
+	}
+}
+
+// Rules are ordered by locator as text, so rules 10 and 11 come before
+// rules 1 and 2.
+func TestExplainRulesInCanonicalOrder(t *testing.T) {
+	in := model.Ingress
+	entries := strings.TrimSuffix(strings.Repeat("{ports: [{port: 80}]}, ", 12), ", ")
+	b := lab(t, clientServer(policy("default", "many",
+		"podSelector: {matchLabels: {app: server}}, policyTypes: [Ingress], ingress: ["+entries+"]"))...)
+	id := npID("many", in)
+	var rules []model.RuleRef
+	for _, i := range []int{0, 10, 11, 1, 2, 3, 4, 5, 6, 7, 8, 9} {
+		rules = append(rules, rule(id, fmt.Sprintf("spec.ingress[%d]", i)))
+	}
+	wantSteps(t, b, client, server, 80, openStep(model.Egress), filter(in, model.Pass, "", ids(id), rules...))
 }
