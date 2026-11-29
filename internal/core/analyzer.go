@@ -128,6 +128,9 @@ type prepared struct {
 	// nodes are the endpoints sorted by Key.
 	nodes []*node
 	needs limitNeeds
+	// views are the labels of every workload namespace.
+	views     map[string]labelView
+	overrides overrides
 }
 
 // check errors for a Bundle this build cannot analyze at all.
@@ -163,7 +166,12 @@ func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, erro
 	labels, problems := namespaceLabels(b, fragments, p.merged, profile)
 	p.labels = labels
 	p.problems = append(p.problems, problems...)
-	p.nodes, p.needs = buildEndpoints(a.newSpace(), p.merged, profile, a.opts.Limits)
+	// One Space serves the whole analysis: only these serial steps build sets.
+	space := a.newSpace()
+	p.nodes, p.needs = buildEndpoints(space, p.merged, profile, a.opts.Limits)
+	egress := p.indexTargets(space)
+	p.problems = append(p.problems, p.unresolvedPorts(egress)...)
+	p.applyProblems(b)
 	return p, nil
 }
 
