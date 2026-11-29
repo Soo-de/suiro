@@ -202,12 +202,8 @@ func blockedPairs(sources, destinations []model.EndpointKey) []model.PathKey {
 	return out
 }
 
-func labels(pairs ...string) *model.LabelSelector {
-	m := map[string]string{}
-	for i := 0; i < len(pairs); i += 2 {
-		m[pairs[i]] = pairs[i+1]
-	}
-	return &model.LabelSelector{MatchLabels: m}
+func labels(key, value string) *model.LabelSelector {
+	return &model.LabelSelector{MatchLabels: map[string]string{key: value}}
 }
 
 func TestExpectationForms(t *testing.T) {
