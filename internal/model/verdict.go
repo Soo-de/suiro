@@ -282,9 +282,11 @@ func parsePort(s string) (uint16, bool) {
 
 // Path is the summary of one source/destination pair over one port range
 // whose ports all behave alike in every gate. The paths of a pair partition
-// both protocols' port space; neighboring ranges with equal results are
-// merged. The chains behind it are not stored: core.Analyzer.Explain
-// recomputes them as a PathDetail from the same Bundle.
+// both protocols' port space; neighboring ranges are merged when every step
+// of every class pair has the same outcome and reasons on both, so
+// neighboring paths can share a summary. The chains behind it are not
+// stored: core.Analyzer.Explain recomputes them as a PathDetail from the
+// same Bundle.
 //
 // The path's class pairs are every source class with every destination
 // class and, when SameNode is set, each pair of classes with the same
@@ -296,7 +298,9 @@ type Path struct {
 	Key     PathKey `json:"key"`
 	Verdict Verdict `json:"verdict"`
 	// Reasons are the reason codes behind an Unknown verdict or an
-	// Undetermined step, sorted and without repeats.
+	// Undetermined class pair, sorted and without repeats: every input-level
+	// reason that covers the path, and the reasons of the Undetermined steps
+	// of each class pair whose chain is Undetermined.
 	Reasons []ReasonCode `json:"reasons,omitempty"`
 	// SameNode says the two ends may share a node. It is set only with an
 	// AWS layer and two workload ends: when their placement constraints let

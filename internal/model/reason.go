@@ -112,8 +112,8 @@ const (
 	// block is Undetermined; one that passes stays Pass.
 	ReasonPolicyEnforcementUnknown ReasonCode = "policy-enforcement-unknown"
 	// ReasonHostNetwork: the pod uses the node's network namespace, so
-	// NetworkPolicy does not hold as written; its Kubernetes steps are
-	// Undetermined.
+	// NetworkPolicy does not hold as written: on every path with such an end,
+	// each Kubernetes filter step some policy selects is Undetermined.
 	ReasonHostNetwork ReasonCode = "host-network"
 	// ReasonStandalonePod: a Pod without a controller; core adds an
 	// Undetermined endpoint step to its paths.
@@ -185,7 +185,10 @@ const (
 	// ReasonPodAddressesUnknown: ClusterProfile.PodCIDRs is unknown, so a
 	// NetworkPolicy ipBlock cannot be compared with a pod; matching an
 	// ipBlock peer against a pod endpoint is Undetermined, unless
-	// ClusterProfile.IPBlockAppliesToPods is off.
+	// ClusterProfile.IPBlockAppliesToPods is off. It is also the reason when
+	// IPBlockAppliesToPods is on and an ipBlock covers the pod CIDRs only
+	// partly, since which pod address falls in it is not known before
+	// deployment.
 	ReasonPodAddressesUnknown ReasonCode = "pod-addresses-unknown"
 	// ReasonIPBlockPodMatchUnknown: ClusterProfile.IPBlockAppliesToPods is
 	// unknown; matching an ipBlock peer whose addresses (its cidr less its
@@ -203,7 +206,11 @@ const (
 	// ReasonAWSControllerEffect: a LoadBalancer Service, an ALB Ingress or a
 	// TargetGroupBinding makes the AWS Load Balancer Controller write
 	// Security Group rules the model does not see. Paths from the internet
-	// and load balancers to the exposed pods are Undetermined.
+	// and load balancers to the exposed pods are Undetermined; the exposed
+	// pods are those a LoadBalancer Service selects, and for an Ingress or
+	// TargetGroupBinding, whose backends are not kept, every pod of its
+	// namespace; without an AWS layer an endpoint step stands for the AWS
+	// steps.
 	ReasonAWSControllerEffect ReasonCode = "aws-controller-effect"
 	// ReasonWorkloadKindUnsupported: an object of a kind outside the model
 	// carries a pod template (spec.template.spec.containers, as an Argo

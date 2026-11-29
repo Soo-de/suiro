@@ -19,8 +19,8 @@ var ErrVersion = errors.New("core: bundle of another schema or algorithm version
 // NewAnalyzer returns the Analyzer that translates each snapshot with the
 // adapter of its kind, builds every set from a Space that newSpace returns
 // (one per worker of each analysis, see sets.Space) and runs under opts. It
-// errors when two adapters share a Kind, newSpace is nil, or a limit in
-// opts is not positive.
+// errors when an adapter is nil, two adapters share a Kind, newSpace is nil,
+// or a limit in opts is not positive.
 func NewAnalyzer(adapters []Adapter, newSpace func() sets.Space, opts Options) (Analyzer, error) {
 	panic("core: NewAnalyzer is not implemented")
 }
@@ -46,10 +46,12 @@ type Analyzer interface {
 	// partial-level reason holds, a reached limit included (see
 	// model.Limits). The result passes model.Analysis.Validate. Analyze
 	// returns an error only when it cannot run at all (a Bundle of another
-	// version, ErrVersion; a canceled ctx or one past its deadline; no
-	// adapter for a snapshot kind; a fragment that fails
-	// model.Fragment.Validate, which is an adapter bug); it then returns no
-	// partial result, and an error from ctx wraps ctx.Err().
+	// version, ErrVersion; a canceled ctx or one past its deadline; a source
+	// or snapshot of a kind no adapter reads; a Bundle with a Before or with
+	// forbidden or hygiene rules, which this build does not analyze yet; a
+	// fragment that fails model.Fragment.Validate, which is an adapter bug);
+	// it then returns no partial result, and an error from ctx wraps
+	// ctx.Err().
 	// Unusable content becomes Undetermined steps and Unknown verdicts with
 	// reasons, never an error and never a clean result.
 	Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error)
