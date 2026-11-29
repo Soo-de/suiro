@@ -32,4 +32,19 @@
 //     model.Finding.New defines, re-checking the rules against Before.
 //
 // Explain takes steps 1 to 4 for one path and keeps its chains.
+//
+// In step 1 a Namespace object is not a conflicting resource: git sources
+// that declare it with different labels make its labels unknown as
+// model.Namespace says, and equal labels warn as a duplicate.
+//
+// Path order is the source's endpoint step, the Service step, the source's
+// egress step, the destination's ingress step, the destination's endpoint
+// step, each only where it applies; AWS steps (when analyzed) go between
+// egress and ingress.
+//
+// An endpoint step is core's own, GateRef{Layer kubernetes, Type filter,
+// Members ["endpoint:<EndpointKey>"]}, always Undetermined.
+//
+// This build takes steps 1 to 4; the fragments' required expectations (step
+// 6) and Explain come in the next build.
 package core

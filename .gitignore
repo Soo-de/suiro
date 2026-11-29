@@ -37,6 +37,7 @@ internal/gen/
 *.out
 *.prof
 coverage.*
+.gocache/
 __debug_bin*
 go.work
 go.work.sum
