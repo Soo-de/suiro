@@ -113,6 +113,9 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 	}
 	out := a.envelope(b)
 	out.Profile = p.profile
+	for _, n := range p.nodes {
+		out.Endpoints = append(out.Endpoints, n.Endpoint)
+	}
 	out.Problems, out.Status = report(p.problems)
 	return out, nil
 }
@@ -122,6 +125,9 @@ type prepared struct {
 	merged
 	profile model.ClusterProfile
 	labels  namespaceSources
+	// nodes are the endpoints sorted by Key.
+	nodes []*node
+	needs limitNeeds
 }
 
 // check errors for a Bundle this build cannot analyze at all.
@@ -157,6 +163,7 @@ func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, erro
 	labels, problems := namespaceLabels(b, fragments, p.merged, profile)
 	p.labels = labels
 	p.problems = append(p.problems, problems...)
+	p.nodes, p.needs = buildEndpoints(a.newSpace(), p.merged, profile, a.opts.Limits)
 	return p, nil
 }
 
