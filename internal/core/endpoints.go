@@ -25,6 +25,19 @@ type node struct {
 	classSets []sets.AddrSet
 	// cutOff says a limit on the endpoint cuts off every pair with it.
 	cutOff bool
+	// slot is the network class slot of a network endpoint's first class (see
+	// block).
+	slot int
+	// ports are a workload's named container ports.
+	ports           map[namedPortKey]uint16
+	ingress, egress filterStep
+	// mismatched are the ports a Service reaches from another port number,
+	// recorded only where that matters to enforcement.
+	mismatched []portNumber
+	// reasons are those of the endpoint step on every path with this end;
+	// exposed adds one on paths from the internet.
+	reasons []model.ReasonCode
+	exposed bool
 }
 
 // limitNeeds is what the input needs of the limits that are known before any
