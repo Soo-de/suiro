@@ -1,8 +1,11 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/Soo-de/suiro/internal/core/sets"
 	"github.com/Soo-de/suiro/internal/model"
@@ -22,7 +25,30 @@ var ErrVersion = errors.New("core: bundle of another schema or algorithm version
 // errors when an adapter is nil, two adapters share a Kind, newSpace is nil,
 // or a limit in opts is not positive.
 func NewAnalyzer(adapters []Adapter, newSpace func() sets.Space, opts Options) (Analyzer, error) {
-	panic("core: NewAnalyzer is not implemented")
+	byKind := make(map[model.SourceKind]Adapter, len(adapters))
+	for i, a := range adapters {
+		if a == nil {
+			return nil, fmt.Errorf("core: adapter %d is nil", i)
+		}
+		if byKind[a.Kind()] != nil {
+			return nil, fmt.Errorf("core: two adapters of kind %q", a.Kind())
+		}
+		byKind[a.Kind()] = a
+	}
+	if newSpace == nil {
+		return nil, errors.New("core: newSpace is nil")
+	}
+	l := opts.Limits
+	if min(l.Endpoints, l.Rules, l.PrefixesPerEndpoint, l.PortRangesPerPair, l.Evaluations) <= 0 {
+		return nil, fmt.Errorf("core: every limit must be positive: %+v", l)
+	}
+	return &analyzer{adapters: byKind, newSpace: newSpace, opts: opts}, nil
+}
+
+type analyzer struct {
+	adapters map[model.SourceKind]Adapter
+	newSpace func() sets.Space
+	opts     Options
 }
 
 // Options are the settings an Analyzer is built with. Limits live here and
@@ -66,4 +92,120 @@ type Analyzer interface {
 	// version returns ErrVersion and is shown as no longer available, like
 	// one whose snapshots were removed.
 	Explain(ctx context.Context, b model.Bundle, k model.PathKey) (model.PathDetail, error)
+}
+
+// Explain is not part of this build; it always errors.
+func (a *analyzer) Explain(context.Context, model.Bundle, model.PathKey) (model.PathDetail, error) {
+	return model.PathDetail{}, errors.New("core: Explain is not implemented in this build")
+}
+
+// Analyze implements Analyzer.
+func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error) {
+	fail := func(err error) (model.Analysis, error) {
+		return model.Analysis{}, fmt.Errorf("core: analyze: %w", err)
+	}
+	p, err := a.prepare(ctx, b)
+	if err != nil {
+		return fail(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+	out := a.envelope(b)
+	out.Profile = p.profile
+	out.Problems, out.Status = report(p.problems)
+	return out, nil
+}
+
+// prepared is what steps 1 to 3 make of a Bundle.
+type prepared struct {
+	merged
+	profile model.ClusterProfile
+}
+
+// check errors for a Bundle this build cannot analyze at all.
+func check(ctx context.Context, b model.Bundle) error {
+	if b.SchemaVersion != model.SchemaVersion || b.AlgorithmVersion != model.AlgorithmVersion {
+		return fmt.Errorf("%w: schema %d, algorithm %d", ErrVersion, b.SchemaVersion, b.AlgorithmVersion)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if b.Before != nil || len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0 {
+		return errors.New("this build does not analyze a before side or rules")
+	}
+	return nil
+}
+
+// prepare takes the serial steps that come before any pair is evaluated.
+func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, error) {
+	if err := check(ctx, b); err != nil {
+		return nil, err
+	}
+	fragments, err := a.translate(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	p := &prepared{merged: merge(b, fragments)}
+	profile, problems, err := mergeProfile(b.Profile, fragments)
+	if err != nil {
+		return nil, err
+	}
+	p.profile = profile
+	p.problems = append(p.problems, problems...)
+	return p, nil
+}
+
+// envelope is the result with everything that is copied from the Bundle and
+// the options, and every list that must not be nil empty.
+func (a *analyzer) envelope(b model.Bundle) model.Analysis {
+	out := model.Analysis{
+		Kind:             b.Kind,
+		Environment:      b.Environment,
+		Fingerprint:      b.Fingerprint,
+		ToolVersion:      b.ToolVersion,
+		SchemaVersion:    b.SchemaVersion,
+		AlgorithmVersion: b.AlgorithmVersion,
+		RuleSetVersion:   b.Rules.Version,
+		Limits:           a.opts.Limits,
+		Inputs:           make([]model.SnapshotRef, 0, len(b.Snapshots)),
+		Endpoints:        []model.Endpoint{},
+		Paths:            []model.Path{},
+		// Sorted by value.
+		Unexamined: []model.Unexamined{
+			model.UnexaminedApplication, model.UnexaminedAWSLayer, model.UnexaminedHostFirewall,
+			model.UnexaminedIPv6, model.UnexaminedTLS, model.UnexaminedPairs,
+		},
+	}
+	if b.PullRequest != nil {
+		pr := *b.PullRequest
+		out.PullRequest = &pr
+	}
+	for _, s := range b.Snapshots {
+		out.Inputs = append(out.Inputs, model.SnapshotRef{Key: s.Key, Revision: s.Revision, Digest: s.Digest})
+	}
+	slices.SortFunc(out.Inputs, func(p, q model.SnapshotRef) int {
+		return cmp.Or(cmp.Compare(p.Key.Source, q.Key.Source), cmp.Compare(p.Key.PullRequest, q.Key.PullRequest))
+	})
+	return out
+}
+
+// report returns the problems in canonical order, sharing no memory with
+// their sources, and the status they give the analysis.
+func report(problems []sourced) ([]model.Problem, model.AnalysisStatus) {
+	status := model.AnalysisDone
+	var out []model.Problem
+	for _, p := range problems {
+		q := p.Problem
+		if q.Origin != nil {
+			origin := *q.Origin
+			q.Origin = &origin
+		}
+		if level := model.LevelOf(q.Reason); level == model.LevelInput || level == model.LevelPartial {
+			status = model.AnalysisPartial
+		}
+		out = append(out, q)
+	}
+	slices.SortFunc(out, compareProblem)
+	return out, status
 }
