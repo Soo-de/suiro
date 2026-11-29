@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -456,4 +457,151 @@ func TestProfileSources(t *testing.T) {
 			t.Errorf("the input's subnets were changed: %v", p.NodeGroups[0].Subnets)
 		}
 	})
+	t.Run("node group without lists", func(t *testing.T) {
+		p := testutil.LabProfile()
+		p.NodeGroups = []model.NodeGroup{{Name: "general"}}
+		a := runWith(t, p, deploy("default", "web", "", ""))
+		expected := []model.NodeGroup{{Name: "general", Subnets: []string{}, SecurityGroups: []string{}}}
+		// Both lists encode as [], never null.
+		if !reflect.DeepEqual(a.Profile.NodeGroups, expected) {
+			t.Errorf("node groups %#v, want %#v", a.Profile.NodeGroups, expected)
+		}
+		if g := p.NodeGroups[0]; g.Subnets != nil || g.SecurityGroups != nil {
+			t.Errorf("the input's node group was changed: %#v", g)
+		}
+	})
+}
+
+// A value a snapshot reveals beats the admin's, and the difference is
+// reported.
+func TestRevealedProfileValueWins(t *testing.T) {
+	reveal := fakeAdapter{change: func(f *model.Fragment) {
+		f.Profile = &model.ClusterProfile{
+			NetworkPolicyEnforcement: model.ToggleOff,
+			CustomNetworking:         model.ToggleOff,
+		}
+	}}
+	an := newAnalyzerWith(t, []core.Adapter{reveal, k8s.NewCluster()}, roomy())
+	b := app(t, testutil.LabProfile(), clientServer(denyIngress("default"))...)
+	a, err := try(context.Background(), t, an, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Validate(); err != nil {
+		t.Fatalf("result does not validate: %v", err)
+	}
+	expected := testutil.LabProfile()
+	expected.NetworkPolicyEnforcement = model.ToggleOff
+	expected.CustomNetworking = model.ToggleOff
+	expected.Sources = map[string]model.ProfileSource{
+		"cni":                      model.ProfileFromAdmin,
+		"podCIDRs":                 model.ProfileFromAdmin,
+		"networkPolicyEnforcement": model.ProfileFromAWS,
+		"customNetworking":         model.ProfileFromAWS,
+	}
+	if !reflect.DeepEqual(a.Profile, expected) {
+		t.Errorf("profile %+v, want %+v", a.Profile, expected)
+	}
+	got := problems(a, model.ReasonProfileConflict)
+	if len(got) != 1 || got[0].Subject != "networkPolicyEnforcement" {
+		t.Errorf("profile-conflict problems %+v, want one about networkPolicyEnforcement", got)
+	}
+	if a.Status != model.AnalysisDone {
+		t.Errorf("status %s", a.Status)
+	}
+	// The verdicts assume the merged value.
+	wantAll(t, a, client, server, model.Allow)
+}
+
+func TestProblemsOrderedByOriginAndMessage(t *testing.T) {
+	problem := func(line int, message string) model.Problem {
+		p := model.Problem{Reason: model.ReasonSourceStale, Subject: string(appSource), Message: message}
+		if line != 0 {
+			p.Origin = &model.Origin{Source: appSource, File: "manifests.yaml", Line: line}
+		}
+		return p
+	}
+	b := plainBundle(t)
+	b.Problems = []model.Problem{problem(9, "a"), problem(3, "b"), problem(0, "c"), problem(3, "a")}
+	got := problems(analyze(t, b), model.ReasonSourceStale)
+	expected := []model.Problem{problem(0, "c"), problem(3, "a"), problem(3, "b"), problem(9, "a")}
+	if !reflect.DeepEqual(got, expected) {
+		t.Errorf("problems %+v, want %+v", got, expected)
+	}
+}
+
+func TestCanceledWhileRunning(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	canceling := fakeAdapter{change: func(*model.Fragment) { cancel() }}
+	a, err := try(ctx, t, newAnalyzerWith(t, []core.Adapter{canceling}, roomy()), plainBundle(t))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error %v, want context.Canceled", err)
+	}
+	if !reflect.DeepEqual(a, model.Analysis{}) {
+		t.Errorf("a result came with the error: %+v", a)
+	}
+}
+
+func TestOneSpacePerAnalysis(t *testing.T) {
+	var spaces atomic.Int64
+	counting := func() sets.Space {
+		spaces.Add(1)
+		return sets.NewIntervalSpace()
+	}
+	an, err := core.NewAnalyzer(adapters(), counting, core.Options{Limits: roomy()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := busy(t)
+	for call := range 3 {
+		before := spaces.Load()
+		if _, err := try(context.Background(), t, an, b); err != nil {
+			t.Fatal(err)
+		}
+		if n := spaces.Load() - before; n != 1 {
+			t.Errorf("call %d made %d spaces, want 1", call, n)
+		}
+	}
+}
+
+// awsAdapter reads any aws snapshot as an empty fragment.
+type awsAdapter struct{}
+
+func (awsAdapter) Kind() model.SourceKind { return model.SourceAWS }
+
+func (awsAdapter) Translate(_ context.Context, s model.Snapshot) (model.Fragment, error) {
+	return model.Fragment{Source: s.Key.Source}, nil
+}
+
+// This build analyzes no AWS layer, whatever adapters it is given.
+func TestAWSIsRefusedWithAnAdapter(t *testing.T) {
+	bundle := func(t *testing.T) model.Bundle {
+		return testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+			Git(snap(t, appSource, deploy("default", "web", "", "")), "default").
+			AWS(model.Snapshot{Key: model.ReadKey{Source: "aws/lab"}, ContractVersion: model.ContractVersion,
+				Digest: "sha256:0000", Objects: []model.Object{}}).
+			Build(t)
+	}
+	tests := map[string]func(*model.Bundle){
+		"source and snapshot": func(*model.Bundle) {},
+		"source alone": func(b *model.Bundle) {
+			b.Snapshots = slices.DeleteFunc(b.Snapshots,
+				func(s model.Snapshot) bool { return s.Key.Source == "aws/lab" })
+		},
+	}
+	for name, change := range tests {
+		t.Run(name, func(t *testing.T) {
+			b := bundle(t)
+			change(&b)
+			an := newAnalyzerWith(t, append(adapters(), awsAdapter{}), roomy())
+			a, err := try(context.Background(), t, an, b)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if !reflect.DeepEqual(a, model.Analysis{}) {
+				t.Errorf("a result came with the error: %+v", a)
+			}
+		})
+	}
 }
