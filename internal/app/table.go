@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -20,6 +21,18 @@ func writeAnalysisTable(w io.Writer, a model.Analysis) error {
 		pathRows(t, a.Paths)
 		findingRows(t, a.Findings)
 		problemRows(t, a.Problems)
+	})
+}
+
+// writeDetailTable writes d as sections of aligned columns: the path, one row
+// per step of each class pair, and the gate origins when there are any.
+func writeDetailTable(w io.Writer, d model.PathDetail) error {
+	return writeTable(w, func(t io.Writer) {
+		row(t, "path", d.Key.String())
+		row(t, "verdict", string(d.Verdict))
+		row(t, "reasons", reasonList(d.Reasons))
+		stepRows(t, d.Classes)
+		originRows(t, d.GateOrigins)
 	})
 }
 
@@ -100,6 +113,41 @@ func problemRows(w io.Writer, problems []model.Problem) {
 	section(w, "PROBLEM", "LEVEL", "SUBJECT", "MESSAGE")
 	for _, p := range problems {
 		row(w, string(p.Reason), string(model.LevelOf(p.Reason)), p.Subject, orDash(p.Message))
+	}
+}
+
+func stepRows(w io.Writer, classes []model.ClassResult) {
+	section(w, "PAIR", "CHAIN", "STEP", "GATE", "OUTCOME", "REASON")
+	for _, c := range classes {
+		pair := c.Pair.Source.Name + " → " + c.Pair.Destination.Name
+		if c.Pair.SameNode {
+			pair += " (same node)"
+		}
+		chain := string(c.Outcome)
+		if len(c.Gates) == 0 {
+			row(w, pair, chain, "-", "-", "-", "-")
+		}
+		for _, g := range c.Gates {
+			step := string(g.Gate.Layer) + "/" + string(g.Gate.Type)
+			if g.Gate.Direction != "" {
+				step += " " + string(g.Gate.Direction)
+			}
+			row(w, pair, chain, step, orDash(joined(g.Gate.Members, ",")), string(g.Outcome), orDash(string(g.Reason)))
+		}
+	}
+}
+
+func originRows(w io.Writer, origins []model.GateOrigin) {
+	if len(origins) == 0 {
+		return
+	}
+	section(w, "GATE", "OBJECT", "ORIGIN")
+	for _, o := range origins {
+		at := o.Origin.File
+		if at != "" && o.Origin.Line > 0 {
+			at += ":" + strconv.Itoa(o.Origin.Line)
+		}
+		row(w, string(o.ID), string(o.Object), orDash(at))
 	}
 }
 
