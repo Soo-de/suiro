@@ -26,6 +26,7 @@ test: ## Run all tests
 
 .PHONY: bundles
 bundles: ## Write each conformance scenario as a bundle file into bin/bundles/
+	rm -rf $(CURDIR)/bin/bundles
 	$(GO) test ./internal/conformance -run '^TestExportBundles$$' -count=1 -args -export-bundles=$(CURDIR)/bin/bundles
 
 .PHONY: test-race
