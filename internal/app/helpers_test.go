@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,6 +83,31 @@ func marshal(t *testing.T, v any) []byte {
 func writeBundle(t *testing.T, b model.Bundle) string {
 	t.Helper()
 	return writeFile(t, marshal(t, b))
+}
+
+// decodeStrict reads data as one JSON value of v's type, with no unknown
+// field and nothing after it.
+func decodeStrict(t *testing.T, data string, v any) {
+	t.Helper()
+	d := json.NewDecoder(strings.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		t.Fatalf("decode %T: %v in %q", v, err, data)
+	}
+	if err := d.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {
+		t.Fatalf("more than one JSON value after %T: %v", v, err)
+	}
+}
+
+// decodeAnalysis reads stdout as one Analysis that passes Validate.
+func decodeAnalysis(t *testing.T, stdout string) model.Analysis {
+	t.Helper()
+	var a model.Analysis
+	decodeStrict(t, stdout, &a)
+	if err := a.Validate(); err != nil {
+		t.Fatalf("analysis does not validate: %v", err)
+	}
+	return a
 }
 
 const apiManifests = `
