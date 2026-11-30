@@ -60,10 +60,11 @@ type Options struct {
 }
 
 // Analyzer is the engine's entry point. inputs calls it in the server for
-// every Bundle it does not skip (see package inputs); the CLI calls it in
-// process on a local directory. It performs no I/O: everything it reads is
-// in the Bundle. Pairs are independent, so it computes them in parallel, up
-// to GOMAXPROCS at a time, and sorts the result into canonical order at the
+// every Bundle it does not skip (see package inputs); the CLI's local mode
+// (suiro analyze --bundle, see package app) calls it in process on a Bundle
+// read from a file. It performs no I/O: everything it reads is in the
+// Bundle. Pairs are independent, so it computes them in parallel, up to
+// GOMAXPROCS at a time, and sorts the result into canonical order at the
 // end: the output does not depend on scheduling, and parallelism shortens
 // the time without changing what any limit counts.
 type Analyzer interface {
