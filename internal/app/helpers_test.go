@@ -15,14 +15,14 @@ import (
 	"github.com/Soo-de/suiro/internal/testutil"
 )
 
-type cliResult struct {
+type testCLIResult struct {
 	code           int
 	stdout, stderr string
 }
 
 // runCLI runs one command line and checks what holds for every run: the error
 // is nil or a *StatusError, and ExitNoResult leaves stdout empty.
-func runCLI(t *testing.T, args ...string) cliResult {
+func testRunCLI(t *testing.T, args ...string) testCLIResult {
 	t.Helper()
 	var out, errOut bytes.Buffer
 	err := RunCLI(context.Background(), args, &out, &errOut)
@@ -30,7 +30,7 @@ func runCLI(t *testing.T, args ...string) cliResult {
 	if err != nil && !errors.As(err, &status) {
 		t.Fatalf("RunCLI(%q) returned %T %v, want nil or *StatusError", args, err, err)
 	}
-	r := cliResult{code: ExitCode(err), stdout: out.String(), stderr: errOut.String()}
+	r := testCLIResult{code: ExitCode(err), stdout: out.String(), stderr: errOut.String()}
 	if r.code == ExitNoResult && r.stdout != "" {
 		t.Errorf("RunCLI(%q) exits %d with stdout %q, want it empty", args, r.code, r.stdout)
 	}
@@ -38,7 +38,7 @@ func runCLI(t *testing.T, args ...string) cliResult {
 }
 
 // hasLine reports whether s has a line starting with prefix.
-func hasLine(s, prefix string) bool {
+func testHasLine(s, prefix string) bool {
 	for _, line := range strings.Split(s, "\n") {
 		if strings.HasPrefix(line, prefix) {
 			return true
@@ -49,7 +49,7 @@ func hasLine(s, prefix string) bool {
 
 // wantNoResult checks a run that analyzed nothing: exit 2, empty stdout and a
 // "suiro:" line on stderr.
-func wantNoResult(t *testing.T, r cliResult) {
+func wantNoResult(t *testing.T, r testCLIResult) {
 	t.Helper()
 	if r.code != ExitNoResult {
 		t.Errorf("exit %d, want %d; stderr %q", r.code, ExitNoResult, r.stderr)
@@ -57,12 +57,12 @@ func wantNoResult(t *testing.T, r cliResult) {
 	if r.stdout != "" {
 		t.Errorf("stdout %q, want empty", r.stdout)
 	}
-	if !hasLine(r.stderr, "suiro:") {
+	if !testHasLine(r.stderr, "suiro:") {
 		t.Errorf("stderr %q has no line starting %q", r.stderr, "suiro:")
 	}
 }
 
-func writeFile(t *testing.T, data []byte) string {
+func testWriteFile(t *testing.T, data []byte) string {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "bundle.json")
 	if err := os.WriteFile(file, data, 0o600); err != nil {
@@ -71,7 +71,7 @@ func writeFile(t *testing.T, data []byte) string {
 	return file
 }
 
-func marshal(t *testing.T, v any) []byte {
+func testMarshal(t *testing.T, v any) []byte {
 	t.Helper()
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -80,14 +80,14 @@ func marshal(t *testing.T, v any) []byte {
 	return data
 }
 
-func writeBundle(t *testing.T, b model.Bundle) string {
+func testWriteBundle(t *testing.T, b model.Bundle) string {
 	t.Helper()
-	return writeFile(t, marshal(t, b))
+	return testWriteFile(t, testMarshal(t, b))
 }
 
 // decodeStrict reads data as one JSON value of v's type, with no unknown
 // field and nothing after it.
-func decodeStrict(t *testing.T, data string, v any) {
+func testDecodeStrict(t *testing.T, data string, v any) {
 	t.Helper()
 	d := json.NewDecoder(strings.NewReader(data))
 	d.DisallowUnknownFields()
@@ -100,17 +100,17 @@ func decodeStrict(t *testing.T, data string, v any) {
 }
 
 // decodeAnalysis reads stdout as one Analysis that passes Validate.
-func decodeAnalysis(t *testing.T, stdout string) model.Analysis {
+func testDecodeAnalysis(t *testing.T, stdout string) model.Analysis {
 	t.Helper()
 	var a model.Analysis
-	decodeStrict(t, stdout, &a)
+	testDecodeStrict(t, stdout, &a)
 	if err := a.Validate(); err != nil {
 		t.Fatalf("analysis does not validate: %v", err)
 	}
 	return a
 }
 
-const apiManifests = `
+const testAPIManifests = `
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: api, namespace: payments}
@@ -122,7 +122,7 @@ metadata: {name: worker, namespace: payments}
 spec: {template: {metadata: {labels: {app: worker}}, spec: {containers: [{name: app}]}}}
 `
 
-const frontManifests = `
+const testFrontManifests = `
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: front, namespace: shop}
@@ -136,14 +136,14 @@ spec: {podSelector: {}, policyTypes: [Ingress]}
 
 // validBuilder holds two git sources of two objects each, with no profile,
 // rules or before side.
-func validBuilder(t *testing.T) *testutil.Bundle {
+func testValidBuilder(t *testing.T) *testutil.Bundle {
 	t.Helper()
 	return testutil.NewBundle("lab").
-		Git(testutil.Snapshot(t, model.ReadKey{Source: "payments/api"}, "api.yaml", apiManifests), "payments").
-		Git(testutil.Snapshot(t, model.ReadKey{Source: "shop/front"}, "front.yaml", frontManifests), "shop")
+		Git(testutil.Snapshot(t, model.ReadKey{Source: "payments/api"}, "api.yaml", testAPIManifests), "payments").
+		Git(testutil.Snapshot(t, model.ReadKey{Source: "shop/front"}, "front.yaml", testFrontManifests), "shop")
 }
 
-func validBundle(t *testing.T) model.Bundle {
+func testValidBundle(t *testing.T) model.Bundle {
 	t.Helper()
-	return validBuilder(t).Build(t)
+	return testValidBuilder(t).Build(t)
 }
