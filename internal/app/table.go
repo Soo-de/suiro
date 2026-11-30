@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"unicode"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -49,17 +50,24 @@ func writeTable(w io.Writer, rows func(io.Writer)) error {
 	return err
 }
 
-// row writes one line of cells. A cell holding a tab or a line break, which
-// input text can, is flattened so that it cannot shift columns or forge rows.
+// row writes one line of cells. Input text can hold control characters: a
+// tab or line break would shift columns or forge rows, and a terminal escape
+// sequence could move the cursor over rows already printed. Each one is
+// printed as a space.
 func row(w io.Writer, cells ...string) {
 	for i, c := range cells {
-		cells[i] = flatten.Replace(c)
+		cells[i] = strings.Map(flatten, c)
 	}
 	// Rows go to a buffer, which does not fail.
 	_, _ = fmt.Fprintln(w, strings.Join(cells, "\t"))
 }
 
-var flatten = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ", "\v", " ", "\f", " ")
+func flatten(r rune) rune {
+	if unicode.IsControl(r) {
+		return ' '
+	}
+	return r
+}
 
 // section separates the next section from the one before; the empty line also
 // ends tabwriter's column block.
