@@ -10,7 +10,9 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 
+	"github.com/Soo-de/suiro/internal/core"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/version"
 )
@@ -97,7 +99,7 @@ const (
 	formatJSON  = "json"
 )
 
-const analyzeHelp = `Usage: suiro analyze --bundle <file> [--format table|json]
+const analyzeHelp = `Usage: suiro analyze --bundle <file> [--format table|json] [--explain <path key>]
 
 Analyzes a bundle file (the JSON of one model.Bundle) in process with the
 Kubernetes adapters and prints the analysis. Local mode is a test and output
@@ -113,6 +115,9 @@ kind aws are not read.
 Flags:
   --bundle <file>       bundle to analyze (required)
   --format table|json   output format (default table)
+  --explain <path key>  print one path's chains instead of the analysis:
+                        "<source> → <destination> : <protocol>/<ports>" from a
+                        row of the paths table ("->" is accepted for "→")
 
 Exit codes:
   0  the analysis is done and no finding stops a pull request
@@ -125,6 +130,8 @@ Exit codes:
 type analyzeFlags struct {
 	bundle string
 	format string
+	// explain is the path key as given; nil without --explain.
+	explain *string
 }
 
 // parseAnalyzeFlags returns flag.ErrHelp when help is asked for.
@@ -134,6 +141,10 @@ func parseAnalyzeFlags(args []string) (analyzeFlags, error) {
 	set.SetOutput(io.Discard)
 	set.StringVar(&f.bundle, "bundle", "", "")
 	set.StringVar(&f.format, "format", formatTable, "")
+	set.Func("explain", "", func(key string) error {
+		f.explain = &key
+		return nil
+	})
 	if err := set.Parse(args); err != nil {
 		return f, err
 	}
@@ -170,6 +181,12 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	if err != nil {
 		return fail(stderr, err)
 	}
+	if flags.explain != nil {
+		if err := explain(ctx, analyzer, b, *flags.explain, flags.format, stdout); err != nil {
+			return fail(stderr, err)
+		}
+		return nil
+	}
 	a, err := analyzer.Analyze(ctx, b)
 	if err != nil {
 		return fail(stderr, err)
@@ -183,6 +200,23 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return fail(stderr, err)
 	}
 	return finish(analysisExit(a), stderr)
+}
+
+// explain prints the chains of the one path of b that key names; "->" may
+// stand for the arrow of model.PathKey's written form.
+func explain(ctx context.Context, analyzer core.Analyzer, b model.Bundle, key, format string, stdout io.Writer) error {
+	k, err := model.ParsePathKey(strings.Replace(key, " -> ", " → ", 1))
+	if err != nil {
+		return err
+	}
+	d, err := analyzer.Explain(ctx, b, k)
+	if err != nil {
+		return err
+	}
+	if format == formatJSON {
+		return writeJSON(stdout, d)
+	}
+	return writeDetailTable(stdout, d)
 }
 
 // loadBundle reads file as local mode analyzes it, and says on stderr when
