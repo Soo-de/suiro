@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/version"
 )
 
 // Exit codes of the suiro CLI.
@@ -27,14 +29,58 @@ type StatusError struct{ Code int }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("exit status %d", e.Code) }
 
-// ExitCode maps RunCLI's result to the process exit code.
+// ExitCode maps RunCLI's result to the process exit code: ExitOK for nil, the
+// code of a StatusError, and ExitNoResult for any other error.
 func ExitCode(err error) int {
-	panic("not implemented")
+	if err == nil {
+		return ExitOK
+	}
+	var status *StatusError
+	if errors.As(err, &status) {
+		return status.Code
+	}
+	return ExitNoResult
 }
 
-// RunCLI runs one suiro command line.
+// RunCLI runs one suiro command line. It returns nil or a *StatusError, having
+// already written every message; under ExitNoResult stdout holds nothing.
 func RunCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	panic("not implemented")
+	if len(args) == 0 {
+		// The exit code is what the caller acts on; a failed write to stderr adds nothing.
+		_ = usage(stderr)
+		return &StatusError{Code: ExitNoResult}
+	}
+	switch args[0] {
+	case "version":
+		if _, err := fmt.Fprintln(stdout, version.Version); err != nil {
+			return fail(stderr, err)
+		}
+		return nil
+	case "help", "-h", "--help":
+		if err := usage(stdout); err != nil {
+			return fail(stderr, err)
+		}
+		return nil
+	default:
+		_ = usage(stderr)
+		return fail(stderr, fmt.Errorf("unknown command %q", args[0]))
+	}
+}
+
+// fail reports why there is no result.
+func fail(stderr io.Writer, err error) error {
+	_, _ = fmt.Fprintln(stderr, "suiro:", err)
+	return &StatusError{Code: ExitNoResult}
+}
+
+func usage(w io.Writer) error {
+	_, err := fmt.Fprint(w, `Usage: suiro <command>
+
+Commands:
+  version   print the build version
+  help      show this help
+`)
+	return err
 }
 
 // analysisExit is the exit code of a finished analysis.
