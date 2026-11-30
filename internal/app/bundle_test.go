@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -15,9 +16,9 @@ import (
 // any is not empty, ignoring case.
 func wantRejected(t *testing.T, data []byte, all, anyOf []string) {
 	t.Helper()
-	file := writeFile(t, data)
+	file := testWriteFile(t, data)
 	for _, format := range []string{"table", "json"} {
-		r := runCLI(t, "analyze", "--bundle", file, "--format", format)
+		r := testRunCLI(t, "analyze", "--bundle", file, "--format", format)
 		wantNoResult(t, r)
 		// The temporary file's path holds the test's name, so it is no cause.
 		stderr := strings.ToLower(strings.ReplaceAll(r.stderr, file, "<file>"))
@@ -37,13 +38,13 @@ func wantRejected(t *testing.T, data []byte, all, anyOf []string) {
 // wantAnalyzed runs the bundle and checks its exit code.
 func wantAnalyzed(t *testing.T, data []byte, code int) {
 	t.Helper()
-	r := runCLI(t, "analyze", "--bundle", writeFile(t, data), "--format", "json")
+	r := testRunCLI(t, "analyze", "--bundle", testWriteFile(t, data), "--format", "json")
 	if r.code != code || r.stdout == "" {
 		t.Errorf("exit %d, want %d; stdout %d bytes, stderr %q", r.code, code, len(r.stdout), r.stderr)
 	}
 }
 
-func digestOf(t *testing.T, s model.Snapshot) model.Digest {
+func testDigestOf(t *testing.T, s model.Snapshot) model.Digest {
 	t.Helper()
 	d, err := model.ComputeDigest(s)
 	if err != nil {
@@ -52,7 +53,7 @@ func digestOf(t *testing.T, s model.Snapshot) model.Digest {
 	return d
 }
 
-func problem(reason model.ReasonCode, subject string) model.Problem {
+func testProblem(reason model.ReasonCode, subject string) model.Problem {
 	return model.Problem{Reason: reason, Subject: subject}
 }
 
@@ -71,26 +72,26 @@ func TestValidBundlesAreAnalyzed(t *testing.T) {
 		},
 		"problems in order": func(b *model.Bundle) {
 			b.Problems = []model.Problem{
-				problem(model.ReasonClusterReadStale, "payments/api"),
-				problem(model.ReasonSourceStale, "payments/api"),
-				problem(model.ReasonSourceStale, "shop/front"),
+				testProblem(model.ReasonClusterReadStale, "payments/api"),
+				testProblem(model.ReasonSourceStale, "payments/api"),
+				testProblem(model.ReasonSourceStale, "shop/front"),
 			}
 		},
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
-			b := validBundle(t)
+			b := testValidBundle(t)
 			change(&b)
-			wantAnalyzed(t, marshal(t, b), ExitOK)
+			wantAnalyzed(t, testMarshal(t, b), ExitOK)
 		})
 	}
 	t.Run("trailing white space", func(t *testing.T) {
-		wantAnalyzed(t, append(marshal(t, validBundle(t)), " \n\t\n"...), ExitOK)
+		wantAnalyzed(t, append(testMarshal(t, testValidBundle(t)), " \n\t\n"...), ExitOK)
 	})
 }
 
 func TestNotOneJSONBundle(t *testing.T) {
-	valid := marshal(t, validBundle(t))
+	valid := testMarshal(t, testValidBundle(t))
 	cases := map[string][]byte{
 		"empty file":            {},
 		"not JSON":              []byte("kind: baseline\n"),
@@ -130,11 +131,11 @@ func TestUnknownFields(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.field, func(t *testing.T) {
 			var root map[string]any
-			if err := json.Unmarshal(marshal(t, validBundle(t)), &root); err != nil {
+			if err := json.Unmarshal(testMarshal(t, testValidBundle(t)), &root); err != nil {
 				t.Fatal(err)
 			}
 			c.in(root)[c.field] = "x"
-			wantRejected(t, marshal(t, root), []string{c.field}, nil)
+			wantRejected(t, testMarshal(t, root), []string{c.field}, nil)
 		})
 	}
 	t.Run("an analysis given as a bundle", func(t *testing.T) {
@@ -142,7 +143,7 @@ func TestUnknownFields(t *testing.T) {
 			Kind: model.AnalysisBaseline, Environment: "lab", Status: model.AnalysisDone,
 			SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion,
 		}
-		wantRejected(t, marshal(t, a), nil, []string{"unknown field", "status"})
+		wantRejected(t, testMarshal(t, a), nil, []string{"unknown field", "status"})
 	})
 }
 
@@ -177,14 +178,14 @@ func TestInvalidBundles(t *testing.T) {
 		}, nil, []string{"snapshot", "payments/api"}},
 		{"problems out of order by reason", func(_ *testing.T, b *model.Bundle) {
 			b.Problems = []model.Problem{
-				problem(model.ReasonSourceStale, "payments/api"),
-				problem(model.ReasonClusterReadStale, "shop/front"),
+				testProblem(model.ReasonSourceStale, "payments/api"),
+				testProblem(model.ReasonClusterReadStale, "shop/front"),
 			}
 		}, []string{"problem"}, nil},
 		{"problems out of order by subject", func(_ *testing.T, b *model.Bundle) {
 			b.Problems = []model.Problem{
-				problem(model.ReasonSourceStale, "shop/front"),
-				problem(model.ReasonSourceStale, "payments/api"),
+				testProblem(model.ReasonSourceStale, "shop/front"),
+				testProblem(model.ReasonSourceStale, "payments/api"),
 			}
 		}, []string{"problem"}, nil},
 		{"objects out of order", func(_ *testing.T, b *model.Bundle) {
@@ -194,7 +195,7 @@ func TestInvalidBundles(t *testing.T) {
 		{"object key repeated", func(t *testing.T, b *model.Bundle) {
 			s := &b.Snapshots[0]
 			s.Objects = []model.Object{s.Objects[0], s.Objects[0], s.Objects[1]}
-			s.Digest = digestOf(t, *s)
+			s.Digest = testDigestOf(t, *s)
 		}, nil, []string{"object"}},
 		{"contract version", func(_ *testing.T, b *model.Bundle) {
 			b.Snapshots[1].ContractVersion = model.ContractVersion + 1
@@ -207,11 +208,11 @@ func TestInvalidBundles(t *testing.T) {
 		}, []string{"shop/front"}, nil},
 		{"source without snapshot, warning problem", func(_ *testing.T, b *model.Bundle) {
 			b.Snapshots = b.Snapshots[:1]
-			b.Problems = []model.Problem{problem(model.ReasonSourceStale, "shop/front")}
+			b.Problems = []model.Problem{testProblem(model.ReasonSourceStale, "shop/front")}
 		}, []string{"shop/front"}, nil},
 		{"source without snapshot, problem of another source", func(_ *testing.T, b *model.Bundle) {
 			b.Snapshots = b.Snapshots[:1]
-			b.Problems = []model.Problem{problem(model.ReasonSourceUnread, "payments/api")}
+			b.Problems = []model.Problem{testProblem(model.ReasonSourceUnread, "payments/api")}
 		}, []string{"shop/front"}, nil},
 		{"schema version", func(_ *testing.T, b *model.Bundle) { b.SchemaVersion++ },
 			nil, []string{"schema", "version"}},
@@ -230,9 +231,9 @@ func TestInvalidBundles(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			b := validBundle(t)
+			b := testValidBundle(t)
 			c.change(t, &b)
-			wantRejected(t, marshal(t, b), c.all, c.anyOf)
+			wantRejected(t, testMarshal(t, b), c.all, c.anyOf)
 		})
 	}
 }
@@ -240,13 +241,13 @@ func TestInvalidBundles(t *testing.T) {
 func TestAWSSourceIsRefused(t *testing.T) {
 	aws := testutil.Snapshot(t, model.ReadKey{Source: "aws/lab"}, "aws", "")
 	t.Run("with a snapshot", func(t *testing.T) {
-		b := validBuilder(t).AWS(aws).Build(t)
-		wantRejected(t, marshal(t, b), []string{"aws"}, nil)
+		b := testValidBuilder(t).AWS(aws).Build(t)
+		wantRejected(t, testMarshal(t, b), []string{"aws"}, nil)
 	})
 	t.Run("without a snapshot", func(t *testing.T) {
-		b := validBuilder(t).AWS(aws).Problem(problem(model.ReasonSourceUnread, "aws/lab")).Build(t)
+		b := testValidBuilder(t).AWS(aws).Problem(testProblem(model.ReasonSourceUnread, "aws/lab")).Build(t)
 		b.Snapshots = slices.DeleteFunc(b.Snapshots, func(s model.Snapshot) bool { return s.Key.Source == "aws/lab" })
-		wantRejected(t, marshal(t, b), []string{"aws"}, nil)
+		wantRejected(t, testMarshal(t, b), []string{"aws"}, nil)
 	})
 }
 
@@ -260,21 +261,74 @@ func TestDigestMismatch(t *testing.T) {
 		},
 		"object removed": func(s *model.Snapshot) { s.Objects = s.Objects[:1] },
 		"problem added": func(s *model.Snapshot) {
-			s.Problems = []model.Problem{problem(model.ReasonRenderFailed, string(s.Key.Source))}
+			s.Problems = []model.Problem{testProblem(model.ReasonRenderFailed, string(s.Key.Source))}
 		},
 	}
 	for name, change := range cases {
 		// The second snapshot is broken, so the message has to pick it.
 		t.Run(name, func(t *testing.T) {
-			b := validBundle(t)
+			b := testValidBundle(t)
 			s := &b.Snapshots[1]
 			before := s.Digest
 			change(s)
-			computed := digestOf(t, *s)
+			computed := testDigestOf(t, *s)
 			if computed == s.Digest {
 				t.Fatalf("digest %s still matches %s", before, computed)
 			}
-			wantRejected(t, marshal(t, b), []string{"shop/front", string(computed)}, nil)
+			wantRejected(t, testMarshal(t, b), []string{"shop/front", string(computed)}, nil)
+		})
+	}
+}
+
+func TestSourceWithoutSnapshotNeedsAnInputProblem(t *testing.T) {
+	levels := model.ReasonLevels()
+	for _, level := range []model.ReasonLevel{model.LevelPartial, model.LevelWarning} {
+		if !slices.Contains(slices.Collect(maps.Values(levels)), level) {
+			t.Fatalf("no reason of level %s", level)
+		}
+	}
+	without := func(t *testing.T, problems ...model.Problem) []byte {
+		b := testValidBundle(t)
+		b.Snapshots = b.Snapshots[:1]
+		b.Problems = problems
+		return testMarshal(t, b)
+	}
+	for _, reason := range slices.Sorted(maps.Keys(levels)) {
+		if levels[reason] == model.LevelInput {
+			continue
+		}
+		t.Run(string(levels[reason])+"/"+string(reason), func(t *testing.T) {
+			wantRejected(t, without(t, testProblem(reason, "shop/front")), []string{"shop/front"}, nil)
+		})
+	}
+	t.Run("partial and warning together, input elsewhere", func(t *testing.T) {
+		wantRejected(t, without(t,
+			testProblem(model.ReasonSourceUnread, "payments/api"),
+			testProblem(model.ReasonSourceStale, "shop/front"),
+			testProblem(model.ReasonWorkloadKindUnsupported, "shop/front"),
+		), nil, []string{"shop/front"})
+	})
+}
+
+func TestEqualProblemsAreInOrder(t *testing.T) {
+	stale := func(subject, message string) model.Problem {
+		return model.Problem{Reason: model.ReasonSourceStale, Subject: subject, Message: message}
+	}
+	cases := map[string][]model.Problem{
+		"identical":          {stale("shop/front", ""), stale("shop/front", "")},
+		"messages ascending": {stale("shop/front", "a"), stale("shop/front", "b")},
+		"messages descending": {
+			stale("shop/front", "b"), stale("shop/front", "a"),
+		},
+		"between others": {
+			stale("payments/api", ""), stale("shop/front", ""), stale("shop/front", ""),
+		},
+	}
+	for name, problems := range cases {
+		t.Run(name, func(t *testing.T) {
+			b := testValidBundle(t)
+			b.Problems = problems
+			wantAnalyzed(t, testMarshal(t, b), ExitOK)
 		})
 	}
 }
@@ -282,14 +336,14 @@ func TestDigestMismatch(t *testing.T) {
 func TestSourceWithoutSnapshotButUnusableReadIsPartial(t *testing.T) {
 	for _, reason := range []model.ReasonCode{model.ReasonSourceUnread, model.ReasonAccessDenied} {
 		t.Run(string(reason), func(t *testing.T) {
-			b := validBundle(t)
+			b := testValidBundle(t)
 			b.Snapshots = b.Snapshots[:1]
-			b.Problems = []model.Problem{problem(reason, "shop/front")}
-			r := runCLI(t, "analyze", "--bundle", writeBundle(t, b), "--format", "json")
+			b.Problems = []model.Problem{testProblem(reason, "shop/front")}
+			r := testRunCLI(t, "analyze", "--bundle", testWriteBundle(t, b), "--format", "json")
 			if r.code != ExitPartial {
 				t.Fatalf("exit %d, want %d; stderr %q", r.code, ExitPartial, r.stderr)
 			}
-			a := decodeAnalysis(t, r.stdout)
+			a := testDecodeAnalysis(t, r.stdout)
 			if a.Status != model.AnalysisPartial {
 				t.Errorf("status %q, want partial", a.Status)
 			}
@@ -299,7 +353,7 @@ func TestSourceWithoutSnapshotButUnusableReadIsPartial(t *testing.T) {
 				t.Errorf("problems %v lack %s of shop/front", a.Problems, reason)
 			}
 			const notice = "suiro: the analysis is partial, so it is not a clean result; see its problems"
-			if !hasLine(r.stderr, notice) {
+			if !testHasLine(r.stderr, notice) {
 				t.Errorf("stderr %q lacks %q", r.stderr, notice)
 			}
 		})

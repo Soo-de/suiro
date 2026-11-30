@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -78,7 +81,7 @@ func TestStatusErrorText(t *testing.T) {
 func TestHelpListsCommands(t *testing.T) {
 	for _, arg := range []string{"help", "-h", "--help"} {
 		t.Run(arg, func(t *testing.T) {
-			r := runCLI(t, arg)
+			r := testRunCLI(t, arg)
 			if r.code != ExitOK {
 				t.Errorf("exit %d, want 0; stderr %q", r.code, r.stderr)
 			}
@@ -99,7 +102,7 @@ func TestVersionCommand(t *testing.T) {
 	version.Version = "v9.8.7-test"
 	t.Cleanup(func() { version.Version = old })
 
-	r := runCLI(t, "version")
+	r := testRunCLI(t, "version")
 	if r.code != ExitOK || !strings.Contains(r.stdout, "v9.8.7-test") {
 		t.Errorf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
@@ -112,7 +115,7 @@ func TestUsageErrorsWithoutAnalyze(t *testing.T) {
 		"unknown command": {"nope"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := runCLI(t, args...)
+			r := testRunCLI(t, args...)
 			if r.code != ExitNoResult {
 				t.Errorf("exit %d, want %d", r.code, ExitNoResult)
 			}
@@ -124,7 +127,7 @@ func TestUsageErrorsWithoutAnalyze(t *testing.T) {
 }
 
 func TestAnalyzeHelp(t *testing.T) {
-	r := runCLI(t, "analyze", "-h")
+	r := testRunCLI(t, "analyze", "-h")
 	if r.code != ExitOK {
 		t.Errorf("exit %d, want 0; stderr %q", r.code, r.stderr)
 	}
@@ -142,7 +145,7 @@ func TestAnalyzeHelp(t *testing.T) {
 }
 
 func TestAnalyzeUsageErrors(t *testing.T) {
-	valid := writeBundle(t, validBundle(t))
+	valid := testWriteBundle(t, testValidBundle(t))
 	missing := filepath.Join(t.TempDir(), "absent.json")
 	cases := map[string][]string{
 		"missing --bundle":         {"analyze"},
@@ -162,7 +165,96 @@ func TestAnalyzeUsageErrors(t *testing.T) {
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
-			wantNoResult(t, runCLI(t, args...))
+			wantNoResult(t, testRunCLI(t, args...))
+		})
+	}
+}
+
+// testFailingWriter fails its Write call number failAt (from 0) and, unless
+// once is set, every later one.
+type testFailingWriter struct {
+	failAt, calls int
+	once          bool
+}
+
+func (w *testFailingWriter) Write(p []byte) (int, error) {
+	n := w.calls
+	w.calls++
+	if n == w.failAt || (!w.once && n > w.failAt) {
+		return 0, errors.New("write refused")
+	}
+	return len(p), nil
+}
+
+// wantWriteFailure runs args once to count the writes to stdout, then makes
+// each of them fail in turn: no such run may end in anything but ExitNoResult.
+func wantWriteFailure(t *testing.T, success int, args ...string) {
+	t.Helper()
+	counter := &testFailingWriter{failAt: math.MaxInt}
+	var errOut bytes.Buffer
+	if code := ExitCode(RunCLI(context.Background(), args, counter, &errOut)); code != success || counter.calls == 0 {
+		t.Fatalf("RunCLI(%q) with a working stdout: exit %d, want %d, %d writes; stderr %q",
+			args, code, success, counter.calls, errOut.String())
+	}
+	for _, once := range []bool{false, true} {
+		for failAt := range counter.calls {
+			var stderr bytes.Buffer
+			err := RunCLI(context.Background(), args, &testFailingWriter{failAt: failAt, once: once}, &stderr)
+			var status *StatusError
+			if !errors.As(err, &status) || status.Code != ExitNoResult || !testHasLine(stderr.String(), "suiro:") {
+				t.Fatalf("RunCLI(%q), write %d of %d fails (only that one: %t): error %v, stderr %q; want exit %d and a suiro: line",
+					args, failAt, counter.calls, once, err, stderr.String(), ExitNoResult)
+			}
+		}
+	}
+}
+
+func TestAnalyzeFailsWhenStdoutFails(t *testing.T) {
+	partial := testValidBundle(t)
+	partial.Snapshots = partial.Snapshots[:1]
+	partial.Problems = []model.Problem{testProblem(model.ReasonSourceUnread, "shop/front")}
+	cases := []struct {
+		name    string
+		bundle  model.Bundle
+		success int
+		explain string
+	}{
+		{"done", testScenario(t, "np-deny-all-ingress"), ExitOK, testDeniedKey},
+		{"findings", testScenario(t, "expectations"), ExitOK, ""},
+		{"partial", partial, ExitPartial, ""},
+		{"partial with an explained path", testScenario(t, "np-invalid"), ExitPartial, "first"},
+	}
+	for _, c := range cases {
+		file := testWriteBundle(t, c.bundle)
+		for _, format := range []string{"table", "json"} {
+			t.Run(c.name+"/"+format, func(t *testing.T) {
+				wantWriteFailure(t, c.success, "analyze", "--bundle", file, "--format", format)
+			})
+			if c.explain == "" {
+				continue
+			}
+			key := c.explain
+			if key == "first" {
+				a := testAnalysisOf(t, file)
+				if len(a.Paths) == 0 {
+					t.Fatal("no paths")
+				}
+				key = a.Paths[0].Key.String()
+			}
+			t.Run(c.name+"/explain "+format, func(t *testing.T) {
+				// Explaining succeeds whatever the analysis' status is.
+				wantWriteFailure(t, ExitOK, "analyze", "--bundle", file, "--format", format, "--explain", key)
+			})
+		}
+	}
+}
+
+func TestHelpAndVersionFailWhenStdoutFails(t *testing.T) {
+	for _, args := range [][]string{
+		{"help"}, {"-h"}, {"--help"}, {"version"}, {"analyze", "-h"}, {"analyze", "--help"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			wantWriteFailure(t, ExitOK, args...)
 		})
 	}
 }
