@@ -24,6 +24,10 @@ build: ## Build every program into bin/
 test: ## Run all tests
 	$(GO) test ./...
 
+.PHONY: bundles
+bundles: ## Write each conformance scenario as a bundle file into bin/bundles/
+	$(GO) test ./internal/conformance -run '^TestExportBundles$$' -count=1 -args -export-bundles=$(CURDIR)/bin/bundles
+
 .PHONY: test-race
 test-race: ## Run all tests with the race detector, as CI does
 	$(GO) test -race ./...
