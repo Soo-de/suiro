@@ -1,0 +1,120 @@
+package app
+
+import (
+	"bytes"
+	"cmp"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/Soo-de/suiro/internal/model"
+)
+
+// writeAnalysisTable writes a as sections of aligned columns: a summary, the
+// paths, and the findings and problems when there are any. Rows keep a's
+// order.
+func writeAnalysisTable(w io.Writer, a model.Analysis) error {
+	return writeTable(w, func(t io.Writer) {
+		summaryRows(t, a)
+		pathRows(t, a.Paths)
+		findingRows(t, a.Findings)
+		problemRows(t, a.Problems)
+	})
+}
+
+// writeTable aligns the tab-separated lines rows writes and passes them to w in
+// one write.
+func writeTable(w io.Writer, rows func(io.Writer)) error {
+	var buf bytes.Buffer
+	t := tabwriter.NewWriter(&buf, 0, 8, 2, ' ', 0)
+	rows(t)
+	if err := t.Flush(); err != nil {
+		return err
+	}
+	_, err := w.Write(buf.Bytes())
+	return err
+}
+
+// row writes one line of cells. A cell holding a tab or a line break, which
+// input text can, is flattened so that it cannot shift columns or forge rows.
+func row(w io.Writer, cells ...string) {
+	for i, c := range cells {
+		cells[i] = flatten.Replace(c)
+	}
+	// Rows go to a buffer, which does not fail.
+	_, _ = fmt.Fprintln(w, strings.Join(cells, "\t"))
+}
+
+var flatten = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ", "\v", " ", "\f", " ")
+
+// section separates the next section from the one before; the empty line also
+// ends tabwriter's column block.
+func section(w io.Writer, header ...string) {
+	row(w, "")
+	row(w, header...)
+}
+
+func summaryRows(w io.Writer, a model.Analysis) {
+	count := make(map[model.Verdict]int, 4)
+	for _, p := range a.Paths {
+		count[p.Verdict]++
+	}
+	row(w, "status", string(a.Status))
+	row(w, "environment", a.Environment)
+	row(w, "kind", string(a.Kind))
+	row(w, "endpoints", fmt.Sprint(len(a.Endpoints)))
+	row(w, "paths", fmt.Sprintf("%d (allow %d, deny %d, placement %d, unknown %d)", len(a.Paths),
+		count[model.Allow], count[model.Deny], count[model.PlacementDependent], count[model.Unknown]))
+	row(w, "not examined", joined(a.Unexamined, ", "))
+	row(w, "local mode", "no cluster profile, rule set or before side (see suiro analyze -h)")
+}
+
+func pathRows(w io.Writer, paths []model.Path) {
+	section(w, "VERDICT", "SOURCE", "DESTINATION", "PORTS", "REASONS")
+	for _, p := range paths {
+		// An endpoint key holds no " : " (see model.PathKey), so the ports follow the first.
+		_, ports, _ := strings.Cut(p.Key.String(), " : ")
+		row(w, string(p.Verdict), string(p.Key.Source), string(p.Key.Destination), ports, reasonList(p.Reasons))
+	}
+}
+
+func findingRows(w io.Writer, findings []model.Finding) {
+	if len(findings) == 0 {
+		return
+	}
+	section(w, "FINDING", "STATUS", "MODE", "NEW", "RULE", "SUBJECT")
+	for _, f := range findings {
+		isNew := "no"
+		if f.New {
+			isNew = "yes"
+		}
+		row(w, string(f.Kind), string(f.Status), orDash(string(f.Mode)), isNew, f.Rule, f.Subject)
+	}
+}
+
+func problemRows(w io.Writer, problems []model.Problem) {
+	if len(problems) == 0 {
+		return
+	}
+	section(w, "PROBLEM", "LEVEL", "SUBJECT", "MESSAGE")
+	for _, p := range problems {
+		row(w, string(p.Reason), string(model.LevelOf(p.Reason)), p.Subject, orDash(p.Message))
+	}
+}
+
+func reasonList(reasons []model.ReasonCode) string {
+	return orDash(joined(reasons, ","))
+}
+
+func joined[S ~string](list []S, sep string) string {
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = string(s)
+	}
+	return strings.Join(out, sep)
+}
+
+func orDash(s string) string {
+	return cmp.Or(s, "-")
+}

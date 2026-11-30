@@ -91,7 +91,13 @@ Commands:
 	return err
 }
 
-const analyzeHelp = `Usage: suiro analyze --bundle <file>
+// The values of --format.
+const (
+	formatTable = "table"
+	formatJSON  = "json"
+)
+
+const analyzeHelp = `Usage: suiro analyze --bundle <file> [--format table|json]
 
 Analyzes a bundle file (the JSON of one model.Bundle) in process with the
 Kubernetes adapters and prints the analysis. Local mode is a test and output
@@ -106,6 +112,7 @@ kind aws are not read.
 
 Flags:
   --bundle <file>       bundle to analyze (required)
+  --format table|json   output format (default table)
 
 Exit codes:
   0  the analysis is done and no finding stops a pull request
@@ -117,6 +124,7 @@ Exit codes:
 
 type analyzeFlags struct {
 	bundle string
+	format string
 }
 
 // parseAnalyzeFlags returns flag.ErrHelp when help is asked for.
@@ -125,6 +133,7 @@ func parseAnalyzeFlags(args []string) (analyzeFlags, error) {
 	set := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	set.StringVar(&f.bundle, "bundle", "", "")
+	set.StringVar(&f.format, "format", formatTable, "")
 	if err := set.Parse(args); err != nil {
 		return f, err
 	}
@@ -133,6 +142,9 @@ func parseAnalyzeFlags(args []string) (analyzeFlags, error) {
 	}
 	if f.bundle == "" {
 		return f, errors.New("--bundle is required")
+	}
+	if f.format != formatTable && f.format != formatJSON {
+		return f, fmt.Errorf("--format %q is neither %s nor %s", f.format, formatTable, formatJSON)
 	}
 	return f, nil
 }
@@ -162,7 +174,12 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if err := writeJSON(stdout, a); err != nil {
+	if flags.format == formatJSON {
+		err = writeJSON(stdout, a)
+	} else {
+		err = writeAnalysisTable(stdout, a)
+	}
+	if err != nil {
 		return fail(stderr, err)
 	}
 	return finish(analysisExit(a), stderr)
