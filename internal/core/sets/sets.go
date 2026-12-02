@@ -45,8 +45,8 @@ type AddrSet interface {
 // A Space and the sets it built are used by one goroutine at a time,
 // because an implementation may share state among them (a BDD node table).
 // Core therefore takes a function that returns a new Space and calls it
-// once per analysis, building every set before its parallel step; sets
-// never cross goroutines. Mixing sets of two Spaces is a programming error
+// once per analysis, building every set a parallel step reads before that
+// step starts; sets never cross goroutines. Mixing sets of two Spaces is a programming error
 // and may panic.
 type Space interface {
 	// Ports returns the union of ranges. model.ProtocolAll stands for both
