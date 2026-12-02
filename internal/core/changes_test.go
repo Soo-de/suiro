@@ -648,6 +648,38 @@ func TestChangeListsSeveralClassPairsInOrder(t *testing.T) {
 	})
 }
 
+// Two ipBlock destinations opened on one port give one Change with two pairs,
+// ordered by destination address.
+func TestChangeListsPairsOfSeveralPoliciesInOrder(t *testing.T) {
+	rule := func(name, cidr, port string) string {
+		return policy("default", name, "podSelector: {matchLabels: {app: web}}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: "+cidr+"}}], ports: [{port: "+port+"}]}]")
+	}
+	dns := rule("dns", "8.8.8.0/24", "53")
+	b1 := testLab(t, dns)
+	b2 := testLab(t, dns, rule("web-a", "8.8.8.0/24", "80"), rule("web-b", "9.9.9.0/24", "80"))
+	want := [][]netip.Prefix{{netip.MustParsePrefix("8.8.8.0/24")}, {netip.MustParsePrefix("9.9.9.0/24")}}
+
+	check := func(t *testing.T, a model.Analysis, list func(model.Change) []model.ClassPair) {
+		t.Helper()
+		c, ok := testChangeAt(t, a, web, model.EndpointInternet, model.ProtocolTCP, 80)
+		if !ok {
+			t.Fatal("no web→internet Change at tcp/80")
+		}
+		if got := testDests(list(c)); !reflect.DeepEqual(got, want) {
+			t.Errorf("destinations %v, want %v", got, want)
+		}
+		if n := len(c.Opened) + len(c.Closed) + len(c.PossiblyOpened) + len(c.PossiblyClosed) + len(c.Undetermined); n != 2 {
+			t.Errorf("%d pairs in all lists, want the two of one list: %+v", n, c)
+		}
+	}
+	t.Run("opened", func(t *testing.T) {
+		check(t, testDiffRoomy(t, b1, b2), func(c model.Change) []model.ClassPair { return c.Opened })
+	})
+	t.Run("swapped is closed", func(t *testing.T) {
+		check(t, testDiffRoomy(t, b2, b1), func(c model.Change) []model.ClassPair { return c.Closed })
+	})
+}
+
 // Pieces are never merged: two adjacent ports with the same Change stay two
 // Changes when another class pair makes the paths differ between them.
 func TestChangePiecesAreNotMerged(t *testing.T) {
