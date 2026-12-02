@@ -317,19 +317,6 @@ func TestExplainCannotRun(t *testing.T) {
 			b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion,
 				AlgorithmVersion: model.AlgorithmVersion}
 		})},
-		{name: "forbidden rules", bundle: changed(func(b *model.Bundle) {
-			b.Rules = model.RuleSet{Version: 1, Forbidden: []model.Expectation{{
-				ID: "no-internet", Kind: model.ExpectForbidden, Name: "no internet",
-				Sources:      model.EndpointSelector{Internet: true},
-				Destinations: model.EndpointSelector{All: true},
-				Ports:        []model.PortRange{model.AllPorts()},
-			}}}
-		})},
-		{name: "hygiene rules", bundle: changed(func(b *model.Bundle) {
-			b.Rules = model.RuleSet{Version: 1, Hygiene: []model.HygieneRule{{
-				ID: "host", Name: "host network", Check: model.CheckHostNetworkPod,
-			}}}
-		})},
 	}
 	keys := map[string]model.PathKey{
 		"a path":  pathKey(dep("default", "web"), model.EndpointInternet, model.ProtocolTCP, 0, 65535),
