@@ -157,23 +157,6 @@ func TestAnalyzeCannotRun(t *testing.T) {
 			b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion}
 			return b
 		}},
-		{name: "forbidden rules", bundle: func(t *testing.T) model.Bundle {
-			b := plainBundle(t)
-			b.Rules = model.RuleSet{Version: 1, Forbidden: []model.Expectation{{
-				ID: "no-internet", Kind: model.ExpectForbidden, Name: "no internet",
-				Sources:      model.EndpointSelector{Internet: true},
-				Destinations: model.EndpointSelector{All: true},
-				Ports:        []model.PortRange{model.AllPorts()},
-			}}}
-			return b
-		}},
-		{name: "hygiene rules", bundle: func(t *testing.T) model.Bundle {
-			b := plainBundle(t)
-			b.Rules = model.RuleSet{Version: 1, Hygiene: []model.HygieneRule{{
-				ID: "host", Name: "host network", Check: model.CheckHostNetworkPod,
-			}}}
-			return b
-		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

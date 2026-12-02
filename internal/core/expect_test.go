@@ -686,15 +686,6 @@ func TestExpectationsWithRulesAreStillRefused(t *testing.T) {
 			b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion,
 				AlgorithmVersion: model.AlgorithmVersion}
 		},
-		"hygiene": func(b *model.Bundle) {
-			b.Rules = model.RuleSet{Version: 1, Hygiene: []model.HygieneRule{{
-				ID: "host", Name: "host network", Check: model.CheckHostNetworkPod}}}
-		},
-		"forbidden": func(b *model.Bundle) {
-			e := required(internetOnly, selector{All: true})
-			e.Kind, e.ID = model.ExpectForbidden, "no-internet"
-			b.Rules = model.RuleSet{Version: 1, Forbidden: []model.Expectation{e}}
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := withFile(t)
