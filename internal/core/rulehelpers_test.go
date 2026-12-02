@@ -1,8 +1,10 @@
 package core_test
 
 import (
+	"cmp"
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -74,6 +76,22 @@ func testHygieneFinding(rule string, subject model.ObjectKey, status model.Expec
 		Kind: model.FindingHygiene, Rule: rule, Subject: string(subject), Status: status,
 		New: true, Reasons: reasons, Origin: origin,
 	}
+}
+
+// testWantFindings is wantFindings with the expected list put in the contract's
+// canonical order first: Rule, Subject as a plain string, Kind, Locator.
+func testWantFindings(t testing.TB, a model.Analysis, expected ...model.Finding) {
+	t.Helper()
+	sorted := slices.Clone(expected)
+	slices.SortStableFunc(sorted, func(x, y model.Finding) int {
+		return cmp.Or(
+			cmp.Compare(x.Rule, y.Rule),
+			cmp.Compare(x.Subject, y.Subject),
+			cmp.Compare(string(x.Kind), string(y.Kind)),
+			cmp.Compare(x.Origin.Locator, y.Origin.Locator),
+		)
+	})
+	wantFindings(t, a, sorted...)
 }
 
 // testExplainAgrees checks that Explain gives the same detail with and
