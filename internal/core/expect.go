@@ -41,10 +41,10 @@ type evidence struct {
 // satisfied, and one problem per expectation with a Service port that cannot
 // be translated. Its cost is O(paths) plus, per expectation, O(forms ×
 // endpoints) and O(sources × destinations × port ranges × paths of a pair).
-func (p *prepared) findings(sources []model.Source, endpoints []model.Endpoint, paths []model.Path) (
+func (p *prepared) findings(rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path) (
 	[]model.Finding, []sourced,
 ) {
-	if len(p.expectations) == 0 {
+	if len(p.expectations) == 0 && len(rules.Forbidden) == 0 {
 		return nil, nil
 	}
 	j := newJudge(sources, endpoints, paths)
@@ -58,6 +58,13 @@ func (p *prepared) findings(sources []model.Source, endpoints []model.Endpoint, 
 		if finding != nil {
 			findings = append(findings, *finding)
 		}
+		if problem != nil {
+			problems = append(problems, *problem)
+		}
+	}
+	for _, e := range rules.Forbidden {
+		found, problem := j.judgeForbidden(e)
+		findings = append(findings, found...)
 		if problem != nil {
 			problems = append(problems, *problem)
 		}
@@ -94,7 +101,7 @@ func newJudge(sources []model.Source, endpoints []model.Endpoint, paths []model.
 func (j *judge) judge(e model.Expectation) (*model.Finding, *sourced) {
 	sources, badSource := j.pick(e.Origin.Source, e.Sources, false)
 	destinations, badDestination := j.pick(e.Origin.Source, e.Destinations, true)
-	if bad := cmp.Or(badSource, badDestination); bad != "" {
+	if bad := cmp.Or(append(badSource, badDestination...)...); bad != "" {
 		finding := unmatched(e)
 		finding.Origin.Locator = bad
 		return finding, nil
@@ -152,20 +159,20 @@ func unmatched(e model.Expectation) *model.Finding {
 }
 
 // pick returns the places of the endpoints a selector of the source own
-// picks, sorted and without repeats, and the locator of its first form that
-// picks nothing, "" when every form picks something.
-func (j *judge) pick(own model.SourceID, s model.EndpointSelector, destination bool) ([]int, string) {
+// picks, sorted and without repeats, and the locators of its forms that pick
+// nothing, in form order.
+func (j *judge) pick(own model.SourceID, s model.EndpointSelector, destination bool) ([]int, []string) {
 	side := "sources."
 	if destination {
 		side = "destinations."
 	}
 	var picked []int
-	bad := ""
+	var bad []string
 	// Forms come in EndpointSelector field order.
 	for _, f := range j.forms(own, s, destination) {
 		found := j.matching(f.picks)
-		if len(found) == 0 && bad == "" {
-			bad = side + f.locator
+		if len(found) == 0 {
+			bad = append(bad, side+f.locator)
 		}
 		picked = append(picked, found...)
 	}

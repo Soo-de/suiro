@@ -130,7 +130,7 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 		out.Endpoints = append(out.Endpoints, n.Endpoint)
 	}
 	out.Paths = append(out.Paths, paths...)
-	findings, raised := p.findings(b.Sources, out.Endpoints, out.Paths)
+	findings, raised := p.findings(b.Rules, b.Sources, out.Endpoints, out.Paths)
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
@@ -163,7 +163,7 @@ func check(ctx context.Context, b model.Bundle) error {
 	if err := checkRules(b.Rules); err != nil {
 		return err
 	}
-	if b.Before != nil || len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0 {
+	if b.Before != nil || len(b.Rules.Hygiene) > 0 {
 		return errors.New("this build does not analyze a before side or rules")
 	}
 	return nil
