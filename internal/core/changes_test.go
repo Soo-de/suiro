@@ -537,3 +537,146 @@ func TestComparedBeforeBuildsOneSpace(t *testing.T) {
 		t.Errorf("newSpace called %d times, want 1", calls)
 	}
 }
+
+// testScribble overwrites every class list of every Change in place, so a
+// class that shares memory with a stored Before would show.
+func testScribble(changes []model.Change) {
+	for _, c := range changes {
+		for _, l := range testLists(c) {
+			for _, cp := range l {
+				for _, pc := range []model.PlacementClass{cp.Source, cp.Destination} {
+					for i := range pc.Addresses {
+						pc.Addresses[i] = netip.Prefix{}
+					}
+					for i := range pc.SecurityGroups {
+						pc.SecurityGroups[i] = "mutated"
+					}
+				}
+			}
+		}
+	}
+}
+
+// The listed classes of a removed endpoint are the Before's own.
+func TestChangeOfRemovedEndpointSharesNothingWithBefore(t *testing.T) {
+	base := testLab(t)
+	withDB := testLab(t, deploy("default", "db", "", ""),
+		policy("default", "deny-db", "podSelector: {matchLabels: {app: db}}, policyTypes: [Ingress]"))
+
+	bf := testBefore(t, withDB)
+	a := analyze(t, testWithBefore(base, bf))
+	if len(testChangesOf(a, dep("default", "db"), web)) == 0 {
+		t.Fatal("no Change for the removed db")
+	}
+	testScribble(a.Changes)
+	if !reflect.DeepEqual(bf, testBefore(t, withDB)) {
+		t.Error("changing the classes listed for a removed endpoint changed the Before")
+	}
+}
+
+// testDests returns the destination Addresses of the pairs, in list order.
+func testDests(list []model.ClassPair) [][]netip.Prefix {
+	var out [][]netip.Prefix
+	for _, p := range list {
+		out = append(out, p.Destination.Addresses)
+	}
+	return out
+}
+
+// A list with several class pairs follows model's class pair order: by
+// class, whose Addresses compare as lists, each prefix by address.
+func TestChangeListsSeveralClassPairsInOrder(t *testing.T) {
+	egress := func(block string) model.Bundle { return testLab(t, egressTo("out", block)) }
+	space := sets.NewIntervalSpace()
+	pfx := netip.MustParsePrefix
+	one := func(p string) []netip.Prefix { return []netip.Prefix{pfx(p)} }
+
+	t.Run("two holes opened, one closed", func(t *testing.T) {
+		// Before denies 1/8 and 200/8; after denies 50/8 only.
+		a := testDiffRoomy(t, egress("{cidr: 0.0.0.0/0, except: [200.0.0.0/8, 1.0.0.0/8]}"),
+			egress("{cidr: 0.0.0.0/0, except: [50.0.0.0/8]}"))
+		cs := testChangesOf(a, web, model.EndpointInternet)
+		if len(cs) == 0 {
+			t.Fatal("no web→internet Change")
+		}
+		for _, c := range cs {
+			want := [][]netip.Prefix{one("1.0.0.0/8"), one("200.0.0.0/8")}
+			if got := testDests(c.Opened); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Opened %v, want %v", c.Key, got, want)
+			}
+			if got := testDests(c.Closed); !reflect.DeepEqual(got, [][]netip.Prefix{one("50.0.0.0/8")}) {
+				t.Errorf("%s: Closed %v, want [50.0.0.0/8]", c.Key, got)
+			}
+			if len(c.PossiblyOpened)+len(c.PossiblyClosed)+len(c.Undetermined) != 0 {
+				t.Errorf("%s: %+v, want Opened and Closed only", c.Key, c)
+			}
+		}
+	})
+	t.Run("overlap parts of two before classes", func(t *testing.T) {
+		// Before denies 8.8.8.0/24 and 1.1.1.0/24; after denies 8.8.8.0/25.
+		a := testDiffRoomy(t, egress("{cidr: 0.0.0.0/0, except: [8.8.8.0/24, 1.1.1.0/24]}"),
+			egress("{cidr: 0.0.0.0/0, except: [8.8.8.0/25]}"))
+		rest := space.Addrs(pfx("8.8.8.0/24")).Diff(space.Addrs(pfx("8.8.8.0/25"))).Prefixes()
+		want := [][]netip.Prefix{one("1.1.1.0/24"), rest}
+		cs := testChangesOf(a, web, model.EndpointInternet)
+		if len(cs) == 0 {
+			t.Fatal("no web→internet Change")
+		}
+		for _, c := range cs {
+			if got := testDests(c.Opened); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Opened %v, want %v", c.Key, got, want)
+			}
+			if len(c.Closed)+len(c.PossiblyOpened)+len(c.PossiblyClosed)+len(c.Undetermined) != 0 {
+				t.Errorf("%s: %+v, want Opened only", c.Key, c)
+			}
+		}
+	})
+	t.Run("swapped sides give the same order in the opposite list", func(t *testing.T) {
+		a := testDiffRoomy(t, egress("{cidr: 0.0.0.0/0, except: [8.8.8.0/25]}"),
+			egress("{cidr: 0.0.0.0/0, except: [8.8.8.0/24, 1.1.1.0/24]}"))
+		rest := space.Addrs(pfx("8.8.8.0/24")).Diff(space.Addrs(pfx("8.8.8.0/25"))).Prefixes()
+		want := [][]netip.Prefix{one("1.1.1.0/24"), rest}
+		cs := testChangesOf(a, web, model.EndpointInternet)
+		if len(cs) == 0 {
+			t.Fatal("no web→internet Change")
+		}
+		for _, c := range cs {
+			if got := testDests(c.Closed); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Closed %v, want %v", c.Key, got, want)
+			}
+		}
+	})
+}
+
+// Pieces are never merged: two adjacent ports with the same Change stay two
+// Changes when another class pair makes the paths differ between them.
+func TestChangePiecesAreNotMerged(t *testing.T) {
+	egressRule := func(name, cidr, ports string) string {
+		return policy("default", name, "podSelector: {matchLabels: {app: web}}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: "+cidr+"}}], ports: ["+ports+"]}]")
+	}
+	common := []string{egressRule("all80", "0.0.0.0/0", "{port: 80}"), egressRule("one", "1.1.1.0/24", "{port: 82}")}
+	b1 := testLab(t, common...)
+	b2 := testLab(t, append([]string{egressRule("dns", "8.8.8.0/24", "{port: 81}, {port: 82}")}, common...)...)
+
+	a := testDiffRoomy(t, b1, b2)
+	var tcp []model.Change
+	for _, c := range testChangesOf(a, web, model.EndpointInternet) {
+		if c.Key.Ports.Protocol == model.ProtocolTCP {
+			tcp = append(tcp, c)
+		}
+	}
+	if len(tcp) != 2 {
+		t.Fatalf("%d web→internet tcp Changes %+v, want 2", len(tcp), tcp)
+	}
+	for i, port := range []uint16{81, 82} {
+		if want := pathKey(web, model.EndpointInternet, model.ProtocolTCP, port, port); tcp[i].Key != want {
+			t.Errorf("Change %d is %s, want %s", i, tcp[i].Key, want)
+		}
+		if got := testDests(tcp[i].Opened); !reflect.DeepEqual(got, [][]netip.Prefix{{netip.MustParsePrefix("8.8.8.0/24")}}) {
+			t.Errorf("%s: Opened %v, want [8.8.8.0/24]", tcp[i].Key, got)
+		}
+		if len(tcp[i].Closed)+len(tcp[i].PossiblyOpened)+len(tcp[i].PossiblyClosed)+len(tcp[i].Undetermined) != 0 {
+			t.Errorf("%s: %+v, want Opened only", tcp[i].Key, tcp[i])
+		}
+	}
+}
