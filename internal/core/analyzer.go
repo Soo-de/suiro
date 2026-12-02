@@ -21,7 +21,8 @@ var ErrVersion = errors.New("core: bundle of another schema or algorithm version
 
 // NewAnalyzer returns the Analyzer that translates each snapshot with the
 // adapter of its kind, builds every set from a Space that newSpace returns
-// (one per analysis, before pairs run in parallel, see sets.Space) and runs
+// (one per analysis, building every set a parallel step reads before that
+// step starts, see sets.Space) and runs
 // under opts. It errors when an adapter is nil, two adapters share a Kind,
 // newSpace is nil, or a limit in opts is not positive.
 func NewAnalyzer(adapters []Adapter, newSpace func() sets.Space, opts Options) (Analyzer, error) {
@@ -141,6 +142,12 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 		out.Endpoints = append(out.Endpoints, n.Endpoint)
 	}
 	out.Paths = append(out.Paths, paths...)
+	if before := compared(b); before != nil {
+		out.Base = before.ID
+		if out.Changes, err = compare(ctx, p.space, before, out.Endpoints, out.Paths); err != nil {
+			return fail(err)
+		}
+	}
 	findings, raised := p.findings(b.Rules, b.Sources, out.Endpoints, out.Paths)
 	if err := ctx.Err(); err != nil {
 		return fail(err)
@@ -158,6 +165,8 @@ type prepared struct {
 	// nodes are the endpoints sorted by Key.
 	nodes []*node
 	needs limitNeeds
+	// space is the analysis's one Space; step 5 reuses it after step 4.
+	space sets.Space
 	// views are the labels of every workload namespace.
 	views     map[string]labelView
 	overrides overrides
@@ -175,10 +184,7 @@ func check(ctx context.Context, b model.Bundle) error {
 		return err
 	}
 	if before := compared(b); before != nil {
-		if err := checkBefore(before); err != nil {
-			return err
-		}
-		return errors.New("this build does not compare a before side yet")
+		return checkBefore(before)
 	}
 	return nil
 }
@@ -204,10 +210,14 @@ func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, erro
 	p.problems = append(p.problems, problems...)
 	// One Space serves the whole analysis: only these serial steps build sets.
 	space := a.newSpace()
+	p.space = space
 	p.nodes, p.needs = buildEndpoints(space, p.merged, profile, a.opts.Limits)
 	egress := p.indexTargets(space)
 	p.problems = append(p.problems, p.unresolvedPorts(egress)...)
 	p.applyProblems(b)
+	if compared(b) != nil && len(p.expectations)+len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0 {
+		return nil, errors.New("this build does not mark New against a before side yet")
+	}
 	return p, nil
 }
 

@@ -2,6 +2,8 @@ package core
 
 import (
 	"cmp"
+	"net/netip"
+	"slices"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -77,5 +79,32 @@ func compareFinding(a, b model.Finding) int {
 		cmp.Compare(a.Subject, b.Subject),
 		cmp.Compare(a.Kind, b.Kind),
 		cmp.Compare(a.Origin.Locator, b.Origin.Locator),
+	)
+}
+
+// compareClass is model's class order.
+func compareClass(a, b model.PlacementClass) int {
+	return cmp.Or(
+		cmp.Compare(a.NodeGroup, b.NodeGroup),
+		cmp.Compare(a.Subnet, b.Subnet),
+		slices.CompareFunc(a.Addresses, b.Addresses, func(x, y netip.Prefix) int {
+			return cmp.Or(x.Addr().Compare(y.Addr()), cmp.Compare(x.Bits(), y.Bits()))
+		}),
+		cmp.Compare(a.Name, b.Name),
+	)
+}
+
+// comparePair is model's class pair order, false before true.
+func comparePair(a, b model.ClassPair) int {
+	sameNode := func(p model.ClassPair) int {
+		if p.SameNode {
+			return 1
+		}
+		return 0
+	}
+	return cmp.Or(
+		compareClass(a.Source, b.Source),
+		compareClass(a.Destination, b.Destination),
+		cmp.Compare(sameNode(a), sameNode(b)),
 	)
 }
