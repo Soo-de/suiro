@@ -87,8 +87,8 @@ type Bundle struct {
 	// Rules are the forbidden paths and hygiene checks in force.
 	Rules RuleSet `json:"rules"`
 	// Before is the before side: for a pull request the baseline in force,
-	// for a baseline the previous one; nil on first install, when every path
-	// counts as new. Before is never compared when it was made with another
+	// for a baseline the previous one; nil on first install, when Changes is
+	// empty and every finding that is not satisfied is New. Before is never compared when it was made with another
 	// SchemaVersion or AlgorithmVersion or, for a pull request, rests on
 	// another aws read than Snapshots holds: inputs first analyzes that
 	// baseline again, with this build and the Bundle's aws read, and when
@@ -97,7 +97,11 @@ type Bundle struct {
 	// not satisfied. Core re-checks the current Rules against Before (see
 	// Finding.New). Like every stored analysis it holds path summaries and
 	// the endpoints selectors resolve over, which is all the comparison and
-	// the re-check read.
+	// the re-check read. Core errors on a compared Before that has no ID,
+	// another SchemaVersion or AlgorithmVersion, a status other than done or
+	// partial, paths of a pair that do not partition both protocols' ports,
+	// or that fails Analysis.Validate: inputs marks such a Before outdated
+	// instead.
 	Before *Analysis `json:"before,omitempty"`
 	// Fingerprint identifies what the Bundle yields: ComputeFingerprint of
 	// the Bundle under the analyzer's Limits. inputs skips the analysis when
@@ -154,7 +158,9 @@ type SnapshotRef struct {
 // difference from the before side and the findings.
 type Analysis struct {
 	ID AnalysisID `json:"id,omitempty"`
-	// Base is Before's ID; 0 when there was no before side.
+	// Base is Before's ID when Before is compared; 0 when there was no
+	// before side or it was outdated (ReasonBeforeOutdated), and Changes is
+	// then empty.
 	Base        AnalysisID     `json:"base,omitempty"`
 	Kind        AnalysisKind   `json:"kind"`
 	Environment string         `json:"environment"`
@@ -241,19 +247,25 @@ func (a Analysis) Validate() error {
 	return within(checkAnalysis(a), "model: analysis")
 }
 
-// Change is one path whose verdict or class pair outcomes differ between
-// the before and after sides, or that has a class pair Undetermined on
-// both. Core computes it from the two stored summaries alone
-// (Endpoint.Classes and Path.Outcomes), never by analyzing a side again.
-// Ports are cut where either side's paths are, so both sides are compared
-// over the same port ranges.
+// Change is one path with a class pair in one of the lists below: its
+// outcome differs between the before and after sides, or is Undetermined on
+// both. A path whose verdict differs only through a placement added or
+// removed that blocks lists no pair and is no Change. Core computes it from
+// the two stored summaries alone (Endpoint.Classes and Path.Outcomes),
+// never by analyzing a side again. Ports are cut where either side's paths
+// are, so both sides are compared over the same port ranges, and each piece
+// is its own Change.
 //
 // Classes are matched across the sides by location, never by
 // configuration: the before and after classes of one endpoint align where
 // their NodeGroup and Subnet are equal and their Addresses intersect, and
 // each aligned part keeps one outcome per side because every class is
 // homogeneous (see PlacementClass). ClassCluster aligns with ClassCluster,
-// and ClassUnknown with ClassUnknown, whole. Two class pairs align where
+// and ClassUnknown with ClassUnknown, whole, and is listed as the after
+// side's class; a class without Addresses aligns whole with the other
+// side's class of the same NodeGroup and Subnet that has none either. Where
+// classes overlap in part, each overlap is one aligned part and the rest of
+// each class a placement added or removed. Two class pairs align where
 // both ends align and SameNode is equal. A part only one side has is a
 // placement added or removed, and counts as Block on the side that lacks
 // it, since nothing passed there: an after-only pair that passes is
@@ -278,7 +290,8 @@ func (a Analysis) Validate() error {
 type Change struct {
 	Key PathKey `json:"key"`
 	// Before or After is empty when that side has no such path (an endpoint
-	// added or removed), so every pair counts as added or removed.
+	// added or removed, or a pair that side does not compute), so every pair
+	// counts as added or removed.
 	Before         Verdict     `json:"before,omitempty"`
 	After          Verdict     `json:"after,omitempty"`
 	Opened         []ClassPair `json:"opened,omitempty"`

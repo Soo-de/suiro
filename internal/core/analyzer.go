@@ -79,10 +79,17 @@ type Analyzer interface {
 	// which is an adapter bug; a rule set it cannot evaluate (a forbidden
 	// entry of another kind or without ports, a port range with From > To or
 	// an undeclared protocol, an unknown hygiene check or mode, an empty or
-	// repeated rule ID across forbidden and hygiene rules); a Bundle with a
-	// Before, which this build does not analyze yet);
+	// repeated rule ID across forbidden and hygiene rules); a Before it
+	// compares (one the Bundle's Problems do not mark
+	// model.ReasonBeforeOutdated) that inputs should have marked outdated:
+	// no ID, another SchemaVersion or AlgorithmVersion, a status other than
+	// done or partial, paths of a pair that do not partition both
+	// protocols' ports, or a failed model.Analysis.Validate; and, until New
+	// against a Before lands, a compared Before in a Bundle with rules or
+	// required expectations);
 	// it then returns no partial result, and an error from ctx wraps
-	// ctx.Err().
+	// ctx.Err(). With a compared Before it sets Base to its ID and
+	// computes Changes; with none, Base is 0 and Changes is empty.
 	// Unusable content becomes Undetermined steps and Unknown verdicts with
 	// reasons, never an error and never a clean result.
 	Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error)
@@ -167,8 +174,11 @@ func check(ctx context.Context, b model.Bundle) error {
 	if err := checkRules(b.Rules); err != nil {
 		return err
 	}
-	if b.Before != nil {
-		return errors.New("this build does not analyze a before side")
+	if before := compared(b); before != nil {
+		if err := checkBefore(before); err != nil {
+			return err
+		}
+		return errors.New("this build does not compare a before side yet")
 	}
 	return nil
 }
