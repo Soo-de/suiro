@@ -61,9 +61,17 @@ func (j *judge) judgeForbidden(e model.Expectation) ([]model.Finding, *sourced) 
 		out = append(out, unmatchedAt(e, locator))
 	}
 	if len(sources) == 0 || len(destinations) == 0 {
+		// A side with no form has no form finding to report it, so the rule
+		// is reported once as a whole and never read as satisfied.
+		if (len(sources) == 0 && len(badSources) == 0) || (len(destinations) == 0 && len(badDestinations) == 0) {
+			out = append(out, unmatchedAt(e, ""))
+		}
 		return out, nil
 	}
-	targets, failure := j.forbiddenTargets(e, destinations)
+	// The Service form picks only as the one form of the destinations, so
+	// when it is set and picked, every destination is one of its backends.
+	viaService := e.Destinations.Service != "" && !slices.Contains(badDestinations, "destinations.service")
+	targets, failure := j.forbiddenTargets(e, destinations, viaService)
 	var problem *sourced
 	if failure != "" {
 		origin := e.Origin
@@ -91,20 +99,18 @@ func (j *judge) judgeForbidden(e model.Expectation) ([]model.Finding, *sourced) 
 	return out, problem
 }
 
-// forbiddenTargets are the destinations with the rule's ports on each, as a
-// Service translates them when every destination is a backend of the named
-// Service, and the first translation failure.
-func (j *judge) forbiddenTargets(e model.Expectation, destinations []int) ([]target, string) {
+// forbiddenTargets are the destinations with the rule's ports on each, as the
+// named Service translates them when the destinations are its backends picked
+// through it (viaService), and the first translation failure.
+func (j *judge) forbiddenTargets(e model.Expectation, destinations []int, viaService bool) ([]target, string) {
 	var ports []model.PortRange
 	for _, r := range e.Ports {
 		for _, protocol := range protocolsOf(r.Protocol) {
 			ports = append(ports, model.PortRange{Protocol: protocol, From: r.From, To: r.To})
 		}
 	}
-	service := j.serviceName(e.Origin.Source, e.Destinations.Service)
-	if service != "" && !slices.ContainsFunc(destinations, func(i int) bool {
-		return serviceIndex(j.endpoints[i], service) < 0
-	}) {
+	if viaService {
+		service := j.serviceName(e.Origin.Source, e.Destinations.Service)
 		targets, failure := j.translate(service, destinations, ports)
 		for n := range targets {
 			targets[n].ports = unionPorts(targets[n].ports)

@@ -527,9 +527,10 @@ const (
 	// FindingUnmatched is an expectation left with nothing to evaluate, or
 	// one form of a forbidden rule that picks nothing (see
 	// EndpointSelector). A forbidden rule whose sides both pick endpoints
-	// but share no computed pair yields one FindingUnmatched with its own
-	// Origin; a side that picks nothing is reported by its forms' findings
-	// alone. A forbidden rule whose Service port cannot be translated also
+	// but share no computed pair, or one of whose sides has no form at all,
+	// yields one FindingUnmatched with its own Origin; a side whose forms
+	// pick nothing is reported by those forms' findings alone. A forbidden
+	// rule whose Service port cannot be translated also
 	// yields one FindingUnmatched for destinations.service, Unverifiable
 	// with ReasonServicePortUnresolved, besides that problem.
 	FindingUnmatched FindingKind = "unmatched"

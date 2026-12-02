@@ -35,12 +35,14 @@ type evidence struct {
 	reasons []model.ReasonCode
 }
 
-// findings judges every required expectation of the fragments over the
-// endpoints and paths of the analysis (step 6, see model.ExpectationStatus).
-// It returns the findings in canonical order, nil when every expectation is
-// satisfied, and one problem per expectation with a Service port that cannot
-// be translated. Its cost is O(paths) plus, per expectation, O(forms ×
-// endpoints) and O(sources × destinations × port ranges × paths of a pair).
+// findings judges every required expectation of the fragments and every
+// forbidden rule over the endpoints and paths of the analysis (step 6, see
+// model.ExpectationStatus), and runs the hygiene checks. It returns the
+// findings in canonical order, nil when there are none, and one problem per
+// expectation or forbidden rule with a Service port that cannot be
+// translated. Its cost is O(paths) plus, per expectation or forbidden rule,
+// O(forms × endpoints) and O(sources × destinations × port ranges × paths of
+// a pair), plus O(workloads + gates + namespaces) per hygiene rule.
 func (p *prepared) findings(rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path) (
 	[]model.Finding, []sourced,
 ) {
