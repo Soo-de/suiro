@@ -160,6 +160,9 @@ func check(ctx context.Context, b model.Bundle) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := checkRules(b.Rules); err != nil {
+		return err
+	}
 	if b.Before != nil || len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0 {
 		return errors.New("this build does not analyze a before side or rules")
 	}
