@@ -426,13 +426,22 @@ const (
 type HygieneCheck string
 
 const (
+	// CheckNamespaceWithoutPolicy yields one finding per namespace that holds
+	// a workload and no NetworkPolicy: Subject NewObjectKey(KindNamespace,
+	// "", name), Origin the declaring Namespace object's (a git source's,
+	// else the cluster read's, else none); Unverifiable with the reasons
+	// when an input-level problem or an unsupported policy kind covers the
+	// namespace, else Violated.
 	CheckNamespaceWithoutPolicy HygieneCheck = "namespace-without-policy"
-	CheckHostNetworkPod         HygieneCheck = "host-network-pod"
+	// CheckHostNetworkPod yields one finding per workload with HostNetwork,
+	// Violated, Subject its ObjectKey, Origin the workload's.
+	CheckHostNetworkPod HygieneCheck = "host-network-pod"
 	// CheckShadowedRule flags a Network ACL rule that earlier rules cover
 	// completely, so it never decides anything. It is a warning, not a
 	// block. Like every hygiene check it yields FindingHygiene findings, one
 	// per shadowed rule, whose Subject is the Network ACL's ObjectKey and
-	// whose Origin points at the rule.
+	// whose Origin points at the rule. With no AWS layer there is no Network
+	// ACL to check: it yields nothing, and Unexamined lists aws-layer.
 	CheckShadowedRule HygieneCheck = "shadowed-acl-rule"
 )
 
@@ -517,7 +526,12 @@ const (
 	FindingHygiene FindingKind = "hygiene"
 	// FindingUnmatched is an expectation left with nothing to evaluate, or
 	// one form of a forbidden rule that picks nothing (see
-	// EndpointSelector).
+	// EndpointSelector). A forbidden rule whose sides both pick endpoints
+	// but share no computed pair yields one FindingUnmatched with its own
+	// Origin; a side that picks nothing is reported by its forms' findings
+	// alone. A forbidden rule whose Service port cannot be translated also
+	// yields one FindingUnmatched for destinations.service, Unverifiable
+	// with ReasonServicePortUnresolved, besides that problem.
 	FindingUnmatched FindingKind = "unmatched"
 )
 
@@ -565,7 +579,8 @@ type Finding struct {
 	// Origin.Locator, a missing one counting as satisfied.
 	New bool `json:"new"`
 	// Mode is the rule's mode when the analysis ran (see RuleMode); empty
-	// for a hygiene finding, which only warns.
+	// for a hygiene finding, which only warns. A forbidden rule's empty mode
+	// is written ModeWarn.
 	Mode    RuleMode     `json:"mode,omitempty"`
 	Paths   []PathKey    `json:"paths,omitempty"`
 	Reasons []ReasonCode `json:"reasons,omitempty"`
