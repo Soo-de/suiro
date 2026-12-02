@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/core"
@@ -146,6 +147,74 @@ func TestValidComparedBeforeWithRulesIsRefusedForNow(t *testing.T) {
 			if derr == nil || !reflect.DeepEqual(d, model.PathDetail{}) {
 				t.Errorf("Explain: error %v, result %+v; want an error and a zero detail", derr, d)
 			}
+		})
+	}
+}
+
+// testSplitPath replaces the web → api path of the protocol in a copy of a's
+// paths with replacement, keeping the paths in key order.
+func testSplitPath(t testing.TB, a model.Analysis, protocol model.Protocol, replacement ...model.Path) model.Analysis {
+	t.Helper()
+	for i, p := range a.Paths {
+		if p.Key.Source == web && p.Key.Destination == api && p.Key.Ports.Protocol == protocol {
+			a.Paths = slices.Replace(slices.Clone(a.Paths), i, i+1, replacement...)
+			return a
+		}
+	}
+	t.Fatalf("no web → api %s path", protocol)
+	return a
+}
+
+// testPiece is a web → api path over from-to with the given flag and outcomes.
+func testPiece(protocol model.Protocol, from, to uint16, verdict model.Verdict, sameNode bool, outcomes string) model.Path {
+	return model.Path{
+		Key:      pathKey(web, api, protocol, from, to),
+		Verdict:  verdict,
+		SameNode: sameNode,
+		Outcomes: outcomes,
+	}
+}
+
+// The paths of a pair must partition tcp and udp 0-65535 each and agree on
+// SameNode; a Before that does not is refused, never a panic.
+func TestComparedBeforeWithBrokenPortPartition(t *testing.T) {
+	tcp, udp := model.ProtocolTCP, model.ProtocolUDP
+	tests := []struct {
+		name         string
+		build        func(t testing.TB, a model.Analysis) model.Analysis
+		wantValidate bool // the Before passes Validate, so only the core check can refuse it
+	}{
+		{"gap", func(t testing.TB, a model.Analysis) model.Analysis {
+			return testSplitPath(t, a, tcp,
+				testPiece(tcp, 0, 100, model.Allow, false, ""), testPiece(tcp, 102, 65535, model.Allow, false, ""))
+		}, false},
+		{"overlap", func(t testing.TB, a model.Analysis) model.Analysis {
+			return testSplitPath(t, a, tcp,
+				testPiece(tcp, 0, 100, model.Allow, false, ""), testPiece(tcp, 90, 65535, model.Allow, false, ""))
+		}, false},
+		{"tcp paths only", func(t testing.TB, a model.Analysis) model.Analysis {
+			return testSplitPath(t, a, udp)
+		}, false},
+		{"SameNode differs across protocols", func(t testing.TB, a model.Analysis) model.Analysis {
+			// Two class pairs: cluster × cluster, and again as a SameNode pair.
+			return testSplitPath(t, a, udp, testPiece(udp, 0, 65535, model.PlacementDependent, true, "PB"))
+		}, true},
+		{"SameNode differs within a protocol", func(t testing.TB, a model.Analysis) model.Analysis {
+			return testSplitPath(t, a, tcp,
+				testPiece(tcp, 0, 100, model.Allow, false, ""),
+				testPiece(tcp, 101, 65535, model.PlacementDependent, true, "PB"))
+		}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := testBeforeBundle(t)
+			before := tt.build(t, testBefore(t, b))
+			if tt.wantValidate {
+				if err := before.Validate(); err != nil {
+					t.Fatalf("setup: the Before should pass Validate: %v", err)
+				}
+			}
+			wantRefused(t, testWithBefore(b, before))
 		})
 	}
 }
