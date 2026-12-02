@@ -88,20 +88,21 @@ type Bundle struct {
 	Rules RuleSet `json:"rules"`
 	// Before is the before side: for a pull request the baseline in force,
 	// for a baseline the previous one; nil on first install, when Changes is
-	// empty and every finding that is not satisfied is New. Before is never compared when it was made with another
-	// SchemaVersion or AlgorithmVersion or, for a pull request, rests on
-	// another aws read than Snapshots holds: inputs first analyzes that
-	// baseline again, with this build and the Bundle's aws read, and when
-	// it cannot it raises ReasonBeforeOutdated, on which core leaves Changes
-	// empty and marks New, as with no before side, every finding that is
-	// not satisfied. Core re-checks the current Rules against Before (see
-	// Finding.New). Like every stored analysis it holds path summaries and
-	// the endpoints selectors resolve over, which is all the comparison and
-	// the re-check read. Core errors on a compared Before that has no ID,
-	// another SchemaVersion or AlgorithmVersion, a status other than done or
-	// partial, paths of a pair that do not partition both protocols' ports,
-	// or that fails Analysis.Validate: inputs marks such a Before outdated
-	// instead.
+	// empty and every finding that is not satisfied is New. Before is never
+	// compared when it was made with another SchemaVersion or
+	// AlgorithmVersion or, for a pull request, rests on another aws read than
+	// Snapshots holds: inputs first analyzes that baseline again, with this
+	// build and the Bundle's aws read, and when it cannot it raises
+	// ReasonBeforeOutdated, on which core leaves Changes empty and marks New,
+	// as with no before side, every finding that is not satisfied. Core
+	// re-checks the current Rules against Before (see Finding.New). Like
+	// every stored analysis it holds path summaries and the endpoints
+	// selectors resolve over, which is all the comparison and the re-check
+	// read. Core errors on a compared Before that has no ID, another
+	// SchemaVersion or AlgorithmVersion, a status other than done or partial,
+	// paths of a pair that do not partition both protocols' ports or disagree
+	// on SameNode, or that fails Analysis.Validate: inputs marks such a
+	// Before outdated instead.
 	Before *Analysis `json:"before,omitempty"`
 	// Fingerprint identifies what the Bundle yields: ComputeFingerprint of
 	// the Bundle under the analyzer's Limits. inputs skips the analysis when

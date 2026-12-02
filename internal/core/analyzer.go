@@ -85,9 +85,9 @@ type Analyzer interface {
 	// model.ReasonBeforeOutdated) that inputs should have marked outdated:
 	// no ID, another SchemaVersion or AlgorithmVersion, a status other than
 	// done or partial, paths of a pair that do not partition both
-	// protocols' ports, or a failed model.Analysis.Validate; and, until New
-	// against a Before lands, a compared Before in a Bundle with rules or
-	// required expectations);
+	// protocols' ports or disagree on SameNode, or a failed
+	// model.Analysis.Validate; and, until New against a Before lands, a
+	// compared Before in a Bundle with rules or required expectations);
 	// it then returns no partial result, and an error from ctx wraps
 	// ctx.Err(). With a compared Before it sets Base to its ID and
 	// computes Changes; with none, Base is 0 and Changes is empty.
