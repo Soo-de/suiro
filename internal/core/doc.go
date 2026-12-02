@@ -31,7 +31,11 @@
 //     Findings, resolving selectors over the endpoints, and mark New as
 //     model.Finding.New defines, re-checking the rules against Before.
 //
-// Explain takes steps 1 to 4 for one path and keeps its chains.
+// Explain takes steps 1 to 4 for one path and keeps its chains. It reads no
+// Rules, since rules never change a path; it errors wherever Analyze does.
+// shadowed-acl-rule checks Network ACLs, which only an aws snapshot holds:
+// this build reads none (it errors on an aws source), so the check yields
+// nothing and Unexamined lists aws-layer.
 //
 // In step 1 a Namespace object is not a conflicting resource: git sources
 // that declare it with different labels make its labels unknown as
@@ -46,6 +50,6 @@
 // Members ["endpoint:<EndpointKey>"]}, always Undetermined.
 //
 // This build takes steps 1 to 4 and, of step 6, the fragments' required
-// expectations; it refuses a Bundle with a Before or with forbidden or
-// hygiene rules (see Analyzer.Analyze).
+// expectations, the forbidden rules and the hygiene checks. A Bundle with a
+// Before is refused until the before side lands (see Analyzer.Analyze).
 package core

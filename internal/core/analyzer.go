@@ -74,9 +74,13 @@ type Analyzer interface {
 	// model.Limits). The result passes model.Analysis.Validate. Analyze
 	// returns an error only when it cannot run at all (a Bundle of another
 	// version, ErrVersion; a canceled ctx or one past its deadline; a source
-	// or snapshot of a kind no adapter reads; a Bundle with a Before or with
-	// forbidden or hygiene rules, which this build does not analyze yet; a
-	// fragment that fails model.Fragment.Validate, which is an adapter bug);
+	// or snapshot of a kind no adapter reads; a fragment that fails
+	// model.Fragment.Validate or holds an expectation that is not required,
+	// which is an adapter bug; a rule set it cannot evaluate (a forbidden
+	// entry of another kind or without ports, a port range with From > To or
+	// an undeclared protocol, an unknown hygiene check or mode, an empty or
+	// repeated rule ID across forbidden and hygiene rules); a Bundle with a
+	// Before, which this build does not analyze yet);
 	// it then returns no partial result, and an error from ctx wraps
 	// ctx.Err().
 	// Unusable content becomes Undetermined steps and Unknown verdicts with
@@ -163,8 +167,8 @@ func check(ctx context.Context, b model.Bundle) error {
 	if err := checkRules(b.Rules); err != nil {
 		return err
 	}
-	if b.Before != nil || len(b.Rules.Hygiene) > 0 {
-		return errors.New("this build does not analyze a before side or rules")
+	if b.Before != nil {
+		return errors.New("this build does not analyze a before side")
 	}
 	return nil
 }
