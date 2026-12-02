@@ -348,3 +348,22 @@ func TestHygieneAndForbiddenFindingsTogether(t *testing.T) {
 		t.Errorf("findings %q, want %q", got, want)
 	}
 }
+
+func TestHygieneNamespaceOriginIsTheFirstGitDeclaration(t *testing.T) {
+	rules := testRules(nil, testHygiene("ns", model.CheckNamespaceWithoutPolicy))
+	key := testNamespaceKey("default")
+	b := testutil.NewBundle("lab").Profile(testutil.LabProfile()).
+		Git(snap(t, "team/a", deploy("default", "web", "", ""), namespaceDoc("default", "from: a")), "default").
+		Git(snap(t, "team/b", namespaceDoc("default", "from: b")), "default").Build(t)
+	a := testAnalyzeRules(t, b, rules)
+	if len(a.Findings) != 1 {
+		t.Fatalf("findings %+v, want one", a.Findings)
+	}
+	want := testObjectOrigin(t, b, key)
+	if want.Source != "team/a" {
+		t.Fatalf("first declaration %+v, want team/a's", want)
+	}
+	if got := a.Findings[0].Origin; got != want {
+		t.Errorf("origin %+v, want the first declaration %+v", got, want)
+	}
+}

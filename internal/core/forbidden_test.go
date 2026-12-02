@@ -460,3 +460,135 @@ func TestForbiddenFindingsAreInCanonicalOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestForbiddenSideWithNoForm(t *testing.T) {
+	b := testOpenEighty(t)
+	for name, tt := range map[string]struct{ sources, destinations selector }{
+		"empty sources":                   {selector{}, only(server)},
+		"labels without namespaces":       {selector{Labels: labels("app", "client")}, only(server)},
+		"empty destinations":              {only(client), selector{}},
+		"destination labels no namespace": {only(client), selector{Labels: labels("app", "server")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := testAnalyzeRules(t, b, testRules([]model.Expectation{
+				testForbid("f", tt.sources, tt.destinations, testBlock, tcpPorts(80, 80))}))
+			testWantFindings(t, a, testUnmatchedFinding("f", testBlock, ""))
+		})
+	}
+}
+
+func TestForbiddenServiceNextToAnotherForm(t *testing.T) {
+	backendA := dep("default", "a")
+	both := func(other selector) selector {
+		other.Service = "default/group"
+		return other
+	}
+	t.Run("a port the service lacks", func(t *testing.T) {
+		a := testAnalyzeRules(t, group(t), testRules([]model.Expectation{
+			testForbid("f", only(client), both(only(backendA)), "", tcpPorts(81, 81))}))
+		testWantFindings(t, a,
+			testUnmatchedFinding("f", testWarn, "destinations.service"),
+			testForbiddenFinding("f", testWarn, model.Violated, nil, pathKey(client, backendA, model.ProtocolTCP, 0, 65535)))
+		if p := problems(a, model.ReasonServicePortUnresolved); len(p) != 0 {
+			t.Errorf("problems %+v, want none", p)
+		}
+		for _, f := range a.Findings {
+			if f.Kind == model.FindingUnmatched && len(f.Reasons) != 0 {
+				t.Errorf("unmatched %+v, want no reasons", f)
+			}
+		}
+	})
+	t.Run("the rule's port applies as a plain port", func(t *testing.T) {
+		a := testAnalyzeRules(t, group(t, groupIngress("{port: 8080}")), testRules([]model.Expectation{
+			testForbid("f", only(client), both(only(backendA)), testBlock, tcpPorts(80, 80))}))
+		testWantFindings(t, a, testUnmatchedFinding("f", testBlock, "destinations.service"))
+	})
+	t.Run("the other form picks a non-backend", func(t *testing.T) {
+		b := group(t, deploy("default", "server", "", ""))
+		a := testAnalyzeRules(t, b, testRules([]model.Expectation{
+			testForbid("f", only(client), both(only(server)), "", tcpPorts(80, 80))}))
+		testWantFindings(t, a,
+			testUnmatchedFinding("f", testWarn, "destinations.service"),
+			testForbiddenFinding("f", testWarn, model.Violated, nil, pathKey(client, server, model.ProtocolTCP, 0, 65535)))
+		if p := problems(a, model.ReasonServicePortUnresolved); len(p) != 0 {
+			t.Errorf("problems %+v, want none", p)
+		}
+	})
+}
+
+func TestForbiddenPassingPairOnAnUnknownPath(t *testing.T) {
+	p := testutil.LabProfile()
+	p.NetworkPolicyEnforcement = model.ToggleUnknown
+	b := app(t, p, clientServer(egressTo("out", "{cidr: 10.0.0.0/24}"))...)
+	plain := at(t, analyze(t, b), client, model.EndpointExternalPrivate, model.ProtocolTCP, 80)
+	if plain.Verdict != model.Unknown || !strings.Contains(plain.Outcomes, "P") {
+		t.Fatalf("path %+v, want unknown with a passing class pair", plain)
+	}
+	a := testAnalyzeRules(t, b, testRules([]model.Expectation{
+		testForbid("f", only(client), only(model.EndpointExternalPrivate), testBlock, tcpPorts(80, 80))}))
+	testWantFindings(t, a, testForbiddenFinding("f", testBlock, model.Violated, nil, plain.Key))
+}
+
+func TestForbiddenKindOrderOfEqualRuleAndSubject(t *testing.T) {
+	b := testOpenEighty(t)
+	t.Run("a violated required expectation and an unmatched rule", func(t *testing.T) {
+		e := required(only(client), only(server), tcpPorts(81, 81))
+		e.ID = "f"
+		rules := testRules([]model.Expectation{testForbid("f", selector{RDS: "x"}, selector{All: true}, "")})
+		a := withExpectations(t, testWithRules(b, rules), roomy(), e)
+		var got []string
+		for _, f := range a.Findings {
+			got = append(got, f.Rule+"|"+f.Subject+"|"+string(f.Kind))
+		}
+		if want := []string{"f|f|required", "f|f|unmatched"}; !slices.Equal(got, want) {
+			t.Errorf("findings %q, want %q", got, want)
+		}
+	})
+	t.Run("an unmatched required expectation and an unmatched rule order by locator", func(t *testing.T) {
+		e := required(selector{RDS: "y"}, only(server))
+		e.ID = "f"
+		rules := testRules([]model.Expectation{testForbid("f", only(client), selector{RDS: "x"}, "")})
+		a := withExpectations(t, testWithRules(b, rules), roomy(), e)
+		var got []string
+		for _, f := range a.Findings {
+			got = append(got, f.Origin.Locator)
+		}
+		if want := []string{"destinations.rds", "sources.rds"}; !slices.Equal(got, want) {
+			t.Errorf("locators %q, want %q", got, want)
+		}
+	})
+}
+
+func TestForbiddenSubjectsSortAsBytes(t *testing.T) {
+	b := testOpenEighty(t)
+	open := pathKey(client, server, model.ProtocolTCP, 80, 80)
+	a := testAnalyzeRules(t, b, testRules([]model.Expectation{
+		testForbid("Z", selector{Endpoints: []model.EndpointKey{client}, RDS: "x"}, only(server), "", tcpPorts(80, 80))}))
+	var got []string
+	for _, f := range a.Findings {
+		got = append(got, f.Subject)
+	}
+	if want := []string{"Z", open.String()}; !slices.Equal(got, want) {
+		t.Errorf("subjects %q, want %q (bytes, not case-folded)", got, want)
+	}
+}
+
+func TestForbiddenProblemSubjectIsTheRuleID(t *testing.T) {
+	e := testForbid("rule-id", only(client), selector{Service: "default/group"}, "", tcpPorts(81, 81))
+	e.Name = "A readable name"
+	a := testAnalyzeRules(t, group(t), testRules([]model.Expectation{e}))
+	p := problems(a, model.ReasonServicePortUnresolved)
+	if len(p) != 1 || p[0].Subject != "rule-id" {
+		t.Errorf("problems %+v, want one with the rule ID as its subject", p)
+	}
+}
+
+func TestForbiddenNoPairBesideAStaleForm(t *testing.T) {
+	b := testOpenEighty(t)
+	gone := dep("default", "gone")
+	a := testAnalyzeRules(t, b, testRules([]model.Expectation{
+		testForbid("f", only(client, gone), only(client), testBlock)}))
+	testWantFindings(t, a,
+		testUnmatchedFinding("f", testBlock, ""),
+		testUnmatchedFinding("f", testBlock, "sources.endpoints[1]"))
+}
