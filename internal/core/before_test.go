@@ -1,0 +1,158 @@
+package core_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/Soo-de/suiro/internal/core"
+	"github.com/Soo-de/suiro/internal/model"
+)
+
+// wantRefused checks that Analyze and Explain both fail on b with a plain
+// error (never ErrVersion) and return nothing.
+func wantRefused(t *testing.T, b model.Bundle) {
+	t.Helper()
+	a, d, aerr, derr := testAnalyzeBoth(t, b, testExplainKey())
+	if aerr == nil || !reflect.DeepEqual(a, model.Analysis{}) {
+		t.Errorf("Analyze: error %v, result %+v; want an error and a zero Analysis", aerr, a)
+	}
+	if errors.Is(aerr, core.ErrVersion) {
+		t.Errorf("Analyze: error %v is ErrVersion", aerr)
+	}
+	if derr == nil || !reflect.DeepEqual(d, model.PathDetail{}) {
+		t.Errorf("Explain: error %v, result %+v; want an error and a zero detail", derr, d)
+	}
+	if errors.Is(derr, core.ErrVersion) {
+		t.Errorf("Explain: error %v is ErrVersion", derr)
+	}
+}
+
+func testRulesBoth() model.RuleSet {
+	return testRules([]model.Expectation{testGood("f")}, testHygiene("h", model.CheckHostNetworkPod))
+}
+
+func TestComparedBeforeThatCannotBeUsed(t *testing.T) {
+	for _, tt := range testBrokenBefores() {
+		t.Run(tt.name, func(t *testing.T) {
+			b := testBeforeBundle(t)
+			wantRefused(t, testWithBefore(b, tt.broken(t)))
+			t.Run("with rules", func(t *testing.T) {
+				wantRefused(t, testWithBefore(testWithRules(b, testRulesBoth()), tt.broken(t)))
+			})
+			t.Run("with an expectations file", func(t *testing.T) {
+				wantRefused(t, testWithBefore(withFile(t), tt.broken(t)))
+			})
+		})
+	}
+}
+
+func TestOutdatedBeforeIsLeftOut(t *testing.T) {
+	bundles := map[string]func(t testing.TB) model.Bundle{
+		"plain":             func(t testing.TB) model.Bundle { return testBeforeBundle(t) },
+		"with rules":        func(t testing.TB) model.Bundle { return testWithRules(testBeforeBundle(t), testRulesBoth()) },
+		"expectations file": withFile,
+		"a deny": func(t testing.TB) model.Bundle {
+			return lab(t, deploy("default", "web", "", ""), deploy("default", "api", "", ""), denyIngress("default"))
+		},
+	}
+	for _, broken := range testBrokenBefores() {
+		for name, build := range bundles {
+			t.Run(broken.name+", "+name, func(t *testing.T) {
+				before := broken.broken(t)
+				b := build(t)
+				outdated := testOutdated(before.ID)
+
+				marked := b
+				marked.Problems = append([]model.Problem{outdated}, b.Problems...)
+				withBefore := testWithBefore(marked, before)
+
+				got, err := try(context.Background(), t, newAnalyzerWith(t, adapters(), roomy()), withBefore)
+				if err != nil {
+					t.Fatalf("Analyze: %v", err)
+				}
+				if want := analyze(t, marked); !reflect.DeepEqual(got, want) {
+					t.Errorf("result differs from the same Bundle with no Before:\n%+v\n%+v", got, want)
+				}
+				if got.Base != 0 || len(got.Changes) != 0 {
+					t.Errorf("Base %d, Changes %+v; want 0 and none", got.Base, got.Changes)
+				}
+				if p := problems(got, model.ReasonBeforeOutdated); len(p) != 1 || p[0].Subject != outdated.Subject {
+					t.Errorf("problems %+v, want the outdated problem listed once", p)
+				}
+				for _, f := range got.Findings {
+					if !f.New {
+						t.Errorf("finding %s %s is not New", f.Rule, f.Subject)
+					}
+				}
+				if plain := analyze(t, b); got.Status != plain.Status {
+					t.Errorf("status %s, want %s as without the problem", got.Status, plain.Status)
+				}
+
+				k := testExplainKey()
+				an := newAnalyzerWith(t, adapters(), roomy())
+				d, err := tryExplain(context.Background(), t, an, withBefore, k)
+				bare, bareErr := tryExplain(context.Background(), t, an, marked, k)
+				if (err == nil) != (bareErr == nil) || (err != nil && err.Error() != bareErr.Error()) {
+					t.Fatalf("Explain: error %v, without Before %v", err, bareErr)
+				}
+				if !reflect.DeepEqual(d, bare) {
+					t.Errorf("Explain differs with an outdated Before:\n%+v\n%+v", d, bare)
+				}
+			})
+		}
+	}
+}
+
+func TestOutdatedMarkWithoutBeforeChangesNothing(t *testing.T) {
+	b := testBeforeBundle(t)
+	marked := b
+	marked.Problems = []model.Problem{testOutdated(testBeforeID)}
+	got := analyze(t, marked)
+	want := analyze(t, b)
+	if p := problems(got, model.ReasonBeforeOutdated); len(p) != 1 {
+		t.Errorf("problems %+v, want the outdated problem listed once", p)
+	}
+	if got.Base != 0 || len(got.Changes) != 0 {
+		t.Errorf("Base %d, Changes %+v; want 0 and none", got.Base, got.Changes)
+	}
+	got.Problems = want.Problems
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("a mark without a Before changed the result:\n%+v\n%+v", got, want)
+	}
+}
+
+// Until New against a Before lands, a valid compared Before is refused where
+// the Bundle has rules or required expectations; the message is not pinned.
+func TestValidComparedBeforeWithRulesIsRefusedForNow(t *testing.T) {
+	tests := map[string]func(t testing.TB) model.Bundle{
+		"forbidden and hygiene": func(t testing.TB) model.Bundle { return testWithRules(testBeforeBundle(t), testRulesBoth()) },
+		"forbidden only": func(t testing.TB) model.Bundle {
+			return testWithRules(testBeforeBundle(t), testRules([]model.Expectation{testGood("f")}))
+		},
+		"hygiene only": func(t testing.TB) model.Bundle {
+			return testWithRules(testBeforeBundle(t), testRules(nil, testHygiene("h", model.CheckHostNetworkPod)))
+		},
+		"expectations file": withFile,
+	}
+	for name, build := range tests {
+		t.Run(name, func(t *testing.T) {
+			b := build(t)
+			a, d, aerr, derr := testAnalyzeBoth(t, testWithBefore(b, testBefore(t, b)), testExplainKey())
+			if aerr == nil || !reflect.DeepEqual(a, model.Analysis{}) {
+				t.Errorf("Analyze: error %v, result %+v; want an error and a zero Analysis", aerr, a)
+			}
+			if derr == nil || !reflect.DeepEqual(d, model.PathDetail{}) {
+				t.Errorf("Explain: error %v, result %+v; want an error and a zero detail", derr, d)
+			}
+		})
+	}
+}
+
+// With no compared Before the result is today's: Base 0, Changes empty.
+func TestNoBeforeLeavesBaseAndChangesEmpty(t *testing.T) {
+	if a := analyze(t, testBeforeBundle(t)); a.Base != 0 || len(a.Changes) != 0 {
+		t.Errorf("Base %d, Changes %+v; want 0 and none", a.Base, a.Changes)
+	}
+}

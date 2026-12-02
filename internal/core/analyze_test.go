@@ -154,7 +154,7 @@ func TestAnalyzeCannotRun(t *testing.T) {
 		}}}, bundle: plainBundle},
 		{name: "before side", bundle: func(t *testing.T) model.Bundle {
 			b := plainBundle(t)
-			b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion}
+			b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion + 1}
 			return b
 		}},
 	}

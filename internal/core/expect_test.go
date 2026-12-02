@@ -684,7 +684,7 @@ func TestExpectationsWithRulesAreStillRefused(t *testing.T) {
 	for name, change := range map[string]func(*model.Bundle){
 		"before": func(b *model.Bundle) {
 			b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion,
-				AlgorithmVersion: model.AlgorithmVersion}
+				AlgorithmVersion: model.AlgorithmVersion + 1}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

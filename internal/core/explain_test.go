@@ -315,7 +315,7 @@ func TestExplainCannotRun(t *testing.T) {
 		}}}, bundle: plainBundle},
 		{name: "before side", bundle: changed(func(b *model.Bundle) {
 			b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion,
-				AlgorithmVersion: model.AlgorithmVersion}
+				AlgorithmVersion: model.AlgorithmVersion + 1}
 		})},
 	}
 	keys := map[string]model.PathKey{
