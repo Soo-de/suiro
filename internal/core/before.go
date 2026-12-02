@@ -40,13 +40,14 @@ func checkBefore(a *model.Analysis) error {
 	if err := a.Validate(); err != nil {
 		return fail("%v", err)
 	}
-	return checkPartition(a.Paths, fail)
+	return checkPairs(a.Paths, fail)
 }
 
-// checkPartition errors unless the paths of every pair cover tcp and udp,
-// each 0-65535 in contiguous ranges, and no other protocol. Validate does
-// not check this and the port cut relies on it.
-func checkPartition(paths []model.Path, fail func(string, ...any) error) error {
+// checkPairs errors unless the paths of every pair cover tcp and udp, each
+// 0-65535 in contiguous ranges, and no other protocol, and agree on
+// SameNode. Validate checks neither; the port cut relies on the first and
+// the class pair indexes, built once per pair, on the second.
+func checkPairs(paths []model.Path, fail func(string, ...any) error) error {
 	protocols := [...]model.Protocol{model.ProtocolTCP, model.ProtocolUDP}
 	for i := 0; i < len(paths); {
 		k := paths[i].Key
@@ -54,6 +55,9 @@ func checkPartition(paths []model.Path, fail func(string, ...any) error) error {
 		at := 0           // index into protocols
 		j := i
 		for ; j < len(paths) && paths[j].Key.Source == k.Source && paths[j].Key.Destination == k.Destination; j++ {
+			if paths[j].SameNode != paths[i].SameNode {
+				return fail("paths of %s → %s disagree on SameNode", k.Source, k.Destination)
+			}
 			r := paths[j].Key.Ports
 			if at >= len(protocols) || r.Protocol != protocols[at] || uint32(r.From) != next || r.To < r.From {
 				return fail("paths of %s → %s do not partition the ports", k.Source, k.Destination)

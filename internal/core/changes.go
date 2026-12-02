@@ -305,7 +305,9 @@ func locationOf(c model.PlacementClass) location { return location{c.NodeGroup, 
 // align aligns the classes of one endpoint on the two sides as model.Change
 // describes. Each class is in at most one whole part, or in one part per
 // overlap with a class of the other half plus a part for what no overlap
-// covers. O(classes) set operations per location.
+// covers. O(before classes × after classes) set operations per location,
+// since every class of one half is intersected with every class of the
+// other at the same location.
 func align(space sets.Space, before, after []model.PlacementClass) []part {
 	var out []part
 	usedB, usedA := make([]bool, len(before)), make([]bool, len(after))
