@@ -367,6 +367,7 @@ const (
 	// AlgorithmVersion, or rests on another aws read than the pull request
 	// it is compared with, and could not be analyzed again, so the analysis
 	// reports no Changes (see Bundle.Before). The Subject is Before's ID.
+	// Without a Before it changes nothing.
 	ReasonBeforeOutdated ReasonCode = "before-outdated"
 	// ReasonServicePortUnresolved: an expectation names a port of an
 	// existing Service that cannot be translated: the Service has no such

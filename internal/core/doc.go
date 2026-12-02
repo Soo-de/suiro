@@ -31,8 +31,9 @@
 //     Findings, resolving selectors over the endpoints, and mark New as
 //     model.Finding.New defines, re-checking the rules against Before.
 //
-// Explain takes steps 1 to 4 for one path and keeps its chains. It reads no
-// Rules, since rules never change a path; it errors wherever Analyze does.
+// Explain takes steps 1 to 4 for one path and keeps its chains. It reads
+// neither Before nor Rules, since neither changes a path; it errors wherever
+// Analyze does.
 // shadowed-acl-rule checks Network ACLs, which only an aws snapshot holds:
 // this build reads none (it errors on an aws source), so the check yields
 // nothing and Unexamined lists aws-layer.
@@ -49,7 +50,8 @@
 // An endpoint step is core's own, GateRef{Layer kubernetes, Type filter,
 // Members ["endpoint:<EndpointKey>"]}, always Undetermined.
 //
-// This build takes steps 1 to 4 and, of step 6, the fragments' required
-// expectations, the forbidden rules and the hygiene checks. A Bundle with a
-// Before is refused until the before side lands (see Analyzer.Analyze).
+// This build takes steps 1 to 5 and, of step 6, the fragments' required
+// expectations, the forbidden rules and the hygiene checks. It does not yet
+// mark New against a Before, so a compared Before is refused in a Bundle
+// with rules or required expectations (see Analyzer.Analyze).
 package core
