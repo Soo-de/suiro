@@ -144,7 +144,7 @@ func TestFragmentThatFailsValidateIsRefusedWithRules(t *testing.T) {
 func TestBundleWithBeforeIsRefusedWithValidRules(t *testing.T) {
 	b := testWithRules(testRuleBundle(t), testRules([]model.Expectation{testGood("f")},
 		testHygiene("h", model.CheckHostNetworkPod)))
-	b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion}
+	b.Before = &model.Analysis{ID: 3, SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion + 1}
 	an := newAnalyzerWith(t, adapters(), roomy())
 	a, err := try(context.Background(), t, an, b)
 	if err == nil || !reflect.DeepEqual(a, model.Analysis{}) {
