@@ -96,6 +96,11 @@ func (a *analyzer) translate(ctx context.Context, b model.Bundle) ([]translated,
 		if err := f.Validate(); err != nil {
 			return nil, fmt.Errorf("translate %s: %w", source.ID, err)
 		}
+		for _, e := range f.Expectations {
+			if e.Kind != model.ExpectRequired {
+				return nil, fmt.Errorf("translate %s: expectation %q is of kind %q, not required", source.ID, e.ID, e.Kind)
+			}
+		}
 		out = append(out, translated{source: source, snapshot: s, fragment: f})
 	}
 	return out, nil
