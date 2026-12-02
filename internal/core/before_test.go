@@ -124,9 +124,10 @@ func TestOutdatedMarkWithoutBeforeChangesNothing(t *testing.T) {
 	}
 }
 
-// Until New against a Before lands, a valid compared Before is refused where
-// the Bundle has rules or required expectations; the message is not pinned.
-func TestValidComparedBeforeWithRulesIsRefusedForNow(t *testing.T) {
+// A valid compared Before is used where the Bundle has rules or required
+// expectations as it is anywhere else: Base is set, the result validates and
+// Explain does not depend on the Before.
+func TestValidComparedBeforeWithRulesIsUsed(t *testing.T) {
 	tests := map[string]func(t testing.TB) model.Bundle{
 		"forbidden and hygiene": func(t testing.TB) model.Bundle { return testWithRules(testBeforeBundle(t), testRulesBoth()) },
 		"forbidden only": func(t testing.TB) model.Bundle {
@@ -140,12 +141,26 @@ func TestValidComparedBeforeWithRulesIsRefusedForNow(t *testing.T) {
 	for name, build := range tests {
 		t.Run(name, func(t *testing.T) {
 			b := build(t)
-			a, d, aerr, derr := testAnalyzeBoth(t, testWithBefore(b, testBefore(t, b)), testExplainKey())
-			if aerr == nil || !reflect.DeepEqual(a, model.Analysis{}) {
-				t.Errorf("Analyze: error %v, result %+v; want an error and a zero Analysis", aerr, a)
+			key := analyze(t, b).Paths[0].Key
+			a, d, aerr, derr := testAnalyzeBoth(t, testWithBefore(b, testBefore(t, b)), key)
+			if aerr != nil {
+				t.Fatalf("Analyze: %v", aerr)
 			}
-			if derr == nil || !reflect.DeepEqual(d, model.PathDetail{}) {
-				t.Errorf("Explain: error %v, result %+v; want an error and a zero detail", derr, d)
+			if a.Base != testBeforeID {
+				t.Errorf("Base %d, want %d", a.Base, testBeforeID)
+			}
+			if err := a.Validate(); err != nil {
+				t.Errorf("result does not validate: %v", err)
+			}
+			if derr != nil {
+				t.Fatalf("Explain: %v", derr)
+			}
+			_, bare, _, bareErr := testAnalyzeBoth(t, b, key)
+			if bareErr != nil {
+				t.Fatalf("Explain without Before: %v", bareErr)
+			}
+			if !reflect.DeepEqual(d, bare) {
+				t.Errorf("Explain differs with a compared Before:\n%+v\n%+v", d, bare)
 			}
 		})
 	}

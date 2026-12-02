@@ -50,8 +50,7 @@
 // An endpoint step is core's own, GateRef{Layer kubernetes, Type filter,
 // Members ["endpoint:<EndpointKey>"]}, always Undetermined.
 //
-// This build takes steps 1 to 5 and, of step 6, the fragments' required
-// expectations, the forbidden rules and the hygiene checks. It does not yet
-// mark New against a Before, so a compared Before is refused in a Bundle
-// with rules or required expectations (see Analyzer.Analyze).
+// This build takes steps 1 to 6. A Before is compared unless the Bundle's
+// Problems hold model.ReasonBeforeOutdated; when it is not, as with no
+// Before, Base is 0, Changes is empty and every finding is New.
 package core

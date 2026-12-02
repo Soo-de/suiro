@@ -335,7 +335,9 @@ const (
 // forms that pick something are still checked, so a stale form never hides
 // a violation the others find. Selectors are resolved over
 // Analysis.Endpoints, never over snapshots, on the after side and on Before
-// alike, so one rule picks the same way from both (see Finding.New). An
+// alike, so one rule picks the same way from both (see Finding.New). A form
+// that reads a git source's registered namespace reads it from the Bundle's
+// Sources on both sides, since a stored analysis keeps none. An
 // expectations file names endpoints the way their own platform does (see
 // ExpectationsFile); All, ResourceKinds and Endpoints, which reach
 // everything or use internal keys, are for forbidden rules.
@@ -584,14 +586,19 @@ type Finding struct {
 	//   - its status is worse (satisfied → unverifiable → violated) than
 	//     that of the same rule re-checked against Before: the rule as it is
 	//     now, resolved over Before's endpoints and judged on Before's path
-	//     outcomes, a path it did not select there counting as satisfied.
+	//     outcomes, a path it did not select there, or a piece no path of Before
+	//     covers (an endpoint the change adds), counting as satisfied.
 	//
 	// So a change that brings an open path under a rule, by relabeling a
 	// workload or moving it to another namespace, is New, while a rule
 	// added or edited since Before reports what was already open as
 	// existing. Any other finding is New when its status is worse than that
 	// of the before side's finding with the same Kind, Rule, Subject and
-	// Origin.Locator, a missing one counting as satisfied.
+	// Origin.Locator, a missing one counting as satisfied: for a forbidden
+	// rule's unmatched finding the one the rule re-checked against Before
+	// yields, for a required expectation's or a hygiene check's the one in
+	// Before.Findings, since a stored analysis keeps no objects to check
+	// again.
 	New bool `json:"new"`
 	// Mode is the rule's mode when the analysis ran (see RuleMode); empty
 	// for a hygiene finding, which only warns. A forbidden rule's empty mode

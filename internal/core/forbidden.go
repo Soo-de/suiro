@@ -52,8 +52,19 @@ func unmatchedAt(e model.Expectation, locator string) model.Finding {
 // judgeForbidden returns the findings of a forbidden rule over the after
 // paths, and the problem of its first untranslatable Service port. Its cost
 // is O(forms × endpoints) plus O(sources × destinations × paths of a pair ×
-// port ranges of the rule).
+// port ranges of the rule); with a compared Before it runs twice, plus
+// O(Before paths of the pair) per finding.
 func (j *judge) judgeForbidden(e model.Expectation) ([]model.Finding, *sourced) {
+	out, targets, problem := j.forbidden(e)
+	if j.before != nil {
+		j.before.markForbidden(e, out, targets)
+	}
+	return out, problem
+}
+
+// forbidden judges e over j's paths: the findings (all New), the targets
+// they were judged on and the problem of the first untranslatable port.
+func (j *judge) forbidden(e model.Expectation) ([]model.Finding, []target, *sourced) {
 	sources, badSources := j.pick(e.Origin.Source, e.Sources, false)
 	destinations, badDestinations := j.pick(e.Origin.Source, e.Destinations, true)
 	var out []model.Finding
@@ -66,7 +77,7 @@ func (j *judge) judgeForbidden(e model.Expectation) ([]model.Finding, *sourced) 
 		if (len(sources) == 0 && len(badSources) == 0) || (len(destinations) == 0 && len(badDestinations) == 0) {
 			out = append(out, unmatchedAt(e, ""))
 		}
-		return out, nil
+		return out, nil, nil
 	}
 	// The Service form picks only as the one form of the destinations, so
 	// when it is set and picked, every destination is one of its backends.
@@ -96,7 +107,7 @@ func (j *judge) judgeForbidden(e model.Expectation) ([]model.Finding, *sourced) 
 	if !computed {
 		out = append(out, unmatchedAt(e, ""))
 	}
-	return out, problem
+	return out, targets, problem
 }
 
 // forbiddenTargets are the destinations with the rule's ports on each, as the

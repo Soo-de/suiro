@@ -75,3 +75,135 @@ func checkPairs(paths []model.Path, fail func(string, ...any) error) error {
 	}
 	return nil
 }
+
+// beforeSide is what New is judged against: the before side's paths read as
+// a judge, its stored findings and the pieces the Changes say opened.
+type beforeSide struct {
+	judge *judge
+	// stored is the worst status of Before.Findings under each key.
+	stored map[findingKey]model.ExpectationStatus
+	// opened holds the key of every Change with an Opened or PossiblyOpened pair.
+	opened map[model.PathKey]bool
+}
+
+// findingKey is what identifies a finding across two analyses.
+type findingKey struct {
+	kind                   model.FindingKind
+	rule, subject, locator string
+}
+
+func keyOf(f model.Finding) findingKey {
+	return findingKey{f.Kind, f.Rule, f.Subject, f.Origin.Locator}
+}
+
+// rank orders statuses: satisfied (or none) < unverifiable < violated.
+func rank(s model.ExpectationStatus) int {
+	switch s {
+	case model.Violated:
+		return 2
+	case model.Unverifiable:
+		return 1
+	}
+	return 0
+}
+
+// newBeforeSide reads only before.Endpoints, before.Paths and
+// before.Findings; sources are the Bundle's, since a stored analysis keeps
+// none. Cost O(endpoints + paths + findings + changes).
+func newBeforeSide(sources []model.Source, before *model.Analysis, changes []model.Change) *beforeSide {
+	s := &beforeSide{
+		judge:  newJudge(sources, before.Endpoints, before.Paths),
+		stored: make(map[findingKey]model.ExpectationStatus, len(before.Findings)),
+		opened: map[model.PathKey]bool{},
+	}
+	for _, f := range before.Findings {
+		k := keyOf(f)
+		if rank(f.Status) >= rank(s.stored[k]) {
+			s.stored[k] = f.Status
+		}
+	}
+	for _, c := range changes {
+		if len(c.Opened) > 0 || len(c.PossiblyOpened) > 0 {
+			s.opened[c.Key] = true
+		}
+	}
+	return s
+}
+
+// worse reports whether f is worse than the stored finding of its key, a
+// missing one counting as satisfied. Cost O(1).
+func (s *beforeSide) worse(f model.Finding) bool {
+	return rank(f.Status) > rank(s.stored[keyOf(f)])
+}
+
+// markForbidden sets New on the after findings found of rule e, whose
+// targets are the after side's. It re-checks e over Before, so its cost is
+// that of judgeForbidden plus O(Before paths of the pair) per finding.
+func (s *beforeSide) markForbidden(e model.Expectation, found []model.Finding, targets []target) {
+	prior, _, _ := s.judge.forbidden(e)
+	status := map[model.PathKey]model.ExpectationStatus{}
+	unmatchedBefore := map[string]bool{}
+	for _, f := range prior {
+		if f.Kind == model.FindingUnmatched {
+			unmatchedBefore[f.Origin.Locator] = true
+		} else {
+			status[f.Paths[0]] = f.Status
+		}
+	}
+	ports := make(map[model.EndpointKey][]model.PortRange, len(targets))
+	for _, t := range targets {
+		ports[t.key] = t.ports
+	}
+	for i := range found {
+		f := &found[i]
+		if f.Kind == model.FindingUnmatched {
+			f.New = !unmatchedBefore[f.Origin.Locator]
+			continue
+		}
+		f.New = s.newPath(*f, ports[f.Paths[0].Destination], status)
+	}
+}
+
+// newPath judges one forbidden finding piece by piece, the pieces being its
+// ports within the rule's, cut where Before's paths of the pair are. Cost
+// O(Before paths of the pair × rule port ranges).
+func (s *beforeSide) newPath(f model.Finding, ports []model.PortRange, status map[model.PathKey]model.ExpectationStatus) bool {
+	k := f.Paths[0]
+	total := portCount(k.Ports, ports)
+	covered := 0
+	for _, q := range s.judge.paths[pairKey{k.Source, k.Destination}] {
+		r, ok := intersect(k.Ports, q.Key.Ports)
+		if !ok {
+			continue
+		}
+		n := portCount(r, ports)
+		if n == 0 {
+			continue
+		}
+		covered += n
+		if rank(f.Status) > rank(status[q.Key]) || s.opened[model.PathKey{Source: k.Source, Destination: k.Destination, Ports: r}] {
+			return true
+		}
+	}
+	// A piece no Before path covers counts as satisfied before.
+	return covered < total
+}
+
+// intersect is the overlap of two ranges of one protocol.
+func intersect(a, b model.PortRange) (model.PortRange, bool) {
+	if a.Protocol != b.Protocol || a.To < b.From || b.To < a.From {
+		return model.PortRange{}, false
+	}
+	return model.PortRange{Protocol: a.Protocol, From: max(a.From, b.From), To: min(a.To, b.To)}, true
+}
+
+// portCount is the number of ports of r within ports, which are disjoint.
+func portCount(r model.PortRange, ports []model.PortRange) int {
+	n := 0
+	for _, q := range ports {
+		if o, ok := intersect(r, q); ok {
+			n += int(o.To) - int(o.From) + 1
+		}
+	}
+	return n
+}

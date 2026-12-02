@@ -21,6 +21,8 @@ type judge struct {
 	registered map[model.SourceID]string
 	// paths are the paths of each computed pair, in path order.
 	paths map[pairKey][]model.Path
+	// before is nil unless the analysis compares a Before.
+	before *beforeSide
 }
 
 // target is a destination with the ports an expectation is judged on there.
@@ -42,14 +44,22 @@ type evidence struct {
 // expectation or forbidden rule with a Service port that cannot be
 // translated. Its cost is O(paths) plus, per expectation or forbidden rule,
 // O(forms × endpoints) and O(sources × destinations × port ranges × paths of
-// a pair), plus O(workloads + gates + namespaces) per hygiene rule.
-func (p *prepared) findings(rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path) (
+// a pair), plus O(workloads + gates + namespaces) per hygiene rule. A
+// compared before adds O(Before endpoints + paths + findings) once and judges
+// each forbidden rule a second time over it (see markForbidden).
+func (p *prepared) findings(
+	rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path,
+	before *model.Analysis, changes []model.Change,
+) (
 	[]model.Finding, []sourced,
 ) {
 	if len(p.expectations)+len(rules.Forbidden)+len(rules.Hygiene) == 0 {
 		return nil, nil
 	}
 	j := newJudge(sources, endpoints, paths)
+	if before != nil {
+		j.before = newBeforeSide(sources, before, changes)
+	}
 	var findings []model.Finding
 	var problems []sourced
 	for _, e := range p.expectations {
@@ -58,6 +68,9 @@ func (p *prepared) findings(rules model.RuleSet, sources []model.Source, endpoin
 		}
 		finding, problem := j.judge(e)
 		if finding != nil {
+			if j.before != nil {
+				finding.New = j.before.worse(*finding)
+			}
 			findings = append(findings, *finding)
 		}
 		if problem != nil {
@@ -71,7 +84,12 @@ func (p *prepared) findings(rules model.RuleSet, sources []model.Source, endpoin
 			problems = append(problems, *problem)
 		}
 	}
-	findings = append(findings, p.hygiene(rules.Hygiene)...)
+	for _, f := range p.hygiene(rules.Hygiene) {
+		if j.before != nil {
+			f.New = j.before.worse(f)
+		}
+		findings = append(findings, f)
+	}
 	slices.SortFunc(findings, compareFinding)
 	return findings, problems
 }

@@ -86,11 +86,11 @@ type Analyzer interface {
 	// no ID, another SchemaVersion or AlgorithmVersion, a status other than
 	// done or partial, paths of a pair that do not partition both
 	// protocols' ports or disagree on SameNode, or a failed
-	// model.Analysis.Validate; and, until New against a Before lands, a
-	// compared Before in a Bundle with rules or required expectations);
+	// model.Analysis.Validate);
 	// it then returns no partial result, and an error from ctx wraps
-	// ctx.Err(). With a compared Before it sets Base to its ID and
-	// computes Changes; with none, Base is 0 and Changes is empty.
+	// ctx.Err(). With a compared Before it sets Base to its ID, computes
+	// Changes and marks New as model.Finding.New defines; with none, Base
+	// is 0, Changes is empty and every finding is New.
 	// Unusable content becomes Undetermined steps and Unknown verdicts with
 	// reasons, never an error and never a clean result.
 	Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error)
@@ -148,7 +148,7 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 			return fail(err)
 		}
 	}
-	findings, raised := p.findings(b.Rules, b.Sources, out.Endpoints, out.Paths)
+	findings, raised := p.findings(b.Rules, b.Sources, out.Endpoints, out.Paths, compared(b), out.Changes)
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
@@ -215,9 +215,6 @@ func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, erro
 	egress := p.indexTargets(space)
 	p.problems = append(p.problems, p.unresolvedPorts(egress)...)
 	p.applyProblems(b)
-	if compared(b) != nil && len(p.expectations)+len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0 {
-		return nil, errors.New("this build does not mark New against a before side yet")
-	}
 	return p, nil
 }
 
