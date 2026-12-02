@@ -44,7 +44,7 @@ type evidence struct {
 func (p *prepared) findings(rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path) (
 	[]model.Finding, []sourced,
 ) {
-	if len(p.expectations) == 0 && len(rules.Forbidden) == 0 {
+	if len(p.expectations)+len(rules.Forbidden)+len(rules.Hygiene) == 0 {
 		return nil, nil
 	}
 	j := newJudge(sources, endpoints, paths)
@@ -69,6 +69,7 @@ func (p *prepared) findings(rules model.RuleSet, sources []model.Source, endpoin
 			problems = append(problems, *problem)
 		}
 	}
+	findings = append(findings, p.hygiene(rules.Hygiene)...)
 	slices.SortFunc(findings, compareFinding)
 	return findings, problems
 }
