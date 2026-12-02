@@ -248,7 +248,8 @@ type Fragment struct {
 	Profile *ClusterProfile `json:"profile,omitempty"`
 	// Expectations are the source's required paths, from the
 	// KindExpectation objects of its snapshot (ExpectationsFile); only the
-	// adapter of git snapshots sets them.
+	// adapter of git snapshots sets them. Core errors on one that is not
+	// required.
 	Expectations []Expectation `json:"expectations,omitempty"`
 	// Problems carry every object the adapter could not translate or chose
 	// to flag; each object of the snapshot ends in the model, in
