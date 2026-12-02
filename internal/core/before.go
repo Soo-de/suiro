@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -137,8 +138,9 @@ func (s *beforeSide) worse(f model.Finding) bool {
 }
 
 // markForbidden sets New on the after findings found of rule e, whose
-// targets are the after side's. It re-checks e over Before, so its cost is
-// that of judgeForbidden plus O(Before paths of the pair) per finding.
+// targets are the after side's. It re-checks e with one run of forbidden
+// over Before's endpoints and paths, so its cost is that run's plus that of
+// newPath per finding.
 func (s *beforeSide) markForbidden(e model.Expectation, found []model.Finding, targets []target) {
 	prior, _, _ := s.judge.forbidden(e)
 	status := map[model.PathKey]model.ExpectationStatus{}
@@ -165,13 +167,24 @@ func (s *beforeSide) markForbidden(e model.Expectation, found []model.Finding, t
 }
 
 // newPath judges one forbidden finding piece by piece, the pieces being its
-// ports within the rule's, cut where Before's paths of the pair are. Cost
-// O(Before paths of the pair × rule port ranges).
+// ports within the rule's, cut where Before's paths of the pair are. Before's
+// paths of a pair are sorted and contiguous, so it binary-searches the first
+// one overlapping f and visits only those that do. Cost O(log P + (m+1) × R)
+// for P Before paths of the pair, m of them overlapping f and R rule port
+// ranges.
 func (s *beforeSide) newPath(f model.Finding, ports []model.PortRange, status map[model.PathKey]model.ExpectationStatus) bool {
 	k := f.Paths[0]
 	total := portCount(k.Ports, ports)
 	covered := 0
-	for _, q := range s.judge.paths[pairKey{k.Source, k.Destination}] {
+	pair := s.judge.paths[pairKey{k.Source, k.Destination}]
+	first := sort.Search(len(pair), func(i int) bool {
+		p := pair[i].Key.Ports
+		return p.Protocol > k.Ports.Protocol || (p.Protocol == k.Ports.Protocol && p.To >= k.Ports.From)
+	})
+	for _, q := range pair[first:] {
+		if q.Key.Ports.Protocol != k.Ports.Protocol || q.Key.Ports.From > k.Ports.To {
+			break
+		}
 		r, ok := intersect(k.Ports, q.Key.Ports)
 		if !ok {
 			continue
@@ -198,6 +211,7 @@ func intersect(a, b model.PortRange) (model.PortRange, bool) {
 }
 
 // portCount is the number of ports of r within ports, which are disjoint.
+// Cost O(len(ports)).
 func portCount(r model.PortRange, ports []model.PortRange) int {
 	n := 0
 	for _, q := range ports {
