@@ -584,7 +584,10 @@ func testDests(list []model.ClassPair) [][]netip.Prefix {
 }
 
 // A list with several class pairs follows model's class pair order: by
-// class, whose Addresses compare as lists, each prefix by address.
+// class, whose Addresses compare as lists, each prefix by address. The cases
+// check that order for several pairs in one list; they do not check that
+// pairs are reordered after alignment (see
+// TestChangeListsPairsOfSeveralPoliciesInOrder).
 func TestChangeListsSeveralClassPairsInOrder(t *testing.T) {
 	egress := func(block string) model.Bundle { return testLab(t, egressTo("out", block)) }
 	space := sets.NewIntervalSpace()
@@ -680,9 +683,51 @@ func TestChangeListsPairsOfSeveralPoliciesInOrder(t *testing.T) {
 	})
 }
 
-// Pieces are never merged: two adjacent ports with the same Change stay two
-// Changes when another class pair makes the paths differ between them.
+// Pieces are never merged. "differing verdicts" pins two adjacent ports whose
+// Changes differ in verdict (tcp/81 before deny, tcp/82 before placement);
+// "equal Changes" pins two adjacent ports whose Changes are equal in all but
+// the port, which must stay two Changes.
 func TestChangePiecesAreNotMerged(t *testing.T) {
+	t.Run("equal Changes", testPiecesEqual)
+	t.Run("differing verdicts", testPiecesDiffer)
+}
+
+func testPiecesEqual(t *testing.T) {
+	rule := func(name, cidr, port string) string {
+		return policy("default", name, "podSelector: {matchLabels: {app: web}}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: "+cidr+"}}], ports: [{port: "+port+"}]}]")
+	}
+	common := []string{rule("a81", "1.1.1.0/24", "81"), rule("a82", "9.9.9.0/24", "82")}
+	b1 := testLab(t, common...)
+	b2 := testLab(t, append([]string{rule("n81", "8.8.8.0/24", "81"), rule("n82", "8.8.8.0/24", "82")}, common...)...)
+
+	a := testDiffRoomy(t, b1, b2)
+	var tcp []model.Change
+	for _, c := range testChangesOf(a, web, model.EndpointInternet) {
+		if c.Key.Ports.Protocol == model.ProtocolTCP {
+			tcp = append(tcp, c)
+		}
+	}
+	if len(tcp) != 2 {
+		t.Fatalf("%d web→internet tcp Changes %+v, want 2", len(tcp), tcp)
+	}
+	for i, port := range []uint16{81, 82} {
+		c := tcp[i]
+		if want := pathKey(web, model.EndpointInternet, model.ProtocolTCP, port, port); c.Key != want {
+			t.Errorf("Change %d is %s, want %s", i, c.Key, want)
+		}
+		if c.Before != model.PlacementDependent || c.After != model.PlacementDependent {
+			t.Errorf("%s: before %q after %q, want placement on both", c.Key, c.Before, c.After)
+		}
+		if got := testDests(c.Opened); !reflect.DeepEqual(got, [][]netip.Prefix{{netip.MustParsePrefix("8.8.8.0/24")}}) {
+			t.Errorf("%s: Opened %v, want [8.8.8.0/24]", c.Key, got)
+		}
+		if len(c.Closed)+len(c.PossiblyOpened)+len(c.PossiblyClosed)+len(c.Undetermined) != 0 {
+			t.Errorf("%s: %+v, want Opened only", c.Key, c)
+		}
+	}
+}
+
+func testPiecesDiffer(t *testing.T) {
 	egressRule := func(name, cidr, ports string) string {
 		return policy("default", name, "podSelector: {matchLabels: {app: web}}, policyTypes: [Egress], egress: [{to: [{ipBlock: {cidr: "+cidr+"}}], ports: ["+ports+"]}]")
 	}
