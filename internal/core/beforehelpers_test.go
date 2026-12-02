@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -84,4 +85,77 @@ func testAnalyzeBoth(t testing.TB, b model.Bundle, k model.PathKey) (model.Analy
 	a, aerr := try(context.Background(), t, an, b)
 	d, derr := tryExplain(context.Background(), t, an, b, k)
 	return a, d, aerr, derr
+}
+
+// testNewKey names a finding within its kind and rule: the subject, and the
+// locator after an "@" when it has one.
+func testNewKey(f model.Finding) string {
+	if f.Origin.Locator == "" {
+		return f.Subject
+	}
+	return f.Subject + "@" + f.Origin.Locator
+}
+
+// testNewFlags returns the New flag of every finding of the kind and rule.
+func testNewFlags(a model.Analysis, kind model.FindingKind, rule string) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range a.Findings {
+		if f.Kind == kind && f.Rule == rule {
+			out[testNewKey(f)] = f.New
+		}
+	}
+	return out
+}
+
+// testWantNew checks the New flag of the findings of the kind and rule, by
+// subject (and "@locator"); no other finding of them may exist.
+func testWantNew(t testing.TB, a model.Analysis, kind model.FindingKind, rule string, expected map[string]bool) {
+	t.Helper()
+	if got := testNewFlags(a, kind, rule); !reflect.DeepEqual(got, expected) {
+		t.Errorf("New of %s findings of %s:\n got %v\nwant %v", kind, rule, got, expected)
+	}
+}
+
+// testWantAllNew checks that there is at least one finding of the kind and
+// rule and that every one has the New flag want.
+func testWantAllNew(t testing.TB, a model.Analysis, kind model.FindingKind, rule string, want bool) {
+	t.Helper()
+	got := testNewFlags(a, kind, rule)
+	if len(got) == 0 {
+		t.Errorf("no %s finding of %s", kind, rule)
+	}
+	for key, isNew := range got {
+		if isNew != want {
+			t.Errorf("%s finding %s of %s: New %v, want %v", kind, key, rule, isNew, want)
+		}
+	}
+}
+
+// testWantStatus checks that the findings of the kind and rule have exactly
+// the status; it guards a case's setup, not the behaviour under test.
+func testWantStatus(t testing.TB, a model.Analysis, kind model.FindingKind, rule string, status model.ExpectationStatus) {
+	t.Helper()
+	n := 0
+	for _, f := range a.Findings {
+		if f.Kind == kind && f.Rule == rule {
+			n++
+			if f.Status != status {
+				t.Fatalf("setup: %s finding %s of %s is %s, want %s", kind, f.Subject, rule, f.Status, status)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatalf("setup: no %s finding of %s", kind, rule)
+	}
+}
+
+// testDiffExpect is testDiff for bundles whose required expectations are put
+// into the fragment (see withExpectations); the same ones apply on both sides.
+func testDiffExpect(t testing.TB, b1 model.Bundle, l1 model.Limits, b2 model.Bundle, l2 model.Limits,
+	expectations ...model.Expectation) model.Analysis {
+	t.Helper()
+	before := withExpectations(t, b1, l1, expectations...)
+	before.ID = testBeforeID
+	b2.Before = &before
+	return withExpectations(t, b2, l2, expectations...)
 }
