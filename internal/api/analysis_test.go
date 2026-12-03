@@ -3,13 +3,17 @@ package api_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/memory"
+	"github.com/Soo-de/suiro/internal/store/storetest"
 )
 
 func TestGetAnalysisServesTheSummary(t *testing.T) {
@@ -113,4 +117,27 @@ type handlerFailingReader struct {
 
 func (r handlerFailingReader) Analysis(context.Context, model.AnalysisID) (model.Analysis, error) {
 	return model.Analysis{}, r.err
+}
+
+func TestGetAnalysisDoesNotEscapeHTML(t *testing.T) {
+	const name = "a<b>&c"
+	a := storetest.Lab()
+	a.Endpoints = append([]model.Endpoint(nil), a.Endpoints...)
+	a.Endpoints[0].Name = name
+	s := memory.New(time.Now)
+	id, err := s.SaveAnalysis(context.Background(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := api.NewHandler(handlerOptions(s, handlerLister{}, io.Discard))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := handlerGet(t, h, "getAnalysis", fmt.Sprintf("/api/v1/analyses/%d", id))
+	if !strings.Contains(string(body), name) {
+		t.Errorf("body lacks %q unescaped: %s", name, body)
+	}
+	if strings.Contains(string(body), "\\u003c") || strings.Contains(string(body), "\\u0026") {
+		t.Errorf("body holds HTML escapes: %s", body)
+	}
 }
