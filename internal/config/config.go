@@ -22,6 +22,9 @@ type Common struct {
 type Server struct {
 	Common
 	HTTPAddr string
+	// BundleDir, when set, makes the server analyze the bundle files in this
+	// directory at startup and serve the API from them (bundle mode).
+	BundleDir string
 }
 
 // GitCollector configures the service that reads repositories.
