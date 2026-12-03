@@ -1,0 +1,157 @@
+package render
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/rpc"
+)
+
+// manifest is one YAML document with where it came from: start is its
+// first line in file, line its first line that is neither blank nor a
+// comment (the object's line).
+type manifest struct {
+	file  string
+	start int
+	line  int
+	text  string
+}
+
+var (
+	kindPattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
+	yamlErrorLine = regexp.MustCompile(`yaml: line (\d+):`)
+)
+
+// head is the part of a manifest every object needs.
+type head struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Metadata   struct {
+		Name      string `json:"name"`
+		Namespace string `json:"namespace"`
+	} `json:"metadata"`
+}
+
+// assemble turns ms into reduced objects in order, with namespace defaulting
+// and mismatch warnings. The first content problem ends it.
+func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Problem, *failure) {
+	destination := req.Namespace
+	if destination == "" {
+		destination = "default"
+	}
+	objects := []model.Object{}
+	var warnings []model.Problem
+	seen := map[model.ObjectKey]struct{}{}
+	for _, m := range ms {
+		raw, err := yaml.YAMLToJSON([]byte(m.text))
+		if err != nil {
+			return nil, nil, fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.errorLine(err))
+		}
+		if string(raw) == "null" {
+			continue
+		}
+		if len(raw) == 0 || raw[0] != '{' {
+			return nil, nil, fail(model.ReasonRenderFailed, msgNotObject, m.file, m.line)
+		}
+		var h head
+		if err := json.Unmarshal(raw, &h); err != nil || !validHead(h) {
+			return nil, nil, fail(model.ReasonRenderFailed, msgInvalidHead, m.file, m.line)
+		}
+		kind := kindOf(h.APIVersion, h.Kind)
+		ns := h.Metadata.Namespace
+		switch {
+		case isClusterScoped(kind):
+			ns = ""
+		case ns == "":
+			ns = destination
+			if raw, err = withNamespace(raw, ns); err != nil {
+				return nil, nil, fail(model.ReasonRenderFailed, msgInvalidHead, m.file, m.line)
+			}
+		}
+		key := model.NewObjectKey(kind, ns, h.Metadata.Name)
+		origin := model.Origin{Source: req.Source, File: m.file, Line: m.line}
+		if ns != "" && ns != destination {
+			warnings = append(warnings, model.Problem{
+				Reason:  model.ReasonNamespaceMismatch,
+				Subject: string(key),
+				Message: message(msgNamespaceOther, m.file, m.line),
+				Origin:  &origin,
+			})
+		}
+		body, err := model.ReduceBody(kind, raw)
+		if errors.Is(err, model.ErrNumberTooLarge) {
+			return nil, nil, fail(model.ReasonNumberTooLarge, msgNumberTooLarge, m.file, m.line)
+		}
+		if err != nil {
+			return nil, nil, fail(model.ReasonRenderFailed, msgRendererFailed, m.file, m.line)
+		}
+		if _, dup := seen[key]; dup {
+			return nil, nil, fail(model.ReasonRenderFailed, msgDuplicateKey, m.file, m.line)
+		}
+		seen[key] = struct{}{}
+		objects = append(objects, model.Object{Kind: kind, Key: key, Origin: origin, Body: body})
+	}
+	return objects, warnings, nil
+}
+
+// errorLine returns the file line of a YAML error: the error counts lines
+// from the document start. Without a line it falls back to the object line.
+func (m manifest) errorLine(err error) int {
+	if g := yamlErrorLine.FindStringSubmatch(err.Error()); g != nil {
+		if n, err := strconv.Atoi(g[1]); err == nil && n > 0 {
+			return m.start + n - 1
+		}
+	}
+	return m.line
+}
+
+func validHead(h head) bool {
+	group, version, hasGroup := strings.Cut(h.APIVersion, "/")
+	switch {
+	case h.APIVersion == "", strings.Contains(version, "/"):
+		return false
+	case hasGroup && (group == "" || version == ""):
+		return false
+	}
+	return kindPattern.MatchString(h.Kind) && h.Metadata.Name != "" &&
+		!strings.Contains(h.Metadata.Name, "/") && !strings.Contains(h.Metadata.Namespace, "/")
+}
+
+// kindOf returns "k8s:<group or core>/<Kind>".
+func kindOf(apiVersion, kind string) model.ObjectKind {
+	group := "core"
+	if g, _, ok := strings.Cut(apiVersion, "/"); ok {
+		group = g
+	}
+	return model.ObjectKind("k8s:" + group + "/" + kind)
+}
+
+// withNamespace sets metadata.namespace in raw, keeping numbers as written.
+func withNamespace(raw []byte, ns string) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil {
+		return nil, err
+	}
+	md, ok := obj["metadata"].(map[string]any)
+	if !ok {
+		md = map[string]any{}
+		obj["metadata"] = md
+	}
+	md["namespace"] = ns
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(obj); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n"), nil
+}
