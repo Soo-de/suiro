@@ -16,7 +16,8 @@ import (
 )
 
 // localLimits are high enough that no run is cut off: local mode analyzes the
-// user's own file on the user's own machine.
+// user's own file on the user's own machine. The server's bundle mode uses the
+// same limits, for files the operator chose.
 var localLimits = model.Limits{
 	Endpoints:           1 << 20,
 	Rules:               1 << 20,
@@ -136,6 +137,25 @@ func checkUnread(b model.Bundle, read map[model.SourceID]bool) error {
 		}
 	}
 	return nil
+}
+
+var errNoEnvironment = errors.New("bundle has no environment")
+
+// serverBundle is b as bundle mode analyzes it under l, as environment: with
+// its profile and rules, without its before side, and with this build's tool
+// version and fingerprint. It errors on an empty environment.
+func serverBundle(b model.Bundle, environment string, l model.Limits) (model.Bundle, error) {
+	if environment == "" {
+		return model.Bundle{}, errNoEnvironment
+	}
+	b.Environment = environment
+	b.Before = nil
+	b.ToolVersion = version.Version
+	var err error
+	if b.Fingerprint, err = model.ComputeFingerprint(b, l); err != nil {
+		return model.Bundle{}, err
+	}
+	return b, nil
 }
 
 // localBundle is b as local mode analyzes it under l: without profile, rules

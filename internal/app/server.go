@@ -1,19 +1,151 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Soo-de/suiro/internal/api"
+	"github.com/Soo-de/suiro/internal/core"
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/memory"
 )
 
+// explainTimeout bounds one path detail request.
+const explainTimeout = 10 * time.Second
+
+var errNoBundles = errors.New("no *.json bundle files")
+
 // bundleHandler analyzes every bundle file in fsys and returns the API
-// handler serving the results.
-//
-//nolint:unused // stub: implemented and used in the following steps
+// handler serving the results. It returns no handler when there is no bundle
+// file or any one of them cannot be analyzed.
 func bundleHandler(ctx context.Context, fsys fs.FS, log *slog.Logger) (http.Handler, error) {
-	panic("app: not implemented")
+	analyzer, err := localAnalyzer()
+	if err != nil {
+		return nil, err
+	}
+	analyses := memory.New(time.Now)
+	set, err := loadBundles(ctx, fsys, analyzer, analyses, log)
+	if err != nil {
+		return nil, err
+	}
+	return api.NewHandler(api.Options{
+		Analyses:       analyses,
+		Environments:   set,
+		Explainer:      set,
+		ExplainTimeout: explainTimeout,
+		Log:            log,
+	})
+}
+
+// bundleSet is what bundle mode knows beside the stored analyses. Nothing
+// changes it after loadBundles, so it is safe for concurrent use.
+type bundleSet struct {
+	analyzer core.Analyzer
+	// bundles holds the input of each loaded analysis, for Explain.
+	bundles map[model.AnalysisID]model.Bundle
+	// baselines has a key for every environment, also one without a baseline;
+	// its refs are in save order.
+	baselines map[string][]api.AnalysisRef
+}
+
+// loadBundles analyzes and saves the *.json files of fsys in name order.
+func loadBundles(ctx context.Context, fsys fs.FS, analyzer core.Analyzer, analyses store.AnalysisStore,
+	log *slog.Logger,
+) (*bundleSet, error) {
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return nil, err
+	}
+	set := &bundleSet{
+		analyzer:  analyzer,
+		bundles:   map[model.AnalysisID]model.Bundle{},
+		baselines: map[string][]api.AnalysisRef{},
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		if err := set.load(ctx, fsys, e.Name(), analyses, log); err != nil {
+			return nil, fmt.Errorf("bundle %s: %w", e.Name(), err)
+		}
+	}
+	if len(set.bundles) == 0 {
+		return nil, errNoBundles
+	}
+	return set, nil
+}
+
+// load adds the bundle file name to s and its analysis to analyses.
+func (s *bundleSet) load(ctx context.Context, fsys fs.FS, name string, analyses store.AnalysisStore,
+	log *slog.Logger,
+) error {
+	data, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return err
+	}
+	read, err := readBundle(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	b, err := serverBundle(read, strings.TrimSuffix(name, ".json"), localLimits)
+	if err != nil {
+		return err
+	}
+	if read.Before != nil {
+		log.WarnContext(ctx, "bundle mode ignores the before side", "file", name)
+	}
+	result, err := s.analyzer.Analyze(ctx, b)
+	if err != nil {
+		return err
+	}
+	id, err := analyses.SaveAnalysis(ctx, result)
+	if err != nil {
+		return err
+	}
+	saved, err := analyses.Analysis(ctx, id)
+	if err != nil {
+		return err
+	}
+	s.bundles[id] = b
+	refs := s.baselines[saved.Environment]
+	if saved.Kind == model.AnalysisBaseline {
+		refs = append(refs, api.AnalysisRef{ID: id, Status: saved.Status, CreatedAt: saved.CreatedAt})
+	}
+	s.baselines[saved.Environment] = refs
+	log.InfoContext(ctx, "analyzed bundle", "file", name, "analysis", id, "environment", saved.Environment,
+		"kind", saved.Kind, "status", saved.Status, "paths", len(saved.Paths))
+	return nil
+}
+
+// Environments implements api.EnvironmentLister, in no particular order.
+func (s *bundleSet) Environments(context.Context) ([]api.Environment, error) {
+	out := make([]api.Environment, 0, len(s.baselines))
+	for name, refs := range s.baselines {
+		out = append(out, api.NewEnvironment(name, refs))
+	}
+	return out, nil
+}
+
+// Explain implements api.Explainer from the bundle a was analyzed from.
+func (s *bundleSet) Explain(ctx context.Context, a model.Analysis, k model.PathKey) (model.PathDetail, error) {
+	b, ok := s.bundles[a.ID]
+	if !ok {
+		return model.PathDetail{}, fmt.Errorf("no bundle of analysis %d: %w", a.ID, api.ErrExplainUnavailable)
+	}
+	d, err := s.analyzer.Explain(ctx, b, k)
+	if errors.Is(err, core.ErrVersion) {
+		err = fmt.Errorf("%w: %w", api.ErrExplainUnavailable, err)
+	}
+	return d, err
 }
 
 // serve serves h on ln until ctx is done.
