@@ -1,16 +1,21 @@
 package api_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/storetest"
 )
 
@@ -290,6 +295,188 @@ func TestListPathsParameterBoundariesAccepted(t *testing.T) {
 		t.Run(q, func(t *testing.T) {
 			status, body := pathsGet(t, s, pathsID(s.lab), q)
 			pathsList(t, status, body)
+		})
+	}
+}
+
+// pathsReader wraps a reader, records what Paths was asked and can fail or
+// return a nil list on demand.
+type pathsReader struct {
+	api.AnalysisReader
+	analysisErr error
+	pathsErr    error
+	nilPaths    bool
+
+	mu     sync.Mutex
+	filter store.PathFilter
+	page   store.Page
+	calls  int
+}
+
+func (r *pathsReader) Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error) {
+	if r.analysisErr != nil {
+		return model.Analysis{}, r.analysisErr
+	}
+	return r.AnalysisReader.Analysis(ctx, id)
+}
+
+func (r *pathsReader) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error) {
+	r.mu.Lock()
+	r.filter, r.page = f, p
+	r.calls++
+	r.mu.Unlock()
+	if r.pathsErr != nil {
+		return store.PathPage{}, r.pathsErr
+	}
+	if r.nilPaths {
+		return store.PathPage{Paths: nil}, nil
+	}
+	return r.AnalysisReader.Paths(ctx, id, f, p)
+}
+
+// pathsWrapped returns a handler over a reader wrapping the setup's store.
+func pathsWrapped(t *testing.T, s handlerSetup, r *pathsReader, ex api.Explainer) http.Handler {
+	t.Helper()
+	r.AnalysisReader = s.store
+	o := handlerOptions(r, handlerLister{}, s.log)
+	if ex != nil {
+		o.Explainer = ex
+	}
+	h, err := api.NewHandler(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestListPathsReaderErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		reader     *pathsReader
+		wantStatus int
+		wantCode   string
+	}{
+		{"paths not found", &pathsReader{pathsErr: fmt.Errorf("read: %w", store.ErrNotFound)}, 404, "analysis-not-found"},
+		{"paths plain error", &pathsReader{pathsErr: handlerBackendFailure()}, 500, ""},
+		{"analysis plain error", &pathsReader{analysisErr: handlerBackendFailure()}, 500, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newHandlerSetup(t, handlerLister{})
+			h := pathsWrapped(t, s, tt.reader, nil)
+			status, body, _ := handlerGet(t, h, "listPaths", "/api/v1/analyses/"+pathsID(s.lab)+"/paths?namespace=data")
+			if status != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body %s", status, tt.wantStatus, body)
+			}
+			if tt.wantCode != "" && handlerProblem(t, body).Code != tt.wantCode {
+				t.Errorf("code = %q, want %q", handlerProblem(t, body).Code, tt.wantCode)
+			}
+			if bytes.Contains(body, []byte("secret-backend-failure")) {
+				t.Errorf("body carries the internal error: %s", body)
+			}
+		})
+	}
+}
+
+func TestListPathsNilPathsGivesEmptyArray(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	h := pathsWrapped(t, s, &pathsReader{nilPaths: true}, nil)
+	status, body, _ := handlerGet(t, h, "listPaths", "/api/v1/analyses/"+pathsID(s.lab)+"/paths?namespace=data")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d; body %s", status, body)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if string(raw["items"]) != "[]" {
+		t.Errorf("items = %s, want []", raw["items"])
+	}
+}
+
+func TestListPathsDefaultLimitReachesTheStore(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	r := &pathsReader{}
+	h := pathsWrapped(t, s, r, nil)
+	handlerGet(t, h, "listPaths", "/api/v1/analyses/"+pathsID(s.lab)+"/paths?namespace=data")
+	if r.page.Limit != 200 {
+		t.Errorf("Limit = %d, want 200", r.page.Limit)
+	}
+	if r.page.After != (model.PathKey{}) {
+		t.Errorf("After = %v, want the zero key", r.page.After)
+	}
+}
+
+func TestListPathsFilterReachesTheStore(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	r := &pathsReader{}
+	h := pathsWrapped(t, s, r, nil)
+	after := storetest.Lab().Paths[2].Key
+	q := "namespace=data&namespace=shop&endpoint=" + pathsQ(storetest.LabAPI) +
+		"&source=" + pathsQ(storetest.LabAPI) + "&destination=" + pathsQ(storetest.LabDB) +
+		"&ports=tcp/5432&verdict=allow&verdict=deny&limit=7&cursor=" + pathsCursor(after)
+	handlerGet(t, h, "listPaths", "/api/v1/analyses/"+pathsID(s.lab)+"/paths?"+q)
+	if r.calls != 1 {
+		t.Fatalf("Paths called %d times, want 1", r.calls)
+	}
+	f := r.filter
+	if !reflect.DeepEqual(f.Namespaces, []string{"data", "shop"}) {
+		t.Errorf("Namespaces = %v", f.Namespaces)
+	}
+	if f.Endpoint != storetest.LabAPI || f.Source != storetest.LabAPI || f.Destination != storetest.LabDB {
+		t.Errorf("endpoint, source, destination = %q, %q, %q", f.Endpoint, f.Source, f.Destination)
+	}
+	if f.Ports == nil || *f.Ports != (model.PortRange{Protocol: model.ProtocolTCP, From: 5432, To: 5432}) {
+		t.Errorf("Ports = %v", f.Ports)
+	}
+	if !reflect.DeepEqual(f.Verdicts, []model.Verdict{model.Allow, model.Deny}) {
+		t.Errorf("Verdicts = %v", f.Verdicts)
+	}
+	if r.page.After != after {
+		t.Errorf("After = %v, want %v", r.page.After, after)
+	}
+	if r.page.Limit != 7 {
+		t.Errorf("Limit = %d, want 7", r.page.Limit)
+	}
+}
+
+func TestListPathsParameterOrder(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	// Each is invalid on its own, in the contract's order.
+	bad := []struct{ name, q string }{
+		{"namespace", "namespace="},
+		{"endpoint", "endpoint="},
+		{"source", "source="},
+		{"destination", "destination="},
+		{"ports", "ports=tcp/70000"},
+		{"verdict", "verdict=maybe"},
+		{"limit", "limit=0"},
+		{"cursor", "cursor=!!!"},
+	}
+	detail := make([]string, len(bad))
+	for i, b := range bad {
+		status, body := pathsGet(t, s, pathsID(s.lab), b.q)
+		pathsWantProblem(t, status, body, 400, "invalid-parameter", "")
+		detail[i] = handlerProblem(t, body).Detail
+	}
+	for i := 0; i+1 < len(bad); i++ {
+		if detail[i] == detail[i+1] {
+			t.Fatalf("%s and %s share the text %q; the pair cannot show the order", bad[i].name, bad[i+1].name, detail[i])
+		}
+		t.Run(bad[i].name+" before "+bad[i+1].name, func(t *testing.T) {
+			// The later parameter is written first to rule out query order.
+			status, body := pathsGet(t, s, pathsID(s.lab), bad[i+1].q+"&"+bad[i].q)
+			pathsWantProblem(t, status, body, 400, "invalid-parameter", detail[i])
+		})
+	}
+}
+
+func TestListPathsValuesAreLowerCase(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	for _, q := range []string{"namespace=data&ports=TCP/80", "namespace=data&verdict=ALLOW"} {
+		t.Run(q, func(t *testing.T) {
+			status, body := pathsGet(t, s, pathsID(s.lab), q)
+			pathsWantProblem(t, status, body, 400, "invalid-parameter", "")
 		})
 	}
 }
