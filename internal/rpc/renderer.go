@@ -22,9 +22,11 @@ type Renderer interface {
 	// does not validate adds a model.ReasonExpectationsInvalid warning
 	// instead and never fails the job. A problem with the content itself (a
 	// template error, a timeout, a limit, a refused remote resource, a bad
-	// path, a kept number beyond ±2^53) ends the job with one input-level
-	// Problem and no objects, expectation entries included: half a render
-	// is never returned. Its limits include a result over the snapshot
+	// path, a kept number beyond ±2^53) ends the job with that one
+	// input-level Problem alone: no objects, no expectation entries and no
+	// warnings; half a render is never returned. Objects are unique by Key;
+	// a render that yields one key twice ends with model.ReasonRenderFailed.
+	// Its limits include a result over the snapshot
 	// object limit or the message size limit both ends share
 	// (model.ReasonRenderLimit).
 	// The error is only for failures of the call itself, such as an
@@ -39,11 +41,14 @@ type RenderRequest struct {
 	Source model.SourceID
 	Kind   model.RenderKind
 	// Path is the directory inside Files to render; the expectations file
-	// is read from its top.
+	// is read from its top. A Path that names no directory in Files ends
+	// the job with model.ReasonSourcePathMissing.
 	Path string
 	// Namespace is the destination namespace: helm's --namespace, and the
 	// namespace set on namespaced objects that name none. An object naming
 	// another namespace keeps it and raises model.ReasonNamespaceMismatch.
+	// A kind outside the Kubernetes built-in cluster-scoped kinds counts as
+	// namespaced. An empty Namespace means "default".
 	Namespace string
 	// Helm is set for model.RenderHelm.
 	Helm *model.HelmSource
@@ -64,7 +69,8 @@ type RenderRequest struct {
 // File is one repository file.
 type File struct {
 	// Path is slash-separated and relative to the repository root. The
-	// renderer rejects absolute paths and paths with ".." segments.
+	// renderer rejects absolute paths, paths that are not clean and paths
+	// with ".." segments, ending the job with model.ReasonRenderFailed.
 	Path    string
 	Content []byte
 	// Truncated marks a file sent with empty Content because it is binary
