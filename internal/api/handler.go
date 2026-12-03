@@ -52,6 +52,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/reasons", h.listReasons)
 	mux.HandleFunc("GET /api/v1/environments", h.listEnvironments)
+	mux.HandleFunc("GET /api/v1/analyses/{id}", h.getAnalysis)
 	return mux, nil
 }
 
