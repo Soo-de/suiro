@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/core"
@@ -436,4 +437,119 @@ func TestNewExplainIgnoresRulesAndBefore(t *testing.T) {
 	if err1 != nil || err2 != nil || !reflect.DeepEqual(x, y) {
 		t.Errorf("Explain with a Before: %+v %v; without: %+v %v", x, err1, y, err2)
 	}
+}
+
+// The cases below pin rules of the contract's decisions that the cases above
+// do not tell apart.
+
+func TestNewUnmatchedMatchedByLocator(t *testing.T) {
+	gone, gone2 := dep("default", "gone"), dep("default", "gone2")
+	open80 := ingressPorts("default", "in", "server", "{port: 80}")
+	withGone2 := lab(t, clientServer(deploy("default", "gone2", "", ""), open80)...)
+	without := lab(t, clientServer(open80)...)
+
+	t.Run("forbidden rule", func(t *testing.T) {
+		rules := testRules([]model.Expectation{testForbid("f", only(gone), only(gone2), testBlock, tcpPorts(80, 80))})
+		a := testDiffRoomy(t, testWithRules(withGone2, rules), testWithRules(without, rules))
+		testWantNewAt(t, a, model.FindingUnmatched, "f", "f@sources.endpoints[0]", false)
+		testWantNewAt(t, a, model.FindingUnmatched, "f", "f@destinations.endpoints[0]", true)
+	})
+	t.Run("required expectation", func(t *testing.T) {
+		key := string(expectationsOf)
+		plainGone2 := lab(t, clientServer(deploy("default", "gone2", "", ""))...)
+		plainGone := lab(t, clientServer(deploy("default", "gone", "", ""))...)
+		req := required(only(gone), only(gone2))
+		// Unmatched at sources on both sides.
+		a := testDiffExpect(t, plainGone2, roomy(), plainGone2, roomy(), req)
+		testWantNewAt(t, a, model.FindingUnmatched, key, key+"@sources.endpoints[0]", false)
+		// Unmatched at sources before, at destinations after.
+		a = testDiffExpect(t, plainGone2, roomy(), plainGone, roomy(), req)
+		testWantNewAt(t, a, model.FindingUnmatched, key, key+"@destinations.endpoints[0]", true)
+	})
+}
+
+func TestNewHygieneRuleIsPartOfTheKey(t *testing.T) {
+	docs := map[string][]string{"team/a": {hostDeploy("default", "agent")}}
+	h1, h2 := testHygiene("h1", model.CheckHostNetworkPod), testHygiene("h2", model.CheckHostNetworkPod)
+	before := testWithRules(testSources(t, nil, nil, docs), testRules(nil, h1))
+	after := testWithRules(testSources(t, nil, nil, docs), testRules(nil, h1, h2))
+	a := testDiffRoomy(t, before, after)
+	agent := string(dep("default", "agent"))
+	testWantNewAt(t, a, model.FindingHygiene, "h1", agent, false)
+	testWantNewAt(t, a, model.FindingHygiene, "h2", agent, true)
+}
+
+// The re-check resolves a form that reads a git source's namespace from the
+// Bundle's Sources, which a stored analysis does not keep.
+func TestNewRecheckReadsTheBundlesSources(t *testing.T) {
+	e := testForbid("f", only(client), selector{Service: "group"}, testBlock, tcpPorts(80, 80))
+	e.Origin.Source = "team/a"
+	b := testWithRules(testSources(t, nil, nil, map[string][]string{"team/a": {
+		deploy("default", "client", "", ""),
+		deploy("default", "server", "", ""),
+		service("default", "group", "server", "{port: 80}"),
+	}}), testRules([]model.Expectation{e}))
+	a := analyze(t, testWithBefore(b, testBefore(t, b)))
+	testWantStatus(t, a, model.FindingForbidden, "f", model.Violated)
+	testWantAllNew(t, a, model.FindingForbidden, "f", false)
+	if flags := testNewFlags(a, model.FindingUnmatched, "f"); len(flags) != 0 {
+		t.Errorf("unmatched findings %v, want none", flags)
+	}
+}
+
+// Only the after side raises problems and its findings do not depend on the
+// Before.
+func TestNewRecheckRaisesNoProblem(t *testing.T) {
+	rules := testRules([]model.Expectation{
+		testForbid("f", only(client), selector{Service: "default/group"}, testBlock, tcpPorts(80, 80))})
+	svc := service("default", "group", "server", "{port: 80, targetPort: http}")
+	before := testWithRules(lab(t, deploy("default", "client", "", ""), deploy("default", "server", "", ""), svc), rules)
+	after := testWithRules(lab(t, deploy("default", "client", "", ""),
+		deploy("default", "server", "", "{containerPort: 8080, name: http}"), svc), rules)
+
+	if p := problems(analyze(t, before), model.ReasonServicePortUnresolved); len(p) != 1 {
+		t.Fatalf("setup: Before problems %+v, want one unresolved port", p)
+	}
+	bare := analyze(t, after)
+	if p := problems(bare, model.ReasonServicePortUnresolved); len(p) != 0 {
+		t.Fatalf("setup: after problems %+v, want none", p)
+	}
+	got := testDiffRoomy(t, before, after)
+	if !reflect.DeepEqual(got.Problems, bare.Problems) {
+		t.Errorf("Problems with a Before %+v, without %+v", got.Problems, bare.Problems)
+	}
+	if len(got.Findings) != len(bare.Findings) {
+		t.Fatalf("%d findings with a Before, %d without", len(got.Findings), len(bare.Findings))
+	}
+	for i, f := range got.Findings {
+		f.New = bare.Findings[i].New
+		if !reflect.DeepEqual(f, bare.Findings[i]) {
+			t.Errorf("finding %d with a Before %+v, without %+v", i, f, bare.Findings[i])
+		}
+	}
+}
+
+// Each piece of the rule's ports looks up its own Change: tcp/80 opened on
+// 8.8.8.0/24 and tcp/81 on 1.1.1.0/24 only after merge into one path.
+func TestNewForbiddenOpenedIsLookedUpPerPiece(t *testing.T) {
+	rules := testRules([]model.Expectation{testForbid("f", only(web), internetOnly, testBlock, tcpPorts(80, 81))})
+	egress := func(cidrs, ports []string) model.Bundle {
+		return testWithRules(testLab(t, testEgressPolicy("out", "web", cidrs, ports)), rules)
+	}
+	both := "{port: 80}, {port: 81}"
+	before := egress([]string{"1.1.1.0/24", "9.9.9.0/24"}, []string{"{port: 80}", "{port: 81}"})
+	after := egress([]string{"1.1.1.0/24", "9.9.9.0/24", "8.8.8.0/24"}, []string{both, both, both})
+
+	a := testDiffRoomy(t, before, after)
+	var onRule []string
+	for _, r := range ranges(a, web, model.EndpointInternet) {
+		if strings.HasPrefix(r, "tcp/80-81=") {
+			onRule = append(onRule, r)
+		}
+	}
+	if len(onRule) != 1 {
+		t.Fatalf("setup: web→internet paths %v on the after side, want one on tcp/80-81", ranges(a, web, model.EndpointInternet))
+	}
+	testWantStatus(t, a, model.FindingForbidden, "f", model.Violated)
+	testWantAllNew(t, a, model.FindingForbidden, "f", true)
 }

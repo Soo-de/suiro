@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -158,4 +159,29 @@ func testDiffExpect(t testing.TB, b1 model.Bundle, l1 model.Limits, b2 model.Bun
 	before.ID = testBeforeID
 	b2.Before = &before
 	return withExpectations(t, b2, l2, expectations...)
+}
+
+// testWantNewAt checks that the one finding of the kind and rule at key (see
+// testNewKey) exists and has the New flag want.
+func testWantNewAt(t testing.TB, a model.Analysis, kind model.FindingKind, rule, key string, want bool) {
+	t.Helper()
+	got, ok := testNewFlags(a, kind, rule)[key]
+	if !ok {
+		t.Errorf("no %s finding of %s at %q; have %v", kind, rule, key, testNewFlags(a, kind, rule))
+		return
+	}
+	if got != want {
+		t.Errorf("%s finding of %s at %q: New %v, want %v", kind, rule, key, got, want)
+	}
+}
+
+// testEgressPolicy admits the pods labeled app=selected to each CIDR on its
+// own ports, a flow sequence body; cidrs and ports pair up by index.
+func testEgressPolicy(name, selected string, cidrs, ports []string) string {
+	var rules []string
+	for i, cidr := range cidrs {
+		rules = append(rules, "{to: [{ipBlock: {cidr: "+cidr+"}}], ports: ["+ports[i]+"]}")
+	}
+	return policy("default", name, "podSelector: {matchLabels: {app: "+selected+"}}, policyTypes: [Egress], egress: ["+
+		strings.Join(rules, ", ")+"]")
 }
