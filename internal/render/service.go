@@ -26,12 +26,14 @@ type Options struct {
 
 // Service implements rpc.Renderer.
 type Service struct {
-	opts Options
+	opts       Options
+	executable string // this program, started again for every job
 }
 
 var _ rpc.Renderer = (*Service)(nil)
 
-// New returns a Service with opts. It errors on any limit not above zero.
+// New returns a Service with opts. It errors on any limit not above zero, when
+// the program's own executable cannot be found, and on a non-Unix system.
 func New(opts Options) (*Service, error) {
 	for _, l := range []struct {
 		name string
@@ -48,13 +50,20 @@ func New(opts Options) (*Service, error) {
 			return nil, fmt.Errorf("render: option %s must be above zero", l.name)
 		}
 	}
+	if err := checkPlatform(); err != nil {
+		return nil, err
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("render: find the executable: %w", err)
+	}
 	if opts.TempDir == "" {
 		opts.TempDir = os.TempDir()
 	}
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Service{opts: opts}, nil
+	return &Service{opts: opts, executable: executable}, nil
 }
 
 // Render renders one job. The error is only for a canceled ctx; every
