@@ -65,7 +65,11 @@ func LoadServer(env Lookup) (Server, error) {
 	if err != nil {
 		return Server{}, err
 	}
-	return Server{Common: c, HTTPAddr: get(env, "SUIRO_HTTP_ADDR", defaultHTTPAddr)}, nil
+	return Server{
+		Common:    c,
+		HTTPAddr:  get(env, "SUIRO_HTTP_ADDR", defaultHTTPAddr),
+		BundleDir: get(env, "SUIRO_BUNDLE_DIR", ""),
+	}, nil
 }
 
 // LoadGitCollector reads git-collector's settings.
