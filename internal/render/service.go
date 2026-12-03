@@ -1,11 +1,19 @@
 package render
 
 import (
+	"bytes"
 	"context"
+	"encoding/gob"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -27,7 +35,8 @@ type Options struct {
 // Service implements rpc.Renderer.
 type Service struct {
 	opts       Options
-	executable string // this program, started again for every job
+	executable string        // this program, started again for every job
+	slots      chan struct{} // one element per running job
 }
 
 var _ rpc.Renderer = (*Service)(nil)
@@ -60,25 +69,258 @@ func New(opts Options) (*Service, error) {
 	if opts.TempDir == "" {
 		opts.TempDir = os.TempDir()
 	}
+	// A worker runs inside its directory, so HOME and TMPDIR must not be relative.
+	if opts.TempDir, err = filepath.Abs(opts.TempDir); err != nil {
+		return nil, fmt.Errorf("render: resolve TempDir: %w", err)
+	}
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Service{opts: opts, executable: executable}, nil
+	return &Service{opts: opts, executable: executable, slots: make(chan struct{}, opts.Workers)}, nil
 }
 
-// Render renders one job. The error is only for a canceled ctx; every
-// problem with the content is a Problem in the result.
+// Render renders one job in a worker process of its own and logs one line
+// about it. The error is only for a canceled ctx; every other failure is a
+// Problem in the result.
 func (s *Service) Render(ctx context.Context, req rpc.RenderRequest) (rpc.RenderResult, error) {
+	start := time.Now()
+	res, stack, err := s.render(ctx, req)
+
+	// Only fixed fields: nothing of the request's content or the worker's text.
+	attrs := []slog.Attr{
+		slog.String("source", string(req.Source)),
+		slog.String("kind", string(req.Kind)),
+		slog.Duration("duration", time.Since(start)),
+		slog.String("outcome", outcome(res, err)),
+	}
+	if len(stack) > 0 {
+		attrs = append(attrs, slog.Any("stack", stack))
+	}
+	s.opts.Logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelInfo, "render job", attrs...)
+	return res, err
+}
+
+// outcome is "ok", "canceled" or the reason code of a failed job.
+func outcome(res rpc.RenderResult, err error) string {
+	if err != nil {
+		return "canceled"
+	}
+	if len(res.Objects) == 0 && len(res.Problems) == 1 {
+		switch r := res.Problems[0].Reason; r {
+		case model.ReasonNamespaceMismatch, model.ReasonExpectationsInvalid: // warnings
+		default:
+			return string(r)
+		}
+	}
+	return "ok"
+}
+
+// render is Render without the log line; stack is a crashed worker's.
+func (s *Service) render(ctx context.Context, req rpc.RenderRequest) (res rpc.RenderResult, stack []string, err error) {
 	if err := ctx.Err(); err != nil {
-		return rpc.RenderResult{}, err
+		return rpc.RenderResult{}, nil, err
 	}
 	size := 0
 	for _, f := range req.Files {
 		size += len(f.Path) + len(f.Content)
 	}
 	if size > s.opts.MessageLimit {
-		return failed(req.Source, fail(model.ReasonRenderLimit, msgRequestTooBig, "", 0)), nil
+		return failed(req.Source, fail(model.ReasonRenderLimit, msgRequestTooBig, "", 0)), nil, nil
 	}
-	l := limits{objects: s.opts.ObjectLimit, message: s.opts.MessageLimit, expectations: s.opts.ExpectationsLimit}
-	return run(req, l), nil
+
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return rpc.RenderResult{}, nil, ctx.Err()
+	}
+	dir, mkErr := os.MkdirTemp(s.opts.TempDir, "suiro-render-")
+	if mkErr != nil {
+		if err := ctx.Err(); err != nil {
+			return rpc.RenderResult{}, nil, err
+		}
+		return failed(req.Source, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)), nil, nil
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	end := s.runWorker(ctx, dir, req)
+	if err := ctx.Err(); err != nil {
+		return rpc.RenderResult{}, nil, err
+	}
+	res, f := s.classify(end)
+	if f == nil {
+		return res, nil, nil
+	}
+	if f.kind == msgRendererFailed {
+		stack = stackFrames(end.stderr)
+	}
+	return failed(req.Source, f), stack, nil
+}
+
+const (
+	msgTimeLimit   = "time limit reached"
+	msgMemoryLimit = "memory limit reached"
+
+	stderrLimit = 64 << 10
+	// oomLine is how the Go runtime reports that the system refused memory.
+	oomLine = "fatal error: runtime: out of memory"
+)
+
+// workerEnd is how one worker process ended.
+type workerEnd struct {
+	state    *os.ProcessState // nil if it never ran
+	timedOut bool             // the job's deadline passed
+	stdout   []byte           // at most MessageLimit+1 bytes
+	stderr   []byte           // at most stderrLimit bytes
+}
+
+// runWorker runs one worker in dir to its end, with its process group killed.
+func (s *Service) runWorker(ctx context.Context, dir string, req rpc.RenderRequest) workerEnd {
+	jobCtx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
+	defer cancel()
+
+	cmd := s.command(jobCtx, dir)
+	stdout := &headBuffer{limit: s.opts.MessageLimit + 1}
+	stderr := &headBuffer{limit: stderrLimit}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return workerEnd{}
+	}
+
+	// Pdeathsig fires when the starting thread ends, so keep it until Wait.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := cmd.Start(); err != nil {
+		return workerEnd{timedOut: errors.Is(jobCtx.Err(), context.DeadlineExceeded)}
+	}
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		defer func() { _ = stdin.Close() }()
+		// A worker that ends early breaks the pipe; its exit says why.
+		enc := gob.NewEncoder(stdin)
+		if enc.Encode(s.settings(dir)) == nil {
+			_ = enc.Encode(req)
+		}
+	}()
+	_ = cmd.Wait() // ProcessState and the output tell how it ended
+	timedOut := errors.Is(jobCtx.Err(), context.DeadlineExceeded)
+	_ = killGroup(cmd.Process.Pid) // whatever the worker left behind
+	<-sent                         // req must not be read after Render returns
+
+	return workerEnd{state: cmd.ProcessState, timedOut: timedOut, stdout: stdout.b.Bytes(), stderr: stderr.b.Bytes()}
+}
+
+func (s *Service) settings(dir string) settings {
+	return settings{
+		Timeout:           s.opts.Timeout,
+		MemoryLimit:       s.opts.MemoryLimit,
+		ObjectLimit:       s.opts.ObjectLimit,
+		MessageLimit:      s.opts.MessageLimit,
+		ExpectationsLimit: s.opts.ExpectationsLimit,
+		Dir:               dir,
+	}
+}
+
+// classify gives the worker's result, or why there is none. The order of the
+// checks matters: one end can show several causes.
+func (s *Service) classify(end workerEnd) (rpc.RenderResult, *failure) {
+	limit := func(kind string) (rpc.RenderResult, *failure) {
+		return rpc.RenderResult{}, fail(model.ReasonRenderLimit, kind, "", 0)
+	}
+	fits := len(end.stdout) <= s.opts.MessageLimit
+	code := -1
+	if end.state != nil {
+		code = end.state.ExitCode()
+	}
+	if code == exitOK && fits {
+		if res, ok := decodeResult(end.stdout); ok {
+			if len(res.Objects) > s.opts.ObjectLimit {
+				return limit(msgTooManyObjects)
+			}
+			return res, nil
+		}
+	}
+	switch {
+	case end.timedOut || code == exitTimeout:
+		return rpc.RenderResult{}, fail(model.ReasonRenderTimeout, msgTimeLimit, "", 0)
+	case !fits:
+		return limit(msgResultTooBig)
+	case code == exitMemory,
+		code == 2 && hasLine(end.stderr, oomLine),
+		end.state != nil && killedBySIGKILL(end.state): // the OOM killer
+		return limit(msgMemoryLimit)
+	}
+	return rpc.RenderResult{}, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
+}
+
+// decodeResult reads b as exactly one result without unknown fields.
+func decodeResult(b []byte) (rpc.RenderResult, bool) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var res rpc.RenderResult
+	if err := dec.Decode(&res); err != nil {
+		return rpc.RenderResult{}, false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return rpc.RenderResult{}, false
+	}
+	return res, true
+}
+
+func hasLine(b []byte, line string) bool {
+	for l := range strings.SplitSeq(string(b), "\n") {
+		if l == line {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	goroutineHeader = regexp.MustCompile(`^goroutine \d+ .*\[.*\]:$`)
+	// The function's name, without the argument values after it.
+	frameFunc = regexp.MustCompile(`^(?:created by )?([\w./*()\[\]-]+?)(?:\([^()]*\)| in goroutine \d+)$`)
+	frameFile = regexp.MustCompile(`^\t(\S+\.(?:go|s):\d+)(?: .*)?$`)
+)
+
+const maxFrames = 32
+
+// stackFrames picks "function file:line" frames out of a Go crash report. It
+// skips all text before the first goroutine header, where the panic message
+// is; the runtime indents that message's further lines, so none can pass for
+// a header.
+func stackFrames(stderr []byte) []string {
+	var frames []string
+	inTrace, function := false, ""
+	for l := range strings.SplitSeq(string(stderr), "\n") {
+		if goroutineHeader.MatchString(l) {
+			inTrace = true
+			continue
+		}
+		if !inTrace || len(frames) == maxFrames {
+			continue
+		}
+		if m := frameFile.FindStringSubmatch(l); m != nil && function != "" {
+			frames = append(frames, function+" "+m[1])
+		}
+		function = ""
+		if m := frameFunc.FindStringSubmatch(l); m != nil {
+			function = m[1]
+		}
+	}
+	return frames
+}
+
+// headBuffer keeps the first limit bytes written to it and drops the rest, so
+// the writer never blocks.
+type headBuffer struct {
+	b     bytes.Buffer
+	limit int
+}
+
+func (h *headBuffer) Write(p []byte) (int, error) {
+	h.b.Write(p[:min(len(p), h.limit-h.b.Len())])
+	return len(p), nil
 }

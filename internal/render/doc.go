@@ -11,4 +11,14 @@
 // reduced by model.ReduceBody to model.KeptFields plus
 // model.KubeIdentityFields, so Secret data and environment variables never
 // leave the renderer.
+//
+// A job's worker is this program started again (WorkerMain), with only HOME
+// and TMPDIR in its environment, both naming a 0700 directory that is removed
+// with the job, and in a process group that is killed with it. Settings and
+// request go in on stdin and one JSON result comes out on stdout; without
+// one, the way the worker ended names the limit that ended it. Before reading
+// the request the worker shuts off its network (on Linux also by a seccomp
+// filter on IP sockets) and limits its memory and time. Of a crashed worker's
+// output only stack frames are logged, so tool text, panic messages and file
+// content reach neither a Problem nor a log line.
 package render
