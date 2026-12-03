@@ -210,3 +210,28 @@ func decodeCursor(s string) (model.PathKey, error) {
 	}
 	return k, nil
 }
+
+// parseDetailQuery parses the getPathDetail parameters source, destination
+// and ports, all required, into the key they name.
+func parseDetailQuery(raw string) (model.PathKey, error) {
+	q, err := parseQuery(raw)
+	if err != nil {
+		return model.PathKey{}, err
+	}
+	var vals [3]string
+	for i, name := range []string{"source", "destination", "ports"} {
+		v, ok, err := single(q, name)
+		if err != nil {
+			return model.PathKey{}, err
+		}
+		if !ok {
+			return model.PathKey{}, paramError("The " + name + " parameter is required.")
+		}
+		vals[i] = v
+	}
+	r, err := parsePorts(vals[2])
+	if err != nil {
+		return model.PathKey{}, err
+	}
+	return model.PathKey{Source: model.EndpointKey(vals[0]), Destination: model.EndpointKey(vals[1]), Ports: r}, nil
+}
