@@ -779,9 +779,8 @@ func TestPlainCapitalizedNamespaceIsNotANamespace(t *testing.T) {
 }
 
 func TestPlainOtherCaseFieldDoesNotOverride(t *testing.T) {
-	// Each capitalized twin follows the real field, where a
-	// case-insensitive reader would let it win.
-	doc := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: default, Name: y, Namespace: prod}\n" +
+	// The exact lowercase key decides; its capitalized twin is ignored.
+	doc := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: default, Name: other, Namespace: prod}\n" +
 		"ApiVersion: example.com/v1\nKind: Widget\n"
 	res := testRender(t, nil, testRequest("", testFiles("f.yaml", doc)...))
 	if len(res.Problems) != 0 {
@@ -860,4 +859,39 @@ func TestPlainResultExactlyAtMessageLimit(t *testing.T) {
 		res := testRender(t, limit(size-1), testRequest("", files...))
 		wantProblem(t, res, model.ReasonRenderLimit, "result over the message size limit", nil)
 	})
+}
+
+func TestPlainNamespaceNotAString(t *testing.T) {
+	const (
+		configMap   = "apiVersion: v1\nkind: ConfigMap\n"
+		clusterRole = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\n"
+	)
+	cases := []struct{ name, head, namespace string }{
+		{"number", configMap, "1234"},
+		{"YAML 1.1 boolean true written as on", configMap, "on"},
+		{"list", configMap, "[prod]"},
+		{"map", configMap, "{a: prod}"},
+		{"number on a cluster-scoped kind", clusterRole, "1234"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// After a good document and a comment, so the object line is
+			// neither the first of the file nor of the document.
+			content := testCM("fine") + "---\n# why\n" + tc.head + "metadata: {name: x, namespace: " + tc.namespace + "}\n"
+			res := testRender(t, nil, testRequest("", testFiles("d/f.yaml", content)...))
+			wantProblem(t, res, model.ReasonRenderFailed,
+				"object without a valid apiVersion, kind or name in d/f.yaml:8", testOrigin("d/f.yaml", 8))
+		})
+	}
+}
+
+func TestPlainNullNamespaceIsNoNamespace(t *testing.T) {
+	req := testRequest("", testFiles("f.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: null}\n")...)
+	req.Namespace = "staging"
+	res := testRender(t, nil, req)
+	if res.Problems != nil {
+		t.Fatalf("problems = %+v, want nil", res.Problems)
+	}
+	written := testFiles("f.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: staging}\n")
+	wantObjectsEqual(t, res.Objects, wantSnapshotObjects(t, written, "f.yaml"))
 }
