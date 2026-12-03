@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nested-expectations
+  namespace: default
+data:
+  game.properties: |
+    enemies=aliens
