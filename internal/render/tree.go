@@ -15,7 +15,7 @@ type tree struct {
 }
 
 // newTree checks every path of files and indexes them. It fails when a path
-// is empty, absolute, not clean, has a ".." segment, repeats, or is both a
+// is empty, ".", absolute, not clean, has a ".." segment, repeats, or is both a
 // file and the directory of another file. The path is never quoted.
 func newTree(files []rpc.File) (*tree, *failure) {
 	t := &tree{files: make(map[string]rpc.File, len(files)), dirs: map[string]struct{}{}}
@@ -24,7 +24,7 @@ func newTree(files []rpc.File) (*tree, *failure) {
 	}
 	for _, f := range files {
 		p := f.Path
-		if p == "" || strings.HasPrefix(p, "/") || path.Clean(p) != p || hasDotDot(p) {
+		if p == "" || p == "." || strings.HasPrefix(p, "/") || path.Clean(p) != p || hasDotDot(p) {
 			return bad()
 		}
 		if _, dup := t.files[p]; dup {

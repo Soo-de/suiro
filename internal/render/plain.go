@@ -3,7 +3,6 @@ package render
 import (
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -42,10 +41,17 @@ func plainManifests(t *tree, dir string) ([]manifest, *failure) {
 
 // splitDocuments cuts text at lines starting with "---" (a comment may
 // follow). Documents without content are dropped. Lines are counted from
-// the start of the file, leading white space included.
+// the start of the file, leading blank lines included.
 func splitDocuments(file, text string) []manifest {
-	trimmed := strings.TrimLeftFunc(text, unicode.IsSpace)
-	number := 1 + strings.Count(text[:len(text)-len(trimmed)], "\n")
+	// Drop whole leading blank lines only: the first content line keeps its indentation.
+	trimmed, number := text, 1
+	for {
+		line, rest, found := strings.Cut(trimmed, "\n")
+		if !found || strings.TrimSpace(line) != "" {
+			break
+		}
+		trimmed, number = rest, number+1
+	}
 	var out []manifest
 	var lines []string
 	start := number
