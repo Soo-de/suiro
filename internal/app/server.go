@@ -148,9 +148,37 @@ func (s *bundleSet) Explain(ctx context.Context, a model.Analysis, k model.PathK
 	return d, err
 }
 
-// serve serves h on ln until ctx is done.
-//
-//nolint:unused // stub: implemented and used in the following steps
+// Time limits of the HTTP server.
+const (
+	readHeaderTimeout = 10 * time.Second
+	idleTimeout       = 120 * time.Second
+	shutdownTimeout   = 10 * time.Second
+)
+
+// serve serves h on ln until ctx is done, then gives running requests
+// shutdownTimeout to finish, cuts off the rest and returns nil. It errors when
+// serving fails, and closes ln in every case.
 func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logger) error {
-	panic("app: not implemented")
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
+	log.InfoContext(ctx, "serving", "addr", ln.Addr().String())
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(ln) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	// ctx is done already, so the shutdown budget must not inherit that.
+	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(stop); err != nil {
+		log.WarnContext(stop, "shutdown cut off running requests", "err", err)
+		// The process is stopping; a failed close changes nothing.
+		_ = srv.Close()
+	}
+	// Serve may not have reached ln yet, and may have failed before the shutdown.
+	if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
