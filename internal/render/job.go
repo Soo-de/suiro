@@ -1,6 +1,8 @@
 package render
 
 import (
+	"encoding/json"
+
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/rpc"
 )
@@ -14,12 +16,19 @@ type limits struct {
 // run renders req. It is a pure function of req and l: any content problem
 // gives one input-level Problem alone, otherwise the objects come with
 // their warnings. It does not modify req.
-func run(req rpc.RenderRequest, _ limits) rpc.RenderResult {
+func run(req rpc.RenderRequest, l limits) rpc.RenderResult {
 	objects, warnings, f := build(req)
+	if f == nil && len(objects) > l.objects {
+		f = fail(model.ReasonRenderLimit, msgTooManyObjects, "", 0)
+	}
 	if f != nil {
 		return failed(req.Source, f)
 	}
-	return rpc.RenderResult{Objects: objects, Problems: warnings}
+	res := rpc.RenderResult{Objects: objects, Problems: warnings}
+	if b, err := json.Marshal(res); err != nil || len(b) > l.message {
+		return failed(req.Source, fail(model.ReasonRenderLimit, msgResultTooBig, "", 0))
+	}
+	return res
 }
 
 // build runs the stages up to assembly: tree, path, kind, objects.
