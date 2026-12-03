@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/storetest"
 )
 
@@ -291,5 +293,73 @@ func TestGetPathDetailExplainerSeesTheBoundedContext(t *testing.T) {
 	}
 	if !hasDeadline || left > 5*time.Second {
 		t.Errorf("deadline = %v within %v, want one of at most ExplainTimeout", hasDeadline, left)
+	}
+}
+
+func TestGetPathDetailKeyMustMatchExactly(t *testing.T) {
+	// Each query differs from P9 (LabWeb → LabAPI tcp/30000-32767) in one field.
+	tests := []struct {
+		name  string
+		query string
+	}{
+		{"source only", detailQuery(model.EndpointInternet, storetest.LabAPI, "tcp/30000-32767")},
+		{"destination only", detailQuery(storetest.LabWeb, storetest.LabDB, "tcp/30000-32767")},
+		{"lower port only", detailQuery(storetest.LabWeb, storetest.LabAPI, "tcp/31000-32767")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ex := detailOK()
+			s := detailSetup(t, ex, time.Second)
+			status, body := detailGet(t, s, pathsID(s.lab), tt.query)
+			pathsWantProblem(t, status, body, 404, "path-not-found", "")
+			if ex.called() != 0 {
+				t.Errorf("Explain called %d times", ex.called())
+			}
+		})
+	}
+}
+
+func TestGetPathDetailReaderErrors(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	ex := detailOK()
+	h := pathsWrapped(t, s, &pathsReader{analysisErr: handlerBackendFailure()}, ex)
+	target := "/api/v1/analyses/" + pathsID(s.lab) + "/paths/detail?" +
+		detailQuery(storetest.LabWeb, storetest.LabAPI, "tcp/30000-32767")
+	status, body, _ := handlerGet(t, h, "getPathDetail", target)
+	if status != http.StatusInternalServerError {
+		t.Fatalf("status = %d; body %s", status, body)
+	}
+	if bytes.Contains(body, []byte("secret-backend-failure")) {
+		t.Errorf("body carries the internal error: %s", body)
+	}
+	if ex.called() != 0 {
+		t.Errorf("Explain called %d times", ex.called())
+	}
+}
+
+func TestGetPathDetailAnalysisNotFoundFromReader(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	h := pathsWrapped(t, s, &pathsReader{analysisErr: fmt.Errorf("read: %w", store.ErrNotFound)}, detailOK())
+	target := "/api/v1/analyses/" + pathsID(s.lab) + "/paths/detail?" +
+		detailQuery(storetest.LabWeb, storetest.LabAPI, "tcp/30000-32767")
+	status, body, _ := handlerGet(t, h, "getPathDetail", target)
+	pathsWantProblem(t, status, body, 404, "analysis-not-found", "")
+}
+
+func TestGetPathDetailParametersBeforeAnalysis(t *testing.T) {
+	s := detailSetup(t, detailOK(), time.Second)
+	unassigned := pathsID(s.lab + s.failed + 1000)
+	src, dst := url.QueryEscape(string(storetest.LabWeb)), url.QueryEscape(string(storetest.LabAPI))
+	for _, q := range []string{
+		"source=" + src + "&destination=" + dst,
+		"source=" + src + "&destination=" + dst + "&ports=tcp/70000",
+		"source=" + src + "&destination=" + dst + "&ports=TCP/80",
+	} {
+		t.Run(q, func(t *testing.T) {
+			status, body := detailGet(t, s, unassigned, q)
+			if status != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400; body %s", status, body)
+			}
+		})
 	}
 }
