@@ -7,6 +7,8 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -59,7 +61,15 @@ type Limits struct {
 
 // LoadLimits reads the shared size limits.
 func LoadLimits(env Lookup) (Limits, error) {
-	panic("config: not implemented")
+	objects, err := getInt(env, "SUIRO_SNAPSHOT_OBJECT_LIMIT", defaultObjectLimit, 1, math.MaxInt)
+	if err != nil {
+		return Limits{}, err
+	}
+	message, err := getInt(env, "SUIRO_MESSAGE_LIMIT_MIB", defaultMessageMiB, 1, math.MaxInt>>20)
+	if err != nil {
+		return Limits{}, err
+	}
+	return Limits{ObjectLimit: objects, MessageLimit: message << 20}, nil
 }
 
 // CloudCollector configures the service that reads the AWS network.
@@ -71,6 +81,14 @@ type CloudCollector struct {
 const (
 	defaultHTTPAddr = ":8080"
 	defaultGRPCAddr = ":9090"
+
+	defaultObjectLimit       = 10000
+	defaultMessageMiB        = 64
+	defaultRenderTimeout     = 30 * time.Second
+	defaultRenderMemoryMiB   = 512
+	minRenderMemoryMiB       = 64
+	defaultRenderWorkers     = 2
+	defaultExpectationsLimit = 200
 )
 
 // LoadCommon reads the settings shared by every program.
@@ -110,7 +128,35 @@ func LoadRenderer(env Lookup) (Renderer, error) {
 	if err != nil {
 		return Renderer{}, err
 	}
-	return Renderer{Common: c, GRPCAddr: get(env, "SUIRO_GRPC_ADDR", defaultGRPCAddr)}, nil
+	limits, err := LoadLimits(env)
+	if err != nil {
+		return Renderer{}, err
+	}
+	timeout, err := getDuration(env, "SUIRO_RENDER_TIMEOUT", defaultRenderTimeout)
+	if err != nil {
+		return Renderer{}, err
+	}
+	memory, err := getInt(env, "SUIRO_RENDER_MEMORY_MIB", defaultRenderMemoryMiB, minRenderMemoryMiB, math.MaxInt>>20)
+	if err != nil {
+		return Renderer{}, err
+	}
+	workers, err := getInt(env, "SUIRO_RENDER_WORKERS", defaultRenderWorkers, 1, math.MaxInt)
+	if err != nil {
+		return Renderer{}, err
+	}
+	entries, err := getInt(env, "SUIRO_EXPECTATIONS_LIMIT", defaultExpectationsLimit, 1, math.MaxInt)
+	if err != nil {
+		return Renderer{}, err
+	}
+	return Renderer{
+		Common:            c,
+		Limits:            limits,
+		GRPCAddr:          get(env, "SUIRO_GRPC_ADDR", defaultGRPCAddr),
+		RenderTimeout:     timeout,
+		RenderMemory:      int64(memory) << 20,
+		RenderWorkers:     workers,
+		ExpectationsLimit: entries,
+	}, nil
 }
 
 // LoadCloudCollector reads cloud-collector's settings.
@@ -129,4 +175,28 @@ func get(env Lookup, key, fallback string) string {
 		return strings.TrimSpace(v)
 	}
 	return fallback
+}
+
+// getInt reads a whole number between lowest and highest.
+func getInt(env Lookup, key string, fallback, lowest, highest int) (int, error) {
+	n, err := strconv.Atoi(get(env, key, strconv.Itoa(fallback)))
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	if n < lowest || n > highest {
+		return 0, fmt.Errorf("%s: %d is not between %d and %d", key, n, lowest, highest)
+	}
+	return n, nil
+}
+
+// getDuration reads a duration above zero, such as "30s".
+func getDuration(env Lookup, key string, fallback time.Duration) (time.Duration, error) {
+	d, err := time.ParseDuration(get(env, key, fallback.String()))
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%s: %s is not above zero", key, d)
+	}
+	return d, nil
 }
