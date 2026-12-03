@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 )
 
 // Lookup returns a setting's value and whether it was set; os.LookupEnv fits.
@@ -36,7 +37,29 @@ type GitCollector struct {
 // Renderer configures the service that renders Helm, Kustomize and plain YAML.
 type Renderer struct {
 	Common
+	Limits
 	GRPCAddr string
+	// RenderTimeout bounds one render job.
+	RenderTimeout time.Duration
+	// RenderMemory is the memory one render job may use, in bytes.
+	RenderMemory int64
+	// RenderWorkers is how many render jobs run at once.
+	RenderWorkers int
+	// ExpectationsLimit is the most entries one expectations file may hold.
+	ExpectationsLimit int
+}
+
+// Limits are the size limits shared by the programs that pass snapshots.
+type Limits struct {
+	// ObjectLimit is the most objects one snapshot may hold.
+	ObjectLimit int
+	// MessageLimit is the largest message, in bytes, on a link between programs.
+	MessageLimit int
+}
+
+// LoadLimits reads the shared size limits.
+func LoadLimits(env Lookup) (Limits, error) {
+	panic("config: not implemented")
 }
 
 // CloudCollector configures the service that reads the AWS network.
