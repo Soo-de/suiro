@@ -2,7 +2,16 @@
 
 package render
 
-import "syscall"
+import (
+	"os"
+	"syscall"
+)
+
+// killedBySIGKILL reports whether the process ended by SIGKILL.
+func killedBySIGKILL(state *os.ProcessState) bool {
+	ws, ok := state.Sys().(syscall.WaitStatus)
+	return ok && ws.Signaled() && ws.Signal() == syscall.SIGKILL
+}
 
 // checkPlatform errors where a worker cannot be isolated.
 func checkPlatform() error { return nil }

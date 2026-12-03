@@ -4,8 +4,11 @@ package render
 
 import (
 	"errors"
+	"os"
 	"syscall"
 )
+
+func killedBySIGKILL(*os.ProcessState) bool { return false }
 
 var errNotUnix = errors.New("render: worker isolation needs a Unix system")
 
