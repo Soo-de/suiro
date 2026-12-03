@@ -1,0 +1,10 @@
+apiVersion: suiro/v1
+kind: Expectations
+expectations:
+  - name: kept-and-dropped
+    note: hello
+    sources: {all: true}
+    destinations: {rds: orders-db}
+    ports: [{protocol: tcp, from: 5432, to: 5432}]
+    sourceQuantifier: all
+    destinationQuantifier: any
