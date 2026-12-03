@@ -31,12 +31,29 @@ var (
 
 // head is the part of a manifest every object needs.
 type head struct {
-	APIVersion string `json:"apiVersion"`
-	Kind       string `json:"kind"`
-	Metadata   struct {
-		Name      string `json:"name"`
-		Namespace string `json:"namespace"`
-	} `json:"metadata"`
+	APIVersion, Kind, Name, Namespace string
+}
+
+// readHead reads the head by its exact field names, as Kubernetes does; a
+// field that is missing, differently cased or not a string is empty.
+func readHead(raw []byte) (head, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil {
+		return head{}, false
+	}
+	str := func(m map[string]any, k string) string {
+		s, _ := m[k].(string)
+		return s
+	}
+	md, _ := obj["metadata"].(map[string]any)
+	return head{
+		APIVersion: str(obj, "apiVersion"),
+		Kind:       str(obj, "kind"),
+		Name:       str(md, "name"),
+		Namespace:  str(md, "namespace"),
+	}, true
 }
 
 // assemble turns ms into reduced objects in order, with namespace defaulting
@@ -60,12 +77,12 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 		if len(raw) == 0 || raw[0] != '{' {
 			return nil, nil, fail(model.ReasonRenderFailed, msgNotObject, m.file, m.line)
 		}
-		var h head
-		if err := json.Unmarshal(raw, &h); err != nil || !validHead(h) {
+		h, ok := readHead(raw)
+		if !ok || !validHead(h) {
 			return nil, nil, fail(model.ReasonRenderFailed, msgInvalidHead, m.file, m.line)
 		}
 		kind := kindOf(h.APIVersion, h.Kind)
-		ns := h.Metadata.Namespace
+		ns := h.Namespace
 		switch {
 		case isClusterScoped(kind):
 			ns = ""
@@ -75,7 +92,7 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 				return nil, nil, fail(model.ReasonRenderFailed, msgInvalidHead, m.file, m.line)
 			}
 		}
-		key := model.NewObjectKey(kind, ns, h.Metadata.Name)
+		key := model.NewObjectKey(kind, ns, h.Name)
 		origin := model.Origin{Source: req.Source, File: m.file, Line: m.line}
 		if ns != "" && ns != destination {
 			warnings = append(warnings, model.Problem{
@@ -120,8 +137,8 @@ func validHead(h head) bool {
 	case hasGroup && (group == "" || version == ""):
 		return false
 	}
-	return kindPattern.MatchString(h.Kind) && h.Metadata.Name != "" &&
-		!strings.Contains(h.Metadata.Name, "/") && !strings.Contains(h.Metadata.Namespace, "/")
+	return kindPattern.MatchString(h.Kind) && h.Name != "" &&
+		!strings.Contains(h.Name, "/") && !strings.Contains(h.Namespace, "/")
 }
 
 // kindOf returns "k8s:<group or core>/<Kind>".
