@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -169,6 +170,36 @@ func wantObjectsEqual(t *testing.T, got, want []model.Object) {
 		if !testJSONEqual(g.Body, w.Body) {
 			t.Errorf("object %d (%s) body = %s, want %s", i, g.Key, g.Body, w.Body)
 		}
+	}
+}
+
+// wantInvalidExpectations checks that problems is exactly the one warning for
+// an invalid expectations file; line 0 means the message names no line.
+func wantInvalidExpectations(t *testing.T, problems []model.Problem, file, text string, line int) {
+	t.Helper()
+	if len(problems) != 1 {
+		t.Fatalf("Problems = %+v, want exactly one warning", problems)
+	}
+	wantExpectationsWarning(t, problems[0], file, text, line)
+}
+
+func wantExpectationsWarning(t *testing.T, got model.Problem, file, text string, line int) {
+	t.Helper()
+	message := text + " in " + file
+	if line > 0 {
+		message += ":" + strconv.Itoa(line)
+	}
+	want := model.Problem{
+		Reason:  model.ReasonExpectationsInvalid,
+		Subject: file,
+		Message: message,
+		Origin:  testOrigin(file, line),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("warning = %+v (origin %+v), want %+v (origin %+v)", got, got.Origin, want, want.Origin)
+	}
+	if lv := model.LevelOf(got.Reason); lv != model.LevelWarning {
+		t.Errorf("level of %q = %q, want warning", got.Reason, lv)
 	}
 }
 

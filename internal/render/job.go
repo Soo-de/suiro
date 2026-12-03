@@ -9,15 +9,16 @@ import (
 
 // limits are the result limits a job enforces.
 type limits struct {
-	objects int
-	message int
+	objects      int
+	message      int
+	expectations int // entries in one expectations file
 }
 
 // run renders req. It is a pure function of req and l: any content problem
 // gives one input-level Problem alone, otherwise the objects come with
 // their warnings. It does not modify req.
 func run(req rpc.RenderRequest, l limits) rpc.RenderResult {
-	objects, warnings, f := build(req)
+	objects, warnings, f := build(req, l.expectations)
 	if f == nil && len(objects) > l.objects {
 		f = fail(model.ReasonRenderLimit, msgTooManyObjects, "", 0)
 	}
@@ -31,8 +32,9 @@ func run(req rpc.RenderRequest, l limits) rpc.RenderResult {
 	return res
 }
 
-// build runs the stages up to assembly: tree, path, kind, objects.
-func build(req rpc.RenderRequest) ([]model.Object, []model.Problem, *failure) {
+// build runs the stages up to assembly: tree, path, kind, objects, then the
+// expectations file, whose objects and warning follow the manifests'.
+func build(req rpc.RenderRequest, entryLimit int) ([]model.Object, []model.Problem, *failure) {
 	t, f := newTree(req.Files)
 	if f != nil {
 		return nil, nil, f
@@ -49,5 +51,13 @@ func build(req rpc.RenderRequest) ([]model.Object, []model.Problem, *failure) {
 	if f != nil {
 		return nil, nil, f
 	}
-	return assemble(req, ms)
+	objects, warnings, f := assemble(req, ms)
+	if f != nil {
+		return nil, nil, f
+	}
+	entries, invalid, f := expectations(req, t, dir, entryLimit)
+	if f != nil {
+		return nil, nil, f
+	}
+	return append(objects, entries...), append(warnings, invalid...), nil
 }

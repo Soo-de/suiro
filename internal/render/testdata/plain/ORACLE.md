@@ -13,7 +13,7 @@ A1-6a contract. Fixtures are Kubernetes documentation examples.
 | `basic/k8s/sub/suiro-expectations.yaml` | ConfigMap from kubernetes.io/docs/concepts/configuration/configmap/ | a nested expectations file is a manifest |
 | `basic/other/outside.yaml` | same ConfigMap shape | a file outside Path is not read |
 | `basic/notes.txt`, `basic/README.md` | manifest text under other extensions | other extensions are skipped |
-| `basic/suiro-expectations.yaml` | deliberately invalid YAML | the file at the top of Path is not a manifest, so it must be skipped, not parsed |
+| `basic/suiro-expectations.yaml` | deliberately invalid YAML | the file at the top of Path is not a manifest; read as the expectations file, it does not parse |
 Cases written inline in the tests (invalid paths, YAML errors, limits) are
 worked out from the contract's decisions; each states its reasoning next to
 the case.
