@@ -713,3 +713,151 @@ func TestPlainDeterministic(t *testing.T) {
 		t.Error("no objects")
 	}
 }
+
+func TestPlainClusterScopedWithWrittenNamespace(t *testing.T) {
+	files := testFiles("f.yaml",
+		"apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: reader, namespace: foo}\n"+
+			"rules:\n- {apiGroups: [\"\"], resources: [secrets], verbs: [get]}\n"+
+			"---\napiVersion: v1\nkind: Namespace\nmetadata: {name: dev, namespace: foo, labels: {name: dev}}\n")
+	res := testRender(t, nil, testRequest("", files...))
+	if len(res.Problems) != 0 {
+		t.Fatalf("problems = %+v, want none (no namespace-mismatch warning)", res.Problems)
+	}
+	// The body is reduced as written, which is what Snapshot does; only the
+	// key drops the namespace.
+	want := wantSnapshotObjects(t, files, "f.yaml")
+	want[0].Key = model.NewObjectKey("k8s:rbac.authorization.k8s.io/ClusterRole", "", "reader")
+	want[1].Key = model.NewObjectKey("k8s:core/Namespace", "", "dev")
+	wantObjectsEqual(t, res.Objects, want)
+}
+
+func TestPlainNamespaceMismatchMessage(t *testing.T) {
+	elsewhere := strings.ReplaceAll(testCM("other"), "namespace: default", "namespace: elsewhere")
+	files := testFiles("dir/m.yaml", testCM("same")+"---\n# why\n"+elsewhere)
+	res := testRender(t, nil, testRequest("dir", files...))
+	if len(res.Objects) != 2 || len(res.Problems) != 1 {
+		t.Fatalf("result = %d objects, problems %+v; want 2 and one warning", len(res.Objects), res.Problems)
+	}
+	want := model.Problem{
+		Reason:  model.ReasonNamespaceMismatch,
+		Subject: string(model.NewObjectKey("k8s:core/ConfigMap", "elsewhere", "other")),
+		Message: "object uses a namespace other than the destination in dir/m.yaml:8",
+		Origin:  testOrigin("dir/m.yaml", 8),
+	}
+	if got := res.Problems[0]; !reflect.DeepEqual(got, want) {
+		t.Errorf("warning = %+v (origin %+v), want %+v (origin %+v)", got, got.Origin, want, want.Origin)
+	}
+}
+
+func TestPlainFieldNamesAreExact(t *testing.T) {
+	cases := map[string]string{
+		"Kind":          "apiVersion: v1\nKind: ConfigMap\nmetadata: {name: x}\n",
+		"KIND":          "apiVersion: v1\nKIND: ConfigMap\nmetadata: {name: x}\n",
+		"ApiVersion":    "ApiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n",
+		"APIVersion":    "APIVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n",
+		"metadata.Name": "apiVersion: v1\nkind: ConfigMap\nmetadata: {Name: x}\n",
+		"Metadata":      "apiVersion: v1\nkind: ConfigMap\nMetadata: {name: x}\n",
+	}
+	for name, doc := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := testRender(t, nil, testRequest("", testFiles("f.yaml", doc)...))
+			wantProblem(t, res, model.ReasonRenderFailed,
+				"object without a valid apiVersion, kind or name in f.yaml:1", testOrigin("f.yaml", 1))
+		})
+	}
+}
+
+func TestPlainCapitalizedNamespaceIsNotANamespace(t *testing.T) {
+	req := testRequest("", testFiles("f.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, Namespace: prod}\n")...)
+	req.Namespace = "staging"
+	res := testRender(t, nil, req)
+	if len(res.Problems) != 0 {
+		t.Fatalf("problems = %+v, want none", res.Problems)
+	}
+	written := testFiles("f.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: staging}\n")
+	wantObjectsEqual(t, res.Objects, wantSnapshotObjects(t, written, "f.yaml"))
+}
+
+func TestPlainOtherCaseFieldDoesNotOverride(t *testing.T) {
+	// Each capitalized twin follows the real field, where a
+	// case-insensitive reader would let it win.
+	doc := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: default, Name: y, Namespace: prod}\n" +
+		"ApiVersion: example.com/v1\nKind: Widget\n"
+	res := testRender(t, nil, testRequest("", testFiles("f.yaml", doc)...))
+	if len(res.Problems) != 0 {
+		t.Fatalf("problems = %+v, want none", res.Problems)
+	}
+	want := []model.ObjectKey{model.NewObjectKey("k8s:core/ConfigMap", "default", "x")}
+	if got := testKeys(res.Objects); !reflect.DeepEqual(got, want) {
+		t.Errorf("keys = %v, want %v", got, want)
+	}
+}
+
+func TestPlainUniformlyIndentedManifest(t *testing.T) {
+	// Deployment from kubernetes.io/docs/concepts/workloads/controllers/deployment/,
+	// namespace added, every line indented by two spaces.
+	manifest := "  apiVersion: apps/v1\n  kind: Deployment\n  metadata:\n    name: nginx-deployment\n    namespace: default\n" +
+		"    labels:\n      app: nginx\n  spec:\n    replicas: 3\n    selector:\n      matchLabels:\n        app: nginx\n" +
+		"    template:\n      metadata:\n        labels:\n          app: nginx\n      spec:\n        containers:\n" +
+		"        - name: nginx\n          image: nginx:1.14.2\n          ports:\n          - containerPort: 80\n"
+	for name, content := range map[string]string{
+		"from the first line":        manifest,
+		"after blank lines":          "\n\n" + manifest,
+		"after white-space lines":    "    \n\t\n" + manifest,
+		"after a separator and note": "--- # note\n" + manifest,
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := testFiles("f.yaml", content)
+			res := testRender(t, nil, testRequest("", files...))
+			if len(res.Problems) != 0 {
+				t.Fatalf("problems = %+v", res.Problems)
+			}
+			// Snapshot keeps leading blank lines and YAML rejects a tab in
+			// one, so the oracle gets them empty: same lines, same meaning.
+			oracle := testFiles("f.yaml", strings.Replace(content, "\n\t\n", "\n\n", 1))
+			wantObjectsEqual(t, res.Objects, wantSnapshotObjects(t, oracle, "f.yaml"))
+		})
+	}
+}
+
+func TestPlainAPIVersionWithEmptyPart(t *testing.T) {
+	for _, api := range []string{"apps/", "/v1", "/"} {
+		t.Run(api, func(t *testing.T) {
+			doc := "apiVersion: " + api + "\nkind: ConfigMap\nmetadata: {name: x}\n"
+			res := testRender(t, nil, testRequest("", testFiles("f.yaml", doc)...))
+			wantProblem(t, res, model.ReasonRenderFailed,
+				"object without a valid apiVersion, kind or name in f.yaml:1", testOrigin("f.yaml", 1))
+		})
+	}
+}
+
+func TestPlainResultExactlyAtMessageLimit(t *testing.T) {
+	var parts []string
+	for i := range 20 {
+		parts = append(parts, fmt.Sprintf("apiVersion: v1\nkind: Namespace\nmetadata:\n  name: n%02d\n", i))
+	}
+	files := testFiles("f.yaml", strings.Join(parts, "---\n"))
+	want := wantSnapshotObjects(t, files, "f.yaml")
+	// A successful result without warnings: the objects and no Problems.
+	enc, err := json.Marshal(rpc.RenderResult{Objects: want})
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := len(enc)
+	if request := len("f.yaml") + len(files[0].Content); request >= size-1 {
+		t.Fatalf("request of %d bytes does not fit under the result limit %d", request, size-1)
+	}
+	limit := func(n int) func(*Options) { return func(o *Options) { o.MessageLimit = n } }
+
+	t.Run("at the limit", func(t *testing.T) {
+		res := testRender(t, limit(size), testRequest("", files...))
+		if len(res.Problems) != 0 {
+			t.Fatalf("problems = %+v, want a result of %d bytes accepted", res.Problems, size)
+		}
+		wantObjectsEqual(t, res.Objects, want)
+	})
+	t.Run("one byte over", func(t *testing.T) {
+		res := testRender(t, limit(size-1), testRequest("", files...))
+		wantProblem(t, res, model.ReasonRenderLimit, "result over the message size limit", nil)
+	})
+}
