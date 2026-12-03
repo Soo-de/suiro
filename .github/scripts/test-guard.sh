@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails a pull request that modifies, renames or deletes an existing Go test
-# file or anything under a testdata/ directory, or adds a Skip call, unless the
-# PR carries the test-change-approved label. New test files are always fine.
+# file, anything under a testdata/ directory or a shared test suite package
+# (storetest, apitest), or adds a Skip call, unless the PR carries the
+# test-change-approved label. New test files are always fine.
 #
 # Expected results come from outside the code (documentation examples,
 # netpol-analyzer, test cluster measurements), so a failing test is first assumed to be
@@ -12,7 +13,8 @@ set -euo pipefail
 base="${BASE:?BASE must be the pull request base commit}"
 approved="${APPROVED:-false}"
 
-touched="$(git diff --name-status "$base"...HEAD -- '*_test.go' ':(glob)**/testdata/**' |
+touched="$(git diff --name-status "$base"...HEAD -- '*_test.go' ':(glob)**/testdata/**' \
+	':(glob)**/internal/store/storetest/**' ':(glob)**/internal/api/apitest/**' |
 	awk '$1 ~ /^(M|D|R)/ { print $1 "\t" $2 }')"
 
 skips="$(git diff -U0 "$base"...HEAD -- '*.go' |
