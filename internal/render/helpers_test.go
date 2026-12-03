@@ -74,7 +74,7 @@ func testLoadTree(t *testing.T, dir string) []rpc.File {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(p) //nolint:gosec // fixture path walked from testdata
 		if err != nil {
 			return err
 		}
