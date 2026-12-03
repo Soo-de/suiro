@@ -10,4 +10,11 @@
 // (model.ReasonPolicyEnforcementUnknown), so no path is denied, no forbidden
 // or hygiene rule is checked and every finding is new. Sources of kind aws are
 // not read.
+//
+// The server's bundle mode (SUIRO_BUNDLE_DIR) analyzes every *.json bundle
+// file of one directory at startup and serves the API from the results; one
+// bad file stops the start. Each file is its own environment, named after the
+// file without .json. The bundle's cluster profile and rule set are kept and
+// its before side is dropped, so every finding is new. Nothing is persisted:
+// the analyses live in memory.
 package app

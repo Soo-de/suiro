@@ -29,6 +29,10 @@ bundles: ## Write each conformance scenario as a bundle file into bin/bundles/
 	rm -rf $(CURDIR)/bin/bundles
 	$(GO) test ./internal/conformance -run '^TestExportBundles$$' -count=1 -args -export-bundles=$(CURDIR)/bin/bundles
 
+.PHONY: serve
+serve: bundles ## Run the server in bundle mode on the conformance bundles
+	SUIRO_BUNDLE_DIR=$(CURDIR)/bin/bundles $(GO) run ./cmd/server
+
 .PHONY: test-race
 test-race: ## Run all tests with the race detector, as CI does
 	$(GO) test -race ./...
