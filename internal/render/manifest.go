@@ -35,7 +35,9 @@ type head struct {
 }
 
 // readHead reads the head by its exact field names, as Kubernetes does; a
-// field that is missing, differently cased or not a string is empty.
+// field that is missing, null or differently cased is empty. It fails when
+// one of the four holds a value that is not a string, as Kubernetes rejects
+// such an object whatever its scope.
 func readHead(raw []byte) (head, bool) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -43,17 +45,26 @@ func readHead(raw []byte) (head, bool) {
 	if err := dec.Decode(&obj); err != nil {
 		return head{}, false
 	}
+	valid := true
 	str := func(m map[string]any, k string) string {
-		s, _ := m[k].(string)
-		return s
+		switch v := m[k].(type) {
+		case nil:
+			return ""
+		case string:
+			return v
+		default:
+			valid = false
+			return ""
+		}
 	}
 	md, _ := obj["metadata"].(map[string]any)
-	return head{
+	h := head{
 		APIVersion: str(obj, "apiVersion"),
 		Kind:       str(obj, "kind"),
 		Name:       str(md, "name"),
 		Namespace:  str(md, "namespace"),
-	}, true
+	}
+	return h, valid
 }
 
 // assemble turns ms into reduced objects in order, with namespace defaulting
