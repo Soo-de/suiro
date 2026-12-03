@@ -4,6 +4,9 @@
 // hold no analysis logic. Analysis runs on the whole model; the filter
 // applies only to what a caller is shown.
 //
+// Until login exists the server is reachable only inside the cluster, so
+// handlers show every result unfiltered and owners stay empty.
+//
 // openapi.yaml (Spec) is the contract the server and the UI share: response
 // bodies are model types as they are, plus the envelope types of this
 // package. A change to either side changes the other with it.

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -40,7 +42,36 @@ type Options struct {
 	Log            *slog.Logger
 }
 
-// NewHandler returns the handler of the HTTP/JSON API.
+// NewHandler returns the handler of the HTTP/JSON API. It is one ServeMux, so
+// a later middleware wraps the whole API at this single point.
 func NewHandler(o Options) (http.Handler, error) {
-	panic("api: not implemented")
+	if o.Analyses == nil || o.Environments == nil || o.Explainer == nil || o.Log == nil || o.ExplainTimeout <= 0 {
+		return nil, errors.New("api: Analyses, Environments, Explainer and Log are required and ExplainTimeout must be positive")
+	}
+	h := &handler{o: o}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/reasons", h.listReasons)
+	mux.HandleFunc("GET /api/v1/environments", h.listEnvironments)
+	return mux, nil
+}
+
+type handler struct{ o Options }
+
+func (h *handler) listReasons(w http.ResponseWriter, r *http.Request) {
+	h.writeJSON(w, "listReasons", http.StatusOK, Reasons())
+}
+
+func (h *handler) listEnvironments(w http.ResponseWriter, r *http.Request) {
+	const op = "listEnvironments"
+	envs, err := h.o.Environments.Environments(r.Context())
+	if err != nil {
+		h.internalError(w, op, err)
+		return
+	}
+	items := slices.Clone(envs)
+	if items == nil {
+		items = []Environment{}
+	}
+	slices.SortFunc(items, func(a, b Environment) int { return cmp.Compare(a.Name, b.Name) })
+	h.writeJSON(w, op, http.StatusOK, EnvironmentList{Items: items})
 }
