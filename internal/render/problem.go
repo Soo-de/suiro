@@ -17,6 +17,7 @@ const (
 	msgNotObject       = "document is not an object"
 	msgInvalidHead     = "object without a valid apiVersion, kind or name"
 	msgDuplicateKey    = "two objects with the same key"
+	msgRendererFailed  = "renderer failed"
 	msgPathNotFound    = "source path not found"
 	msgFileTruncated   = "file sent truncated"
 	msgRequestTooBig   = "request over the message size limit"
