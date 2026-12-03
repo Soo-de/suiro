@@ -70,5 +70,6 @@ func (s *Service) Render(ctx context.Context, req rpc.RenderRequest) (rpc.Render
 	if size > s.opts.MessageLimit {
 		return failed(req.Source, fail(model.ReasonRenderLimit, msgRequestTooBig, "", 0)), nil
 	}
-	return run(req, limits{objects: s.opts.ObjectLimit, message: s.opts.MessageLimit}), nil
+	l := limits{objects: s.opts.ObjectLimit, message: s.opts.MessageLimit, expectations: s.opts.ExpectationsLimit}
+	return run(req, l), nil
 }

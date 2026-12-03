@@ -43,9 +43,7 @@ func TestPlainReadsFixtureTreeInPathOrder(t *testing.T) {
 	}
 	t.Run("root", func(t *testing.T) {
 		res := testRender(t, nil, testRequest("", files...))
-		if len(res.Problems) != 0 {
-			t.Fatalf("problems = %+v", res.Problems)
-		}
+		wantInvalidExpectations(t, res.Problems, "suiro-expectations.yaml", "expectations file does not parse", 2)
 		wantObjectsEqual(t, res.Objects, wantSnapshotObjects(t, files, all...))
 	})
 	t.Run("root with dot", func(t *testing.T) {
@@ -62,11 +60,13 @@ func TestPlainReadsFixtureTreeInPathOrder(t *testing.T) {
 		res := testRender(t, nil, testRequest("k8s", files...))
 		wantObjectsEqual(t, res.Objects, wantSnapshotObjects(t, files, all[:5]...))
 	})
-	t.Run("expectations file at the top of Path is not read", func(t *testing.T) {
+	t.Run("expectations file at the top of Path is not a manifest", func(t *testing.T) {
 		res := testRender(t, nil, testRequest("k8s/sub", files...))
-		if len(res.Problems) != 0 || len(res.Objects) != 0 {
-			t.Errorf("result = %+v, want nothing", res)
+		if len(res.Objects) != 0 {
+			t.Errorf("objects = %v, want none", testKeys(res.Objects))
 		}
+		wantInvalidExpectations(t, res.Problems, "k8s/sub/suiro-expectations.yaml",
+			"expectations file does not parse", 3)
 	})
 }
 
@@ -101,9 +101,7 @@ func TestPlainSkipsOtherFiles(t *testing.T) {
 		"suiro-expectations.yml", testCM("yml-is-a-manifest"),
 	)
 	res := testRender(t, nil, testRequest("", files...))
-	if len(res.Problems) != 0 {
-		t.Fatalf("problems = %+v", res.Problems)
-	}
+	wantInvalidExpectations(t, res.Problems, "suiro-expectations.yaml", "expectations file does not parse", 1)
 	var names []string
 	for _, o := range res.Objects {
 		names = append(names, string(o.Key))
@@ -361,12 +359,17 @@ func TestPlainTruncatedFiles(t *testing.T) {
 		}
 	})
 	t.Run("ignored", func(t *testing.T) {
-		for _, p := range []string{"dir/image.png", "dir/data.bin", "dir/suiro-expectations.yaml", "outside/big.yaml", "top.yaml"} {
+		for _, p := range []string{"dir/image.png", "dir/data.bin", "outside/big.yaml", "top.yaml"} {
 			res := testRender(t, nil, testRequest("dir", ok, trunc(p)))
 			if len(res.Problems) != 0 || len(res.Objects) != 1 {
 				t.Errorf("%s: result = %d objects, problems %+v; want one object and none", p, len(res.Objects), res.Problems)
 			}
 		}
+	})
+	t.Run("expectations file at the top of Path", func(t *testing.T) {
+		const p = "dir/suiro-expectations.yaml"
+		res := testRender(t, nil, testRequest("dir", ok, trunc(p)))
+		wantProblem(t, res, model.ReasonRenderLimit, "file sent truncated in "+p, &model.Origin{Source: testSource, File: p})
 	})
 	t.Run("at the root every manifest counts", func(t *testing.T) {
 		res := testRender(t, nil, testRequest("", ok, trunc("top.yaml")))

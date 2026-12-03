@@ -25,10 +25,16 @@ const (
 	msgTooManyObjects  = "more objects than the snapshot object limit"
 	msgNumberTooLarge  = "number beyond 2^53 in a kept field"
 	msgNamespaceOther  = "object uses a namespace other than the destination"
+
+	msgExpectationsParse     = "expectations file does not parse"
+	msgExpectationsHeader    = "expectations file has another apiVersion or kind"
+	msgExpectationsLimit     = "expectations file has more entries than the limit"
+	msgExpectationsNoName    = "expectations entry without a name"
+	msgExpectationsDuplicate = "two expectations entries with the same name"
 )
 
 // failure is a content problem: it ends the job with one input-level
-// Problem. file is empty and line 0 when no location is known.
+// Problem, or makes the expectations file invalid. file is empty and line 0 when no location is known.
 type failure struct {
 	reason model.ReasonCode
 	kind   string
