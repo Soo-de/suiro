@@ -2,7 +2,9 @@ package api_test
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -111,5 +113,29 @@ func TestListEnvironmentsListerErrorIs500(t *testing.T) {
 	log := s.log.String()
 	if !strings.Contains(log, handlerBackendFailure().Error()) || !strings.Contains(log, "operation=listEnvironments") {
 		t.Errorf("log = %q", log)
+	}
+}
+
+func TestListEnvironmentsLeavesListerDataAlone(t *testing.T) {
+	envs := []api.Environment{{Name: "staging"}, {Name: "lab"}, {Name: "prod"}}
+	s := newHandlerSetup(t, handlerLister{envs: envs})
+	handlerGet(t, s.h, "listEnvironments", "/api/v1/environments")
+	for i, want := range []string{"staging", "lab", "prod"} {
+		if envs[i].Name != want {
+			t.Errorf("lister slice reordered: index %d = %q, want %q", i, envs[i].Name, want)
+		}
+	}
+}
+
+func TestHandlerRoutesAnswerGETOnly(t *testing.T) {
+	s := newHandlerSetup(t, handlerLister{})
+	for _, target := range []string{"/api/v1/reasons", "/api/v1/environments", fmt.Sprintf("/api/v1/analyses/%d", s.lab)} {
+		t.Run(target, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			s.h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, target, nil))
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("POST status = %d, want 405", rec.Code)
+			}
+		})
 	}
 }
