@@ -13,7 +13,9 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 )
 
-// AnalysisReader reads stored analyses.
+// AnalysisReader reads stored analyses. Analysis and Paths return an error
+// wrapping store.ErrNotFound for an unknown id, which the handlers answer
+// with 404; any other error is a 500.
 type AnalysisReader interface {
 	Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error)
 	Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error)
@@ -35,11 +37,16 @@ var ErrExplainUnavailable = errors.New("api: the inputs behind the analysis can 
 
 // Options are what NewHandler needs; every field is required.
 type Options struct {
-	Analyses       AnalysisReader
-	Environments   EnvironmentLister
-	Explainer      Explainer
+	// Analyses is where analyses and their paths are read from.
+	Analyses AnalysisReader
+	// Environments supplies the list listEnvironments returns.
+	Environments EnvironmentLister
+	// Explainer computes the detail getPathDetail returns.
+	Explainer Explainer
+	// ExplainTimeout bounds one Explain call; it must be positive.
 	ExplainTimeout time.Duration
-	Log            *slog.Logger
+	// Log receives the errors behind 500 responses.
+	Log *slog.Logger
 }
 
 // NewHandler returns the handler of the HTTP/JSON API. It is one ServeMux, so
@@ -53,6 +60,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/reasons", h.listReasons)
 	mux.HandleFunc("GET /api/v1/environments", h.listEnvironments)
 	mux.HandleFunc("GET /api/v1/analyses/{id}", h.getAnalysis)
+	mux.HandleFunc("GET /api/v1/analyses/{id}/paths", h.listPaths)
 	return mux, nil
 }
 
