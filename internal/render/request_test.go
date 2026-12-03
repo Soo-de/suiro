@@ -221,3 +221,47 @@ func TestRenderDoesNotModifyRequest(t *testing.T) {
 		t.Errorf("request changed by Render: %+v", req)
 	}
 }
+
+func TestRenderFilePathDot(t *testing.T) {
+	// "." is the repository root, which is never a file.
+	cases := map[string][]rpc.File{
+		"alone":             testFiles(".", testConfigMap),
+		"beside a file":     testFiles("ok.yaml", testConfigMap, ".", testConfigMap),
+		"not a manifest":    testFiles(".", "text", "ok.yaml", testConfigMap),
+		"sent as truncated": {{Path: ".", Truncated: true}},
+	}
+	for name, files := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := testRender(t, nil, testRequest("", files...))
+			wantProblem(t, res, model.ReasonRenderFailed, "invalid file path in the request", nil)
+		})
+	}
+}
+
+func TestRenderRequestChecksComeBeforeKind(t *testing.T) {
+	// Request size, tree and Path are all checked before the kind, so a
+	// kind that is not rendered never hides their Problem.
+	for _, kind := range []model.RenderKind{model.RenderHelm, model.RenderKustomize, "jsonnet"} {
+		request := func(path string, files ...rpc.File) rpc.RenderRequest {
+			req := testRequest(path, files...)
+			req.Kind = kind
+			if kind == model.RenderHelm {
+				req.Helm = &model.HelmSource{}
+			}
+			return req
+		}
+		t.Run(string(kind)+"/missing path", func(t *testing.T) {
+			res := testRender(t, nil, request("nowhere", testFiles("a.yaml", testConfigMap)...))
+			wantProblem(t, res, model.ReasonSourcePathMissing, "source path not found", nil)
+		})
+		t.Run(string(kind)+"/duplicate file", func(t *testing.T) {
+			res := testRender(t, nil, request("", testFiles("a.yaml", testConfigMap, "a.yaml", testConfigMap)...))
+			wantProblem(t, res, model.ReasonRenderFailed, "invalid file path in the request", nil)
+		})
+		t.Run(string(kind)+"/over the request size", func(t *testing.T) {
+			limit := func(o *Options) { o.MessageLimit = 10 }
+			res := testRender(t, limit, request("", testFiles("a.yaml", testConfigMap)...))
+			wantProblem(t, res, model.ReasonRenderLimit, "request over the message size limit", nil)
+		})
+	}
+}
