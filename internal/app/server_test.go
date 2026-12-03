@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -536,6 +538,114 @@ func TestBundleModeConcurrentDetail(t *testing.T) {
 		}
 		if !bytes.Equal(bodies[i], bodies[0]) {
 			t.Errorf("request %d: body differs:\n%s\n%s", i, bodies[i], bodies[0])
+		}
+	}
+}
+
+func TestBundleModeExplainUsesTheServerForm(t *testing.T) {
+	// Core refuses to compare this before side (no ID, failed), so explaining
+	// the bundle as it was read would fail.
+	before := &model.Analysis{
+		Kind: model.AnalysisBaseline, Environment: "lab", Status: model.AnalysisFailed,
+		SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion,
+	}
+	for name, builder := range map[string]*testutil.Bundle{
+		"baseline":     testValidBuilder(t),
+		"pull request": testValidBuilder(t).PullRequest(testPullRequest),
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := builder.Profile(testutil.LabProfile()).Before(before).Build(t)
+			srv, log := testServerStart(t, testServerFS(t, map[string]model.Bundle{"old.json": b}))
+			id := testServerLoadedID(t, log, "old.json")
+			p := testServerPairPaths(t, srv, id)[0]
+			var d model.PathDetail
+			testServerGet(t, srv, "getPathDetail", testServerDetailURL(id, p.Key), &d)
+			if d.Key != p.Key || d.Verdict != p.Verdict {
+				t.Errorf("detail %s %s, listed %s %s", d.Key, d.Verdict, p.Key, p.Verdict)
+			}
+		})
+	}
+}
+
+// A mounted ConfigMap holds each file as a symlink through the ..data
+// symlink into a timestamped directory.
+func TestBundleModeLoadsSymlinkedFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "..2026_data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data := testMarshal(t, testValidBundle(t))
+	if err := os.WriteFile(filepath.Join(dir, "..2026_data", "a.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{
+		"..data": "..2026_data",
+		"a.json": filepath.Join("..data", "a.json"),
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := &testServerLog{}
+	h, err := bundleHandler(context.Background(), os.DirFS(dir), log.logger())
+	if err != nil {
+		t.Fatalf("bundleHandler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	if got := testServerEnvironmentNames(testServerEnvironments(t, srv)); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("environments %v, want [a]", got)
+	}
+	testServerSummary(t, srv, testServerLoadedID(t, log, "a.json"))
+}
+
+func TestBundleModeKeepsDotsInEnvironmentNames(t *testing.T) {
+	srv, _ := testServerStart(t, testServerFS(t, map[string]model.Bundle{
+		"lab.v1.json": testValidBundle(t),
+		"lab.v2.json": testValidBundle(t),
+	}))
+	got := testServerEnvironmentNames(testServerEnvironments(t, srv))
+	if !slices.Equal(got, []string{"lab.v1", "lab.v2"}) {
+		t.Errorf("environments %v, want [lab.v1 lab.v2]", got)
+	}
+}
+
+func TestBundleModeIgnoresUpperCaseSuffix(t *testing.T) {
+	fsys := testServerFS(t, map[string]model.Bundle{"b.json": testValidBundle(t)})
+	fsys["A.JSON"] = &fstest.MapFile{Data: []byte("not a bundle")}
+	srv, log := testServerStart(t, fsys)
+	if got := testServerEnvironmentNames(testServerEnvironments(t, srv)); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("environments %v, want [b]", got)
+	}
+	if n := len(log.records(t, "analyzed bundle")); n != 1 {
+		t.Errorf("%d bundles analyzed, want 1", n)
+	}
+}
+
+func TestBundleModeBaselineRefMatchesTheAnalysis(t *testing.T) {
+	// One source left unread, with the input-level problem that says so.
+	partial := testValidBundle(t)
+	partial.Snapshots = partial.Snapshots[:1]
+	partial.Problems = []model.Problem{testProblem(model.ReasonSourceUnread, "shop/front")}
+	srv, _ := testServerStart(t, testServerFS(t, map[string]model.Bundle{
+		"done.json":    testValidBundle(t),
+		"partial.json": partial,
+	}))
+	want := map[string]model.AnalysisStatus{"done": model.AnalysisDone, "partial": model.AnalysisPartial}
+	envs := testServerEnvironments(t, srv)
+	if len(envs) != len(want) {
+		t.Fatalf("environments %v, want done and partial", testServerEnvironmentNames(envs))
+	}
+	for _, e := range envs {
+		if e.Baseline == nil || e.LatestAttempt != nil {
+			t.Fatalf("%s: baseline %v, latestAttempt %v, want a baseline only", e.Name, e.Baseline, e.LatestAttempt)
+		}
+		s := testServerSummary(t, srv, e.Baseline.ID)
+		if e.Baseline.Status != want[e.Name] || s.Status != want[e.Name] {
+			t.Errorf("%s: ref status %q, analysis status %q, want %q", e.Name, e.Baseline.Status, s.Status, want[e.Name])
+		}
+		if s.CreatedAt.IsZero() || !e.Baseline.CreatedAt.Equal(s.CreatedAt) {
+			t.Errorf("%s: ref createdAt %v, analysis createdAt %v", e.Name, e.Baseline.CreatedAt, s.CreatedAt)
 		}
 	}
 }
