@@ -32,7 +32,7 @@ func ParseRepoURL(s string) (Repo, error) {
 	}
 	host, err := parseHost(parts[0])
 	if err != nil {
-		return Repo{}, err
+		return Repo{}, fmt.Errorf("githubapp: repository URL: %w", err)
 	}
 	owner := parts[1]
 	name := strings.TrimSuffix(parts[2], ".git")
@@ -49,11 +49,11 @@ func ParseRepoURL(s string) (Repo, error) {
 func parseHost(h string) (string, error) {
 	name, port, hasPort := strings.Cut(h, ":")
 	if name == "" {
-		return "", fmt.Errorf("githubapp: repository URL has no host")
+		return "", fmt.Errorf("no host")
 	}
 	for _, r := range name {
 		if !isAlnum(r) && r != '.' && r != '-' {
-			return "", fmt.Errorf("githubapp: repository URL has an invalid host")
+			return "", fmt.Errorf("invalid host %q", name)
 		}
 	}
 	name = strings.ToLower(name)
@@ -62,7 +62,7 @@ func parseHost(h string) (string, error) {
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return "", fmt.Errorf("githubapp: repository URL has an invalid port")
+		return "", fmt.Errorf("invalid port %q", port)
 	}
 	if n == 443 {
 		return name, nil

@@ -39,15 +39,16 @@ type Token struct {
 	Repository string // canonical repository URL, see Repo.URL
 	ExpiresAt  time.Time
 
-	// A pointer, so reflection-based printing shows an address, not the value.
+	// The value lives in a closure: reflection-based printing (fmt, slog's
+	// text handler) shows a function address at any depth and with any verb.
 	secret *tokenSecret
 }
 
-type tokenSecret struct{ value string }
+type tokenSecret struct{ value func() string }
 
 // NewToken returns a Token holding value.
 func NewToken(value, repository string, expiresAt time.Time) Token {
-	return Token{Repository: repository, ExpiresAt: expiresAt, secret: &tokenSecret{value}}
+	return Token{Repository: repository, ExpiresAt: expiresAt, secret: &tokenSecret{func() string { return value }}}
 }
 
 // Value returns the credential, or "" for the zero Token.
@@ -55,7 +56,7 @@ func (t Token) Value() string {
 	if t.secret == nil {
 		return ""
 	}
-	return t.secret.value
+	return t.secret.value()
 }
 
 // String omits the value.
