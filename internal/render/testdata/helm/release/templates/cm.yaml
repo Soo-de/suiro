@@ -1,0 +1,4 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-r{{ .Release.Revision }}-{{ .Release.IsInstall }}-{{ .Release.IsUpgrade }}
