@@ -11,10 +11,14 @@ import (
 
 	"github.com/Soo-de/suiro/internal/app"
 	"github.com/Soo-de/suiro/internal/config"
+	"github.com/Soo-de/suiro/internal/render"
 	"github.com/Soo-de/suiro/internal/telemetry"
 )
 
 func main() {
+	// The renderer starts its workers by re-executing this program.
+	render.WorkerMain()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
