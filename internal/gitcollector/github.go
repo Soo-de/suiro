@@ -161,6 +161,49 @@ func transportError(op string, err error) error {
 	return fmt.Errorf("gitcollector: %s: %w", op, err)
 }
 
+// download opens the .tar.gz of commit sha; the caller closes it. GitHub
+// answers with a redirect to the archive's host, which is fetched by hand,
+// once, with no credentials: the token belongs to the API alone.
+func (r *Reader) download(ctx context.Context, t target, sha string) (io.ReadCloser, error) {
+	const op = "download archive"
+	apiPath := "/repos/" + t.repo.Owner + "/" + t.repo.Name + "/tarball/" + sha
+	resp, err := r.do(ctx, t, call{op: op, path: "/tarball/" + sha, accept: "application/vnd.github+json", identity: true, follow: true})
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		return resp.Body, nil
+	}
+	loc := resp.Header.Get("Location")
+	_ = resp.Body.Close()
+	if loc == "" {
+		return nil, errors.New("gitcollector: archive download: redirect without a location")
+	}
+	base, err := url.Parse(r.api + apiPath)
+	if err != nil {
+		return nil, errors.New("gitcollector: archive download: bad API URL")
+	}
+	u, err := base.Parse(loc)
+	if err != nil || u.Host == "" || u.User != nil || !(u.Scheme == "https" || u.Scheme == "http" && isLoopback(u.Hostname())) {
+		return nil, errors.New("gitcollector: archive download: redirect to a location that is not an https URL")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, transportError(op, err)
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept-Encoding", "identity")
+	next, err := r.hc.Do(req)
+	if err != nil {
+		return nil, transportError(op, err)
+	}
+	if next.StatusCode != http.StatusOK {
+		_ = next.Body.Close()
+		return nil, fmt.Errorf("gitcollector: archive download answered %d", next.StatusCode)
+	}
+	return next.Body, nil
+}
+
 // escapeRef path-escapes each "/"-separated segment of a branch or tag
 // name; false for an empty, "." or ".." segment, which names nothing.
 func escapeRef(ref string) (string, bool) {

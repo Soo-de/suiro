@@ -3,6 +3,7 @@ package gitcollector
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -22,8 +23,6 @@ var (
 	ErrRevisionNotFound = errors.New("gitcollector: target revision not found")
 	// ErrReadTimeout: the GitHub calls of one read outlasted ReaderConfig.ReadTimeout.
 	ErrReadTimeout = errors.New("gitcollector: read timed out")
-
-	errNotImplemented = errors.New("gitcollector: not implemented")
 )
 
 // ReaderConfig configures a Reader.
@@ -211,7 +210,7 @@ func (r *Reader) read(ctx context.Context, src model.Source, t target, sha strin
 	if len(out.stop) > 0 {
 		return r.snapshot(src, sha, started, nil, out.stop)
 	}
-	return model.Snapshot{}, errNotImplemented
+	return r.finish(ctx, src, sha, started, out.files)
 }
 
 // fetch lists the tree and applies the stops that need no content, in the
@@ -248,7 +247,65 @@ func (r *Reader) fetch(ctx context.Context, t target, src model.Source, sha stri
 	if ix.pathBytes() > r.messageLimit {
 		return stop(model.ReasonRenderLimit, msgRequestTooBig)
 	}
-	return outcome{}, errNotImplemented
+	body, err := r.download(ctx, t, sha)
+	if err != nil {
+		return outcome{}, err
+	}
+	defer body.Close()
+	entries, stop2, err := readArchive(body, list, archiveSpec{
+		source:       src.ID,
+		rules:        ix.cr,
+		archiveLimit: r.archiveLimit,
+		messageLimit: r.messageLimit,
+	})
+	if err != nil {
+		return outcome{}, err
+	}
+	if len(stop2) > 0 {
+		return outcome{stop: stop2}, nil
+	}
+	files, err := Files(entries, rules)
+	if err != nil {
+		return outcome{}, err
+	}
+	if files.Blocked {
+		return outcome{stop: files.Problems}, nil
+	}
+	return outcome{files: files}, nil
+}
+
+// finish renders the files of a read that found no input-level problem and
+// assembles the snapshot. A result over the object limit or the message
+// size limit is published as that problem alone.
+func (r *Reader) finish(ctx context.Context, src model.Source, sha string, started time.Time, files FileSet) (model.Snapshot, error) {
+	res, err := r.renderer.Render(ctx, rpc.RenderRequest{
+		Source:    src.ID,
+		Kind:      src.Git.Render,
+		Path:      src.Git.Path,
+		Namespace: src.Git.Namespace,
+		Helm:      src.Git.Helm,
+		Files:     files.Files,
+	})
+	if err != nil {
+		return model.Snapshot{}, fmt.Errorf("gitcollector: render: %w", err)
+	}
+	limit := func(msg string) (model.Snapshot, error) {
+		return r.snapshot(src, sha, started, nil, []model.Problem{sourceProblem(src.ID, model.ReasonSnapshotLimit, msg)})
+	}
+	if len(res.Objects) > r.objectLimit {
+		return limit(msgTooManyObjects)
+	}
+	problems := append(slices.Clone(res.Problems), files.Problems...)
+	s, err := r.snapshot(src, sha, started, res.Objects, problems)
+	if err != nil {
+		return model.Snapshot{}, err
+	}
+	if b, err := json.Marshal(s); err != nil {
+		return model.Snapshot{}, fmt.Errorf("gitcollector: snapshot: %w", err)
+	} else if len(b) > r.messageLimit {
+		return limit(msgSnapshotTooBig)
+	}
+	return s, nil
 }
 
 // snapshot assembles the snapshot of a complete read: Objects sorted by key
@@ -270,6 +327,11 @@ func (r *Reader) snapshot(src model.Source, sha string, started time.Time, objec
 	if len(objects) > 0 {
 		s.Objects = slices.Clone(objects)
 		slices.SortStableFunc(s.Objects, func(a, b model.Object) int { return cmp.Compare(a.Key, b.Key) })
+		for i := 1; i < len(s.Objects); i++ {
+			if s.Objects[i].Key == s.Objects[i-1].Key {
+				return model.Snapshot{}, errors.New("gitcollector: render: two objects with the same key")
+			}
+		}
 	}
 	digest, err := model.ComputeDigest(s)
 	if err != nil {
