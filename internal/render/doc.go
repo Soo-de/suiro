@@ -30,6 +30,11 @@
 // value files, dependencies the chart does not hold, library charts and a
 // kubeVersion that excludes that version. Helm's error text is never kept.
 //
+// Mapping keys are read as sigs.k8s.io/yaml reads them (YAML 1.1). Two keys of
+// one mapping that read as the same key, one brought in by a "<<" merge
+// included, fail a manifest's job and make an expectations file invalid, so the
+// conversion never picks one of them at random.
+//
 // A job's worker is this program started again (WorkerMain), with only HOME
 // and TMPDIR in its environment, both naming a 0700 directory that is removed
 // with the job, and in a process group that is killed with it. Settings and
