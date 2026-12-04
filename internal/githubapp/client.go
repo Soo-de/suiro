@@ -31,7 +31,7 @@ type Config struct {
 	AppID      string           // JWT "iss" (client ID or numeric app ID, sent as a JSON string); required
 	Signer     Signer           // required
 	APIURL     string           // "" = https://api.github.com; GHES "https://HOST/api/v3"; https only, http only for a loopback host
-	Host       string           // host[:port] that repository URLs must name; "" = "github.com"
+	Host       string           // host[:port] that repository URLs must name; "" = "github.com"; normalized like a repository host
 	HTTPClient *http.Client     // nil = 30 s timeout; redirects are never followed
 	Now        func() time.Time // nil = time.Now
 }
@@ -71,12 +71,16 @@ func NewClient(cfg Config) (*Client, error) {
 		appID:  cfg.AppID,
 		signer: cfg.Signer,
 		api:    api,
-		host:   strings.ToLower(cfg.Host),
 		now:    cfg.Now,
 		cache:  map[cacheKey]Token{},
 	}
-	if c.host == "" {
-		c.host = defaultHost
+	host := cfg.Host
+	if host == "" {
+		host = defaultHost
+	}
+	// Same rules as the host of a repository URL, so the two compare equal.
+	if c.host, err = parseHost(host); err != nil {
+		return nil, fmt.Errorf("githubapp: Config.Host: %w", err)
 	}
 	if c.now == nil {
 		c.now = time.Now
