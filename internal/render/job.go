@@ -43,11 +43,16 @@ func build(req rpc.RenderRequest, entryLimit int) ([]model.Object, []model.Probl
 	if f != nil {
 		return nil, nil, f
 	}
-	// Kustomize and Helm are unsupported until their parts land.
-	if req.Kind != model.RenderPlain {
+	var ms []manifest
+	switch req.Kind {
+	case model.RenderPlain:
+		ms, f = plainManifests(t, dir)
+	case model.RenderKustomize:
+		ms, f = kustomizeManifests(t, dir)
+	default:
+		// Helm and Jsonnet are unsupported until their parts land.
 		return nil, nil, fail(model.ReasonRenderFailed, msgUnsupportedKind, "", 0)
 	}
-	ms, f := plainManifests(t, dir)
 	if f != nil {
 		return nil, nil, f
 	}
