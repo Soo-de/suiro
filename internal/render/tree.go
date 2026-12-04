@@ -3,6 +3,7 @@ package render
 import (
 	"path"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/rpc"
@@ -15,8 +16,10 @@ type tree struct {
 }
 
 // newTree checks every path of files and indexes them. It fails when a path
-// is empty, ".", absolute, not clean, has a ".." segment, repeats, or is both a
-// file and the directory of another file. The path is never quoted.
+// is empty, ".", absolute, not valid UTF-8 (proto3 strings must be, so gRPC
+// mode and in-process mode give the same result), not clean, has a ".."
+// segment, repeats, or is both a file and the directory of another file. The
+// path is never quoted.
 func newTree(files []rpc.File) (*tree, *failure) {
 	t := &tree{files: make(map[string]rpc.File, len(files)), dirs: map[string]struct{}{}}
 	bad := func() (*tree, *failure) {
@@ -24,7 +27,7 @@ func newTree(files []rpc.File) (*tree, *failure) {
 	}
 	for _, f := range files {
 		p := f.Path
-		if p == "" || p == "." || strings.HasPrefix(p, "/") || path.Clean(p) != p || hasDotDot(p) {
+		if p == "" || p == "." || !utf8.ValidString(p) || strings.HasPrefix(p, "/") || path.Clean(p) != p || hasDotDot(p) {
 			return bad()
 		}
 		if _, dup := t.files[p]; dup {
