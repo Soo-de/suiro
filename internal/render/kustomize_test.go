@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -947,4 +948,79 @@ func TestKustomizeRefusesFlowConfigEntry(t *testing.T) {
 		wantProblem(t, testRender(t, nil, req), model.ReasonRenderFailed,
 			"kustomize build failed in "+file, testOrigin(file, 0))
 	})
+}
+
+// Round 5: the scan follows every local entry that resolves inside the root,
+// whatever chain it is on, because the library walks fields in its own order.
+// In the first two trees the library reaches lib first (bases are appended
+// after resources, components are built after resources): with a local entry
+// it fails on lib's content, with the remote entry it would reach the git
+// clone path. In the third tree it fails with "cycle detected". Either way the
+// build fails; the refusal that is named tells the remote entry apart.
+func TestKustomizeRefusesSupersetScan(t *testing.T) {
+	const remoteLib = "resources:\n  - github.com/org/repo//x?ref=v1\n"
+	t.Run("bases then resources", func(t *testing.T) {
+		// lib/x -> d -> lib: lib is above lib/x, which is on the chain.
+		req := testKustApp(
+			"app/kustomization.yaml", "bases:\n  - ../lib/x\nresources:\n  - ../d\n",
+			"lib/x/kustomization.yaml", "resources:\n  - ../../d\n",
+			"d/kustomization.yaml", "resources:\n  - ../lib\n",
+			"lib/kustomization.yaml", remoteLib)
+		wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+			"remote resource in lib/kustomization.yaml:2", testOrigin("lib/kustomization.yaml", 2))
+	})
+	t.Run("components then resources", func(t *testing.T) {
+		req := testKustApp(
+			"app/kustomization.yaml", "components:\n  - ../lib/x\nresources:\n  - ../d\n",
+			"lib/x/kustomization.yaml", "apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\nresources:\n  - ../../d\n",
+			"d/kustomization.yaml", "resources:\n  - ../lib\n",
+			"lib/kustomization.yaml", remoteLib)
+		wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+			"remote resource in lib/kustomization.yaml:2", testOrigin("lib/kustomization.yaml", 2))
+	})
+	t.Run("directory the library refuses as above the chain", func(t *testing.T) {
+		// app -> b -> the repository root: the root is above app and b.
+		req := testKustApp(
+			"app/kustomization.yaml", "resources:\n  - ../b\n",
+			"b/kustomization.yaml", "resources:\n  - ..\n",
+			"kustomization.yaml", remoteLib)
+		wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+			"remote resource in kustomization.yaml:2", testOrigin("kustomization.yaml", 2))
+	})
+}
+
+func TestKustomizeRenderIsDeterministic(t *testing.T) {
+	for name, req := range map[string]rpc.RenderRequest{
+		"objects": testKustApp("app/kustomization.yaml", "resources:\n  - cm.yaml\n", "app/cm.yaml", testKustCM),
+		"problem": testKustApp(
+			"app/kustomization.yaml", "bases:\n  - ../lib/x\nresources:\n  - ../d\n",
+			"lib/x/kustomization.yaml", "resources:\n  - ../../d\n",
+			"d/kustomization.yaml", "resources:\n  - ../lib\n",
+			"lib/kustomization.yaml", "resources:\n  - github.com/org/repo//x?ref=v1\n"),
+		"two findings": testKustApp(
+			"app/kustomization.yaml", "resources:\n  - ../a\n  - ../b\n",
+			"a/kustomization.yaml", "resources:\n  - https://example.com/a\n",
+			"b/kustomization.yaml", "resources:\n  - https://example.com/b\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := testRender(t, nil, req)
+			second := testRender(t, nil, req)
+			if !reflect.DeepEqual(first, second) {
+				t.Errorf("results differ:\n%+v\n%+v", first, second)
+			}
+			if name == "two findings" {
+				wantProblem(t, first, model.ReasonRemoteResource,
+					"remote resource in a/kustomization.yaml:2", testOrigin("a/kustomization.yaml", 2))
+			}
+		})
+	}
+}
+
+// The library reads a mapping merged with `<<` (the oracle refuses the merged
+// helmCharts as inflation), so the line is that of the merged key.
+func TestKustomizeRefusesMergedKeyLine(t *testing.T) {
+	const file = "app/kustomization.yaml"
+	req := testKustApp(file, "namespace: x\n<<:\n  helmCharts:\n    - name: minecraft\n")
+	wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+		"Helm inflation in kustomize in "+file+":3", testOrigin(file, 3))
 }
