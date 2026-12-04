@@ -162,16 +162,17 @@ const (
 	msgMemoryLimit = "memory limit reached"
 
 	stderrLimit = 64 << 10
-	// oomLine is how the Go runtime reports that the system refused memory.
-	oomLine = "fatal error: runtime: out of memory"
+	// exitCrash is the exit code of a Go program that died of a runtime crash.
+	exitCrash = 2
 )
 
 // workerEnd is how one worker process ended.
 type workerEnd struct {
-	state    *os.ProcessState // nil if it never ran
-	timedOut bool             // the job's deadline passed
-	stdout   []byte           // at most MessageLimit+1 bytes
-	stderr   []byte           // at most stderrLimit bytes
+	exitCode int    // -1 if it never ran or a signal ended it
+	sigkill  bool   // a SIGKILL ended it
+	timedOut bool   // the job's deadline passed
+	stdout   []byte // at most MessageLimit+1 bytes
+	stderr   []byte // at most stderrLimit bytes
 }
 
 // runWorker runs one worker in dir to its end, with its process group killed.
@@ -185,14 +186,14 @@ func (s *Service) runWorker(ctx context.Context, dir string, req rpc.RenderReque
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return workerEnd{}
+		return workerEnd{exitCode: -1}
 	}
 
 	// Pdeathsig fires when the starting thread ends, so keep it until Wait.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := cmd.Start(); err != nil {
-		return workerEnd{timedOut: errors.Is(jobCtx.Err(), context.DeadlineExceeded)}
+		return workerEnd{exitCode: -1, timedOut: errors.Is(jobCtx.Err(), context.DeadlineExceeded)}
 	}
 	sent := make(chan struct{})
 	go func() {
@@ -209,7 +210,18 @@ func (s *Service) runWorker(ctx context.Context, dir string, req rpc.RenderReque
 	_ = killGroup(cmd.Process.Pid) // whatever the worker left behind
 	<-sent                         // req must not be read after Render returns
 
-	return workerEnd{state: cmd.ProcessState, timedOut: timedOut, stdout: stdout.b.Bytes(), stderr: stderr.b.Bytes()}
+	// Wait can fail before a state exists; that end is exit -1, no signal.
+	state := cmd.ProcessState
+	if state == nil {
+		return workerEnd{exitCode: -1, timedOut: timedOut, stdout: stdout.b.Bytes(), stderr: stderr.b.Bytes()}
+	}
+	return workerEnd{
+		exitCode: state.ExitCode(),
+		sigkill:  killedBySIGKILL(state),
+		timedOut: timedOut,
+		stdout:   stdout.b.Bytes(),
+		stderr:   stderr.b.Bytes(),
+	}
 }
 
 func (s *Service) settings(dir string) settings {
@@ -230,11 +242,7 @@ func (s *Service) classify(end workerEnd) (rpc.RenderResult, *failure) {
 		return rpc.RenderResult{}, fail(model.ReasonRenderLimit, kind, "", 0)
 	}
 	fits := len(end.stdout) <= s.opts.MessageLimit
-	code := -1
-	if end.state != nil {
-		code = end.state.ExitCode()
-	}
-	if code == exitOK && fits {
+	if end.exitCode == exitOK && fits {
 		if res, ok := decodeResult(end.stdout); ok {
 			if len(res.Objects) > s.opts.ObjectLimit {
 				return limit(msgTooManyObjects)
@@ -243,16 +251,30 @@ func (s *Service) classify(end workerEnd) (rpc.RenderResult, *failure) {
 		}
 	}
 	switch {
-	case end.timedOut || code == exitTimeout:
+	case end.timedOut || end.exitCode == exitTimeout:
 		return rpc.RenderResult{}, fail(model.ReasonRenderTimeout, msgTimeLimit, "", 0)
 	case !fits:
 		return limit(msgResultTooBig)
-	case code == exitMemory,
-		code == 2 && hasLine(end.stderr, oomLine),
-		end.state != nil && killedBySIGKILL(end.state): // the OOM killer
+	case end.exitCode == exitMemory, end.sigkill, // a SIGKILL not sent by the parent is the OOM killer's
+		end.exitCode == exitCrash && s.crashedOnMemory(end):
 		return limit(msgMemoryLimit)
 	}
 	return rpc.RenderResult{}, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
+}
+
+// crashedOnMemory reports whether a crashed worker ran into the memory limit:
+// the runtime said it ran out, or faulted outside any goroutine, which is how
+// a failed allocation inside the garbage collector shows. A Go panic prints the
+// signal inside brackets and indents further message lines, so it matches neither.
+func (s *Service) crashedOnMemory(end workerEnd) bool {
+	for l := range strings.SplitSeq(string(end.stderr), "\n") {
+		if l == "SIGSEGV: segmentation violation" ||
+			strings.HasPrefix(l, "fatal error:") &&
+				(strings.Contains(l, "out of memory") || strings.Contains(l, "cannot allocate memory")) {
+			return true
+		}
+	}
+	return false
 }
 
 // decodeResult reads b as exactly one result without unknown fields.
@@ -267,15 +289,6 @@ func decodeResult(b []byte) (rpc.RenderResult, bool) {
 		return rpc.RenderResult{}, false
 	}
 	return res, true
-}
-
-func hasLine(b []byte, line string) bool {
-	for l := range strings.SplitSeq(string(b), "\n") {
-		if l == line {
-			return true
-		}
-	}
-	return false
 }
 
 var (
