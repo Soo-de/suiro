@@ -388,7 +388,11 @@ func TestIsolationWorkerCommand(t *testing.T) {
 	}
 	env := slices.Clone(cmd.Env)
 	slices.Sort(env)
-	if want := []string{"HOME=" + dir, "TMPDIR=" + dir}; !slices.Equal(env, want) {
+	want := []string{"HOME=" + dir, "TMPDIR=" + dir}
+	if render.RaceEnabled {
+		want = []string{"GORACE=atexit_sleep_ms=0", "HOME=" + dir, "TMPDIR=" + dir}
+	}
+	if !slices.Equal(env, want) {
 		t.Errorf("Env = %q, want %q", env, want)
 	}
 	if cmd.Dir != dir {

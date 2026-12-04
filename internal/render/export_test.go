@@ -13,3 +13,6 @@ var DenyNetwork = denyNetwork
 
 // ErrNoNetwork is the error the network tripwires return.
 var ErrNoNetwork = errNoNetwork
+
+// RaceEnabled reports whether this is a race build.
+const RaceEnabled = raceEnabled

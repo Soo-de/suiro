@@ -101,6 +101,10 @@ func worker(stdin io.Reader, stdout io.Writer) int {
 func (s *Service) command(ctx context.Context, dir string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, s.executable, workerMarker) //nolint:gosec // this program itself
 	cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir}
+	if raceEnabled {
+		// The race runtime sleeps a second at every exit, and every job is a process.
+		cmd.Env = append(cmd.Env, "GORACE=atexit_sleep_ms=0")
+	}
 	cmd.Dir = dir
 	cmd.SysProcAttr = sysProcAttr()
 	cmd.Cancel = func() error {
