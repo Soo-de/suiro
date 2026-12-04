@@ -67,13 +67,18 @@ func readHead(raw []byte) (head, bool) {
 	return h, valid
 }
 
+// destination is the namespace of objects that name none.
+func destination(req rpc.RenderRequest) string {
+	if req.Namespace == "" {
+		return "default"
+	}
+	return req.Namespace
+}
+
 // assemble turns ms into reduced objects in order, with namespace defaulting
 // and mismatch warnings. The first content problem ends it.
 func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Problem, *failure) {
-	destination := req.Namespace
-	if destination == "" {
-		destination = "default"
-	}
+	destination := destination(req)
 	objects := []model.Object{}
 	var warnings []model.Problem
 	seen := map[model.ObjectKey]struct{}{}

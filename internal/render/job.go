@@ -49,8 +49,10 @@ func build(req rpc.RenderRequest, entryLimit int) ([]model.Object, []model.Probl
 		ms, f = plainManifests(t, dir)
 	case model.RenderKustomize:
 		ms, f = kustomizeManifests(t, dir)
+	case model.RenderHelm:
+		ms, f = helmManifests(req, t, dir)
 	default:
-		// Helm and Jsonnet are unsupported until their parts land.
+		// Jsonnet is unsupported.
 		return nil, nil, fail(model.ReasonRenderFailed, msgUnsupportedKind, "", 0)
 	}
 	if f != nil {
