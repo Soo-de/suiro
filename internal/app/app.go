@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/Soo-de/suiro/internal/config"
+	"github.com/Soo-de/suiro/internal/render"
 )
 
 // ErrNotImplemented marks a program whose wiring is not built yet.
@@ -51,9 +52,33 @@ func RunGitCollector(ctx context.Context, cfg config.GitCollector, log *slog.Log
 }
 
 // RunRenderer runs the service that renders untrusted manifests in isolation.
+// It serves rpc.Renderer over gRPC on cfg.GRPCAddr and returns nil once ctx is
+// done and serving has stopped. It errors before listening when the render
+// service cannot be built.
 func RunRenderer(ctx context.Context, cfg config.Renderer, log *slog.Logger) error {
 	log.InfoContext(ctx, "starting", "grpc_addr", cfg.GRPCAddr)
-	return ErrNotImplemented
+	svc, err := render.New(render.Options{
+		Timeout:           cfg.RenderTimeout,
+		MemoryLimit:       cfg.RenderMemory,
+		Workers:           cfg.RenderWorkers,
+		ObjectLimit:       cfg.ObjectLimit,
+		MessageLimit:      cfg.MessageLimit,
+		ExpectationsLimit: cfg.ExpectationsLimit,
+		Logger:            log,
+	})
+	if err != nil {
+		return fmt.Errorf("render service: %w", err)
+	}
+	srv, err := newRendererServer(svc, cfg)
+	if err != nil {
+		return err
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", cfg.GRPCAddr)
+	if err != nil {
+		return err
+	}
+	return serveGRPC(ctx, ln, srv, shutdownTimeout, log)
 }
 
 // RunCloudCollector runs the service that reads the AWS network.
