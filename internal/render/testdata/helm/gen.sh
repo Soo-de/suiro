@@ -21,3 +21,9 @@ t "$V" -f "$V/values-one.yaml" -f "$V/../shared/values.yaml" --set d=first --set
 	--set-string str=123 --set 'comma=x\,y' --set 'escaped=p\,q' --set 'list={a,b}' --set sub.enabled=true \
 	>"$H/values-set.golden.yaml"
 t "$H/functions" >"$H/functions.golden.yaml"
+# Review gaps: schema is not validated, release namespace and values, comment-only documents.
+t "$H/schema" >"$H/schema.golden.yaml"
+t "$H/relns" >"$H/relns.golden.yaml"
+h template web "$H/relns" --namespace team-a --kube-version 1.37.0 --skip-tests --skip-schema-validation >"$H/relns-team-a.golden.yaml"
+t "$H/release" >"$H/release.golden.yaml"
+t "$H/comments" >"$H/comments.golden.yaml"

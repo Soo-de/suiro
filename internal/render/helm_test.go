@@ -721,3 +721,115 @@ func TestHelmMissingDependencyLineByName(t *testing.T) {
 		})
 	}
 }
+
+// wantHelmGoldenObject is the one object of golden whose document holds
+// "kind:", for goldens that also hold comment-only documents.
+func wantHelmGoldenObject(t *testing.T, golden, dir string, line int) []model.Object {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "helm", golden)) //nolint:gosec // fixture path
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []model.Object
+	for _, doc := range strings.Split(string(raw), "---\n# Source: ")[1:] {
+		template, text, _ := strings.Cut(doc, "\n")
+		if !strings.Contains(text, "kind:") {
+			continue
+		}
+		_, rest, _ := strings.Cut(template, "/")
+		file := path.Join(dir, rest)
+		// The golden names no namespace; the request's is "default".
+		text = strings.Replace(text, "metadata:\n", "metadata:\n  namespace: default\n", 1)
+		obj := testutil.Snapshot(t, model.ReadKey{Source: testHelmSource}, file, text).Objects[0]
+		obj.Origin = model.Origin{Source: testHelmSource, File: file, Line: line}
+		out = append(out, obj)
+	}
+	if len(out) != 1 {
+		t.Fatalf("%s: %d objects, want 1", golden, len(out))
+	}
+	return out
+}
+
+// The cases below pin behaviours the charts' goldens show: the oracle ran
+// with --skip-schema-validation, and with --namespace default or team-a.
+
+func TestHelmValuesSchemaIsNotValidated(t *testing.T) {
+	// values.yaml gives a string where values.schema.json requires an integer.
+	req := testHelmRequest("charts/web", testHelmTree(t, "schema")...)
+	for i := range req.Files {
+		req.Files[i].Path = "charts/web/" + req.Files[i].Path
+	}
+	want := wantHelmGolden(t, "schema.golden.yaml", "charts/web", testHelmSource, "default",
+		map[string]int{"ConfigMap web-three": 1})
+	wantHelmObjects(t, req, want)
+}
+
+func TestHelmReleaseNamespace(t *testing.T) {
+	cases := map[string]struct {
+		namespace, golden, want string
+	}{
+		"request namespace":  {"team-a", "relns-team-a.golden.yaml", "team-a"},
+		"empty is default":   {"", "relns.golden.yaml", "default"},
+		"default is default": {"default", "relns.golden.yaml", "default"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			req := testHelmRequest("", testHelmTree(t, "relns")...)
+			req.Namespace = tc.namespace
+			want := wantHelmGolden(t, tc.golden, "", testHelmSource, tc.want,
+				map[string]int{"ConfigMap web-set": 1, "ConfigMap web-unset": 1})
+			wantHelmObjects(t, req, want)
+		})
+	}
+}
+
+func TestHelmReleaseValuesOfAFirstInstall(t *testing.T) {
+	req := testHelmRequest("", testHelmTree(t, "release")...)
+	want := wantHelmGolden(t, "release.golden.yaml", "", testHelmSource, "default",
+		map[string]int{"ConfigMap web-r1-true-false": 1})
+	wantHelmObjects(t, req, want)
+}
+
+func TestHelmCommentOnlyDocumentsAreSkipped(t *testing.T) {
+	// cm.yaml holds a comment on line 1, then comment-only documents around
+	// its object, which starts on line 6; gone.yaml renders only a comment.
+	req := testHelmRequest("", testHelmTree(t, "comments")...)
+	wantHelmObjects(t, req, wantHelmGoldenObject(t, "comments.golden.yaml", "", 6))
+}
+
+func TestHelmDefaultIgnoreRule(t *testing.T) {
+	// Helm's defaults ignore templates/.?*, so the truncated dot file is not read.
+	files := append(testHelmTree(t, "root"), rpc.File{Path: "templates/.notes.yaml", Truncated: true})
+	want := wantHelmGolden(t, "root.golden.yaml", "", testHelmSource, "default", map[string]int{"ConfigMap web-root": 2})
+	wantHelmObjects(t, testHelmRequest("", files...), want)
+}
+
+func TestHelmFailedSortNamesTheFirstTemplateInSortedOrder(t *testing.T) {
+	// Both templates are invalid; b is listed first, a sorts first.
+	files := []rpc.File{
+		{Path: "charts/web/templates/b.yaml", Content: []byte("a: 1\n\tc: 2\n")},
+		{Path: "charts/web/templates/a.yaml", Content: []byte(testHelmBadTab)},
+		{Path: "charts/web/Chart.yaml", Content: []byte(testHelmChart)},
+	}
+	const file = "charts/web/templates/a.yaml"
+	wantHelmProblem(t, testRender(t, nil, testHelmCase(files)), model.ReasonRenderFailed,
+		"invalid YAML in "+file+":3", file, 3)
+}
+
+func TestHelmErrorTokenThatNamesNoTemplate(t *testing.T) {
+	// A broken string given to tpl: the CLI's error starts with "template:
+	// shop/templates/x.yaml:4:11: executing ..." and carries the inner
+	// template's own name "gotpl" after it. The renderer places no location.
+	const head = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n"
+	cases := map[string]string{
+		"tpl syntax error":    head + "  name: {{ tpl \"{{ .Values.a.b }\" . }}\n",
+		"tpl execution error": head + "  name: {{ tpl \"{{ .Values.a.b }}\" . }}\n",
+	}
+	for name, tmpl := range cases {
+		t.Run(name, func(t *testing.T) {
+			files := testHelmFiles("templates/x.yaml", tmpl)
+			wantHelmProblem(t, testRender(t, nil, testHelmCase(files)), model.ReasonRenderFailed,
+				"template error in charts/web", "charts/web", 0)
+		})
+	}
+}
