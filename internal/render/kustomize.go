@@ -21,6 +21,11 @@ var kustomizationNames = []string{"kustomization.yaml", "kustomization.yml", "Ku
 
 var errTruncatedRead = errors.New("render: file sent truncated")
 
+// treeRoot is the directory the request's files sit under in the in-memory
+// file system, so a ".." that leaves the repository on a checkout leaves the
+// tree here too and finds nothing.
+const treeRoot = "/repo"
+
 // treeFS is an in-memory file system holding exactly the request's files, so
 // a build reads nothing else. A truncated file is empty; reading it fails and
 // records its path.
@@ -31,13 +36,13 @@ type treeFS struct {
 	hit       []string // truncated files read, in order
 }
 
-// newTreeFS copies every file of t into a file system rooted at "/", as sent:
-// a directory with two kustomization files fails the build, as it does in
-// kustomize.
+// newTreeFS copies every file of t into a file system under treeRoot, as
+// sent: a directory with two kustomization files fails the build, as it does
+// in kustomize.
 func newTreeFS(t *tree) (*treeFS, error) {
 	fs := &treeFS{FileSystem: filesys.MakeFsInMemory(), truncated: map[string]struct{}{}}
 	for p, f := range t.files {
-		abs := "/" + p
+		abs := path.Join(treeRoot, p)
 		if err := fs.MkdirAll(path.Dir(abs)); err != nil {
 			return nil, err
 		}
@@ -53,7 +58,10 @@ func newTreeFS(t *tree) (*treeFS, error) {
 
 // refuse records p when it is a truncated file and reports whether it is.
 func (fs *treeFS) refuse(p string) bool {
-	rel := strings.TrimPrefix(path.Clean("/"+p), "/")
+	rel, ok := strings.CutPrefix(path.Clean("/"+p), treeRoot+"/")
+	if !ok {
+		return false
+	}
 	if _, ok := fs.truncated[rel]; !ok {
 		return false
 	}
@@ -129,7 +137,7 @@ func kustomizeManifests(t *tree, dir string) ([]manifest, *failure) {
 	if err != nil {
 		return nil, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
 	}
-	if err := fs.WriteFile("/"+top, content); err != nil {
+	if err := fs.WriteFile(path.Join(treeRoot, top), content); err != nil {
 		return nil, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
 	}
 
@@ -137,7 +145,7 @@ func kustomizeManifests(t *tree, dir string) ([]manifest, *failure) {
 	opts.Reorder = krusty.ReorderOptionUnspecified
 	opts.LoadRestrictions = types.LoadRestrictionsRootOnly
 	opts.PluginConfig = types.DisabledPluginConfig()
-	resMap, err := krusty.MakeKustomizer(opts).Run(fs, "/"+dir)
+	resMap, err := krusty.MakeKustomizer(opts).Run(fs, path.Join(treeRoot, dir))
 	if p, ok := fs.firstTruncatedRead(); ok {
 		return nil, fail(model.ReasonRenderLimit, msgFileTruncated, p, 0)
 	}
