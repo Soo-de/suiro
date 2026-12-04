@@ -117,3 +117,71 @@ func resultToProto(r RenderResult) *suirov1.RenderResponse {
 		Problems: convertAll(r.Problems, problemToProto),
 	}
 }
+
+func renderKindToProto(k model.RenderKind) suirov1.RenderKind {
+	switch k {
+	case model.RenderPlain:
+		return suirov1.RenderKind_RENDER_KIND_PLAIN
+	case model.RenderKustomize:
+		return suirov1.RenderKind_RENDER_KIND_KUSTOMIZE
+	case model.RenderHelm:
+		return suirov1.RenderKind_RENDER_KIND_HELM
+	default:
+		return suirov1.RenderKind_RENDER_KIND_UNSPECIFIED
+	}
+}
+
+func helmToProto(h *model.HelmSource) *suirov1.HelmSource {
+	if h == nil {
+		return nil
+	}
+	return &suirov1.HelmSource{
+		ReleaseName: h.ReleaseName,
+		ValueFiles:  h.ValueFiles,
+		Parameters: convertAll(h.Parameters, func(p model.HelmParameter) *suirov1.HelmParameter {
+			return &suirov1.HelmParameter{Name: p.Name, Value: p.Value, ForceString: p.ForceString}
+		}),
+	}
+}
+
+func requestToProto(r RenderRequest) *suirov1.RenderRequest {
+	return &suirov1.RenderRequest{
+		SourceId:  string(r.Source),
+		Kind:      renderKindToProto(r.Kind),
+		Path:      r.Path,
+		Namespace: r.Namespace,
+		Helm:      helmToProto(r.Helm),
+		Files: convertAll(r.Files, func(f File) *suirov1.File {
+			return &suirov1.File{Path: f.Path, Content: f.Content, Truncated: f.Truncated}
+		}),
+	}
+}
+
+func objectFromProto(o *suirov1.Object) model.Object {
+	return model.Object{
+		Kind:   model.ObjectKind(o.GetKind()),
+		Key:    model.ObjectKey(o.GetKey()),
+		Origin: originFromProto(o.GetOrigin()),
+		Body:   o.GetBody(),
+	}
+}
+
+func problemFromProto(p *suirov1.Problem) model.Problem {
+	out := model.Problem{
+		Reason:  model.ReasonCode(p.GetReason()),
+		Subject: p.GetSubject(),
+		Message: p.GetMessage(),
+	}
+	if p.GetOrigin() != nil {
+		o := originFromProto(p.GetOrigin())
+		out.Origin = &o
+	}
+	return out
+}
+
+func resultFromProto(r *suirov1.RenderResponse) RenderResult {
+	return RenderResult{
+		Objects:  convertAll(r.GetObjects(), objectFromProto),
+		Problems: convertAll(r.GetProblems(), problemFromProto),
+	}
+}
