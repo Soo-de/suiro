@@ -26,6 +26,13 @@ const (
 	msgNumberTooLarge  = "number beyond 2^53 in a kept field"
 	msgNamespaceOther  = "object uses a namespace other than the destination"
 
+	msgNoKustomization = "no kustomization file"
+	msgKustomizeBuild  = "kustomize build failed"
+	msgRemoteResource  = "remote resource"
+	msgKustomizePlugin = "kustomize plugin"
+	msgKustomizeFunc   = "kustomize function"
+	msgKustomizeHelm   = "Helm inflation in kustomize"
+
 	msgExpectationsParse     = "expectations file does not parse"
 	msgExpectationsHeader    = "expectations file has another apiVersion or kind"
 	msgExpectationsLimit     = "expectations file has more entries than the limit"
