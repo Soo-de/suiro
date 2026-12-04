@@ -12,6 +12,13 @@
 // model.KubeIdentityFields, so Secret data and environment variables never
 // leave the renderer.
 //
+// Kustomize runs in the worker through the kustomize library, in memory over
+// exactly the request's files, with the original load restriction. Before the
+// build a scan of every reachable kustomization refuses remote resources,
+// Helm inflation, plugins and functions; a build that still tries the network
+// or a plugin fails the same way. Kustomize's own error text is never kept: a
+// failed build is one fixed-template Problem naming the top kustomization.
+//
 // A job's worker is this program started again (WorkerMain), with only HOME
 // and TMPDIR in its environment, both naming a 0700 directory that is removed
 // with the job, and in a process group that is killed with it. Settings and
