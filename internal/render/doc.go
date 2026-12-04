@@ -18,7 +18,7 @@
 // request go in on stdin and one JSON result comes out on stdout; without
 // one, the way the worker ended names the limit that ended it. Before reading
 // the request the worker shuts off its network (on Linux also by a seccomp
-// filter on IP sockets) and limits its memory and time. Of a crashed worker's
-// output only stack frames are logged, so tool text, panic messages and file
+// filter on every socket except Unix-domain ones, and on io_uring) and limits
+// its memory and time. Of a crashed worker's output only stack frames are logged, so tool text, panic messages and file
 // content reach neither a Problem nor a log line.
 package render
