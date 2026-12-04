@@ -1,10 +1,12 @@
 package gitcollector
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/githubapp"
@@ -134,7 +136,12 @@ func (r *Reader) network(ctx context.Context, fn func(context.Context) error) er
 // Read reads src's target branch (empty TargetRevision = "HEAD") at the
 // commit it resolves to now: a complete snapshot, or an error, never both.
 func (r *Reader) Read(ctx context.Context, src model.Source) (model.Snapshot, error) {
-	return model.Snapshot{}, errNotImplemented
+	started := r.now().UTC()
+	t, err := r.target(src)
+	if err != nil {
+		return model.Snapshot{}, err
+	}
+	return r.read(ctx, src, t, "", started)
 }
 
 // Resolve returns the lowercase 40-hex commit SHA that src's target
@@ -165,11 +172,109 @@ func revisionOf(src model.Source) string {
 // ReadAt reads src at revision, a full commit SHA; Key is the target
 // branch's (PullRequest 0).
 func (r *Reader) ReadAt(ctx context.Context, src model.Source, revision string) (model.Snapshot, error) {
-	if _, err := r.target(src); err != nil {
+	started := r.now().UTC()
+	t, err := r.target(src)
+	if err != nil {
 		return model.Snapshot{}, err
 	}
 	if !isCommitSHA(revision) {
 		return model.Snapshot{}, errors.New("gitcollector: revision must be a full lowercase commit SHA")
 	}
+	return r.read(ctx, src, t, revision, started)
+}
+
+// outcome is what the GitHub side of a read hands to the render side: the
+// input-level problems that ended it, or the files to render.
+type outcome struct {
+	stop  []model.Problem
+	files FileSet
+}
+
+// read runs a read at sha, or at the commit src's target revision names when
+// sha is empty. The GitHub calls run under the read timeout and the render
+// after them under ctx alone.
+func (r *Reader) read(ctx context.Context, src model.Source, t target, sha string, started time.Time) (model.Snapshot, error) {
+	var out outcome
+	err := r.network(ctx, func(rctx context.Context) error {
+		var err error
+		if sha == "" {
+			if sha, err = r.resolveRef(rctx, t, revisionOf(src)); err != nil {
+				return err
+			}
+		}
+		out, err = r.fetch(rctx, t, src, sha)
+		return err
+	})
+	if err != nil {
+		return model.Snapshot{}, err
+	}
+	if len(out.stop) > 0 {
+		return r.snapshot(src, sha, started, nil, out.stop)
+	}
 	return model.Snapshot{}, errNotImplemented
+}
+
+// fetch lists the tree and applies the stops that need no content, in the
+// order the package doc gives: tree not listable, submodules, path, archive
+// size, request size.
+func (r *Reader) fetch(ctx context.Context, t target, src model.Source, sha string) (outcome, error) {
+	stop := func(reason model.ReasonCode, msg string) (outcome, error) {
+		return outcome{stop: []model.Problem{sourceProblem(src.ID, reason, msg)}}, nil
+	}
+	list, err := r.listTree(ctx, t, sha)
+	if err != nil {
+		return outcome{}, err
+	}
+	if list.unlisted {
+		return stop(model.ReasonRenderLimit, msgTreeTooLarge)
+	}
+	rules := FileRules{
+		Source:       src.ID,
+		Path:         src.Git.Path,
+		Kind:         src.Git.Render,
+		FileLimit:    r.fileLimit,
+		MessageLimit: r.messageLimit,
+	}
+	ix, err := newTreeIndex(list.entries(), rules)
+	if err != nil {
+		return outcome{}, err
+	}
+	if ps := ix.inputStops(); len(ps) > 0 {
+		return outcome{stop: ps}, nil
+	}
+	if list.blobBytes() > r.archiveLimit {
+		return stop(model.ReasonRenderLimit, msgArchiveTooLarge)
+	}
+	if ix.pathBytes() > r.messageLimit {
+		return stop(model.ReasonRenderLimit, msgRequestTooBig)
+	}
+	return outcome{}, errNotImplemented
+}
+
+// snapshot assembles the snapshot of a complete read: Objects sorted by key
+// (nil when none), Problems in canonical order (nil when none), times in UTC
+// with the finish never before the start.
+func (r *Reader) snapshot(src model.Source, sha string, started time.Time, objects []model.Object, problems []model.Problem) (model.Snapshot, error) {
+	finished := r.now().UTC()
+	if finished.Before(started) {
+		finished = started
+	}
+	s := model.Snapshot{
+		Key:             model.ReadKey{Source: src.ID},
+		Revision:        sha,
+		ContractVersion: model.ContractVersion,
+		ReadStartedAt:   started,
+		ReadFinishedAt:  finished,
+		Problems:        sortProblems(problems),
+	}
+	if len(objects) > 0 {
+		s.Objects = slices.Clone(objects)
+		slices.SortStableFunc(s.Objects, func(a, b model.Object) int { return cmp.Compare(a.Key, b.Key) })
+	}
+	digest, err := model.ComputeDigest(s)
+	if err != nil {
+		return model.Snapshot{}, fmt.Errorf("gitcollector: snapshot: %w", err)
+	}
+	s.Digest = digest
+	return s, nil
 }
