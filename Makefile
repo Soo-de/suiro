@@ -14,18 +14,18 @@ help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 .PHONY: build
-build: ## Build every program into bin/
+build: generate ## Build every program into bin/
 	@mkdir -p bin
 	@for p in $(PROGRAMS); do \
 		CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/$$p ./cmd/$$p || exit 1; \
 	done
 
 .PHONY: test
-test: ## Run all tests
+test: generate ## Run all tests
 	$(GO) test ./...
 
 .PHONY: bundles
-bundles: ## Write each conformance scenario as a bundle file into bin/bundles/
+bundles: generate ## Write each conformance scenario as a bundle file into bin/bundles/
 	rm -rf $(CURDIR)/bin/bundles
 	$(GO) test ./internal/conformance -run '^TestExportBundles$$' -count=1 -args -export-bundles=$(CURDIR)/bin/bundles
 
@@ -34,15 +34,15 @@ serve: bundles ## Run the server in bundle mode on the conformance bundles
 	SUIRO_BUNDLE_DIR=$(CURDIR)/bin/bundles $(GO) run ./cmd/server
 
 .PHONY: test-race
-test-race: ## Run all tests with the race detector, as CI does
+test-race: generate ## Run all tests with the race detector, as CI does
 	$(GO) test -race ./...
 
 .PHONY: vet
-vet: ## Run go vet
+vet: generate ## Run go vet
 	$(GO) vet ./...
 
 .PHONY: lint
-lint: ## Run golangci-lint at the version CI pins
+lint: generate ## Run golangci-lint at the version CI pins
 	$(GOLANGCI_LINT) run
 
 .PHONY: fmt
