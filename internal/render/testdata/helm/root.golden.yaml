@@ -1,0 +1,7 @@
+---
+# Source: rootdemo/templates/config.yaml
+# one object at the repository root
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-root

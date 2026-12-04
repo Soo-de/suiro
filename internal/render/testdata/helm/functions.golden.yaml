@@ -1,0 +1,13 @@
+---
+# Source: functions/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-functions
+spec:
+  selector:
+    lookup: "{}"
+    dns: ""
+    kube: "v1.37.0"
+  ports:
+    - port: 80

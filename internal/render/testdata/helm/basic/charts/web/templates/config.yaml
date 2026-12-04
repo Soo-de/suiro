@@ -1,0 +1,12 @@
+# settings and identity of the shop
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "shop.name" . }}-config
+  labels:
+    {{- include "shop.labels" . | nindent 4 }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "shop.name" . }}-account

@@ -1,0 +1,80 @@
+---
+# Source: shop/templates/config.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web-front-account
+
+---
+# Source: shop/templates/config.yaml
+# settings and identity of the shop
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-front-config
+  labels:
+    app: web-front
+    tier: web
+
+---
+# Source: shop/charts/sub/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-sub
+spec:
+  selector:
+    app: sub
+  ports:
+    - port: 5432
+
+---
+# Source: shop/templates/service.yaml
+# the leading blank and comment lines count
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-front
+spec:
+  selector:
+    app: web-front
+  ports:
+    - port: 80
+
+---
+# Source: shop/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-front
+spec:
+  selector:
+    matchLabels:
+      app: web-front
+  template:
+    metadata:
+      labels:
+        app: web-front
+        tier: web
+    spec:
+      containers:
+        - name: web
+          image: example.invalid/web:1
+          ports:
+            - containerPort: 80
+---
+# Source: shop/templates/hook.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: web-front-migrate
+  annotations:
+    "helm.sh/hook": pre-install
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: example.invalid/migrate:1
+
