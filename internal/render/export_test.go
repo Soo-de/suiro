@@ -10,3 +10,6 @@ func Command(s *Service, ctx context.Context, dir string) *exec.Cmd { return s.c
 
 // DenyNetwork exposes the network guard to the isolation tests.
 var DenyNetwork = denyNetwork
+
+// ErrNoNetwork is the error the network tripwires return.
+var ErrNoNetwork = errNoNetwork

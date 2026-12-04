@@ -2,6 +2,8 @@ package config
 
 import (
 	"log/slog"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +117,36 @@ func TestRendererSettingsBadValuesNameTheVariable(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRendererSettingsMiBUpperBound(t *testing.T) {
+	const maxMiB = math.MaxInt >> 20
+	for _, name := range []string{"SUIRO_RENDER_MEMORY_MIB", "SUIRO_MESSAGE_LIMIT_MIB"} {
+		t.Run(name, func(t *testing.T) {
+			got, err := LoadRenderer(envOf(map[string]string{name: strconv.Itoa(maxMiB)}))
+			if err != nil {
+				t.Fatalf("LoadRenderer rejected %s=%d: %v", name, maxMiB, err)
+			}
+			if name == "SUIRO_RENDER_MEMORY_MIB" && got.RenderMemory != int64(maxMiB)<<20 {
+				t.Errorf("RenderMemory = %d, want %d", got.RenderMemory, int64(maxMiB)<<20)
+			}
+			if name == "SUIRO_MESSAGE_LIMIT_MIB" && got.MessageLimit != maxMiB<<20 {
+				t.Errorf("MessageLimit = %d, want %d", got.MessageLimit, maxMiB<<20)
+			}
+
+			_, err = LoadRenderer(envOf(map[string]string{name: strconv.Itoa(maxMiB + 1)}))
+			if err == nil {
+				t.Fatalf("LoadRenderer accepted %s=%d", name, maxMiB+1)
+			}
+			if !strings.Contains(err.Error(), name) {
+				t.Errorf("error %q does not name %s", err, name)
+			}
+		})
+	}
+	over := map[string]string{"SUIRO_MESSAGE_LIMIT_MIB": strconv.Itoa(maxMiB + 1)}
+	if _, err := LoadLimits(envOf(over)); err == nil {
+		t.Error("LoadLimits accepted a message limit whose byte count overflows")
 	}
 }
 
