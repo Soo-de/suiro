@@ -160,7 +160,7 @@ func TestIsolationTimeout(t *testing.T) {
 	o.Timeout = time.Millisecond
 	s := testIsoService(t, o)
 	start := time.Now()
-	res := testIsoRender(t, s, testSmallRequest())
+	res := testIsoRender(t, s, testBigRequest())
 	// Timeout plus the 2s wait delay, with room for a loaded machine.
 	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("job with a 1ms timeout took %v", d)
@@ -397,6 +397,12 @@ func TestIsolationWorkerCommand(t *testing.T) {
 	if cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setpgid {
 		t.Errorf("SysProcAttr = %+v, want Setpgid", cmd.SysProcAttr)
 	}
+	if cmd.Cancel == nil {
+		t.Error("Cancel is not set")
+	}
+	if cmd.WaitDelay != 2*time.Second {
+		t.Errorf("WaitDelay = %v, want 2s", cmd.WaitDelay)
+	}
 }
 
 // testSettings mirrors the settings message of the worker protocol; gob
@@ -510,14 +516,19 @@ func TestIsolationDenyNetwork(t *testing.T) {
 	if report.DenyError != "" {
 		t.Fatalf("DenyNetwork: %s", report.DenyError)
 	}
+	wantErr := render.ErrNoNetwork.Error()
 	if report.HTTPError == "" {
 		t.Error("http.Get succeeded after DenyNetwork")
+	} else if !strings.Contains(report.HTTPError, wantErr) {
+		t.Errorf("http.Get error = %q, want it to contain %q", report.HTTPError, wantErr)
 	}
 	if n := requests.Load(); n != 0 {
 		t.Errorf("server saw %d requests, want none", n)
 	}
 	if report.LookupError == "" {
 		t.Error("net.LookupHost succeeded after DenyNetwork")
+	} else if !strings.Contains(report.LookupError, wantErr) {
+		t.Errorf("net.LookupHost error = %q, want it to contain %q", report.LookupError, wantErr)
 	}
 }
 
