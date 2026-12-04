@@ -1,0 +1,15 @@
+apiVersion: suiro/v1
+kind: Expectations
+expectations:
+  - name: api-reaches-db
+    sources: {workload: api}
+    destinations: {rds: orders-db}
+    ports: [{protocol: tcp, from: 5432, to: 5432}]
+    sourceQuantifier: all
+    destinationQuantifier: any
+  - name: web-reaches-payments
+    sources: {self: true}
+    destinations: {service: payments/payments}
+    ports: [{protocol: tcp, from: 80, to: 80}]
+    sourceQuantifier: all
+    destinationQuantifier: all

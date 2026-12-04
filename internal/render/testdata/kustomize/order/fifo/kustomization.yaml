@@ -1,0 +1,4 @@
+resources:
+  - ../base
+sortOptions:
+  order: fifo
