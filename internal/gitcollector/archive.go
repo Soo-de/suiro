@@ -38,7 +38,7 @@ func readArchive(body io.Reader, list treeListing, spec archiveSpec) ([]Entry, [
 	if err != nil {
 		return nil, nil, fmt.Errorf("gitcollector: archive: %w", err)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 
 	items := list.items
