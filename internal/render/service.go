@@ -262,13 +262,25 @@ func (s *Service) classify(end workerEnd) (rpc.RenderResult, *failure) {
 	return rpc.RenderResult{}, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
 }
 
-// crashedOnMemory reports whether a crashed worker ran into the memory limit:
-// the runtime said it ran out, or faulted outside any goroutine, which is how
-// a failed allocation inside the garbage collector shows. A Go panic prints the
-// signal inside brackets and indents further message lines, so it matches neither.
+// threadCreateFailed matches the Go runtime's report of a refused clone with
+// EAGAIN or ENOMEM, which a cgo-free build prints before "fatal error: newosproc".
+var threadCreateFailed = regexp.MustCompile(`^runtime: failed to create new OS thread \(have \d+ already; errno=(?:11|12)\)$`)
+
+// crashedOnMemory reports whether a crashed worker ran into the memory limit.
+// It accepts a runtime out-of-memory fatal error, a fault outside any goroutine
+// (a failed allocation inside the garbage collector), and a failure to create
+// an OS thread with EAGAIN or ENOMEM, as the cgo runtime (pthread_create, or
+// thread_start out of memory) and a cgo-free runtime (newosproc) print it.
+// EAGAIN can also mean a thread-count limit, but the worker is bound only by
+// the memory limits, so it is read as one. A Go panic prints the signal inside
+// brackets and indents further message lines, so it matches none of these.
 func (s *Service) crashedOnMemory(end workerEnd) bool {
 	for l := range strings.SplitSeq(string(end.stderr), "\n") {
 		if l == "SIGSEGV: segmentation violation" ||
+			l == "runtime/cgo: pthread_create failed: Resource temporarily unavailable" ||
+			l == "runtime/cgo: pthread_create failed: Cannot allocate memory" ||
+			l == "runtime/cgo: out of memory in thread_start" ||
+			threadCreateFailed.MatchString(l) ||
 			strings.HasPrefix(l, "fatal error:") &&
 				(strings.Contains(l, "out of memory") || strings.Contains(l, "cannot allocate memory")) {
 			return true
