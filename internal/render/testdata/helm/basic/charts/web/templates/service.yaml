@@ -1,0 +1,11 @@
+
+# the leading blank and comment lines count
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "shop.name" . }}
+spec:
+  selector:
+    app: {{ include "shop.name" . }}
+  ports:
+    - port: {{ .Values.port }}

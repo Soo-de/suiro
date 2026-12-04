@@ -1,0 +1,11 @@
+a: chart
+b: chart
+c: chart
+d: chart
+num: none
+str: none
+comma: none
+escaped: none
+list: []
+sub:
+  enabled: false

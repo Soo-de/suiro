@@ -1,0 +1,19 @@
+---
+# Source: valdemo/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-values
+spec:
+  selector:
+    a: "chart"
+    b: "chart"
+    c: "chart"
+    d: "chart"
+    num: "none"
+    str: "none"
+    comma: "none"
+    escaped: "none"
+    list: "[]"
+  ports:
+    - port: 80

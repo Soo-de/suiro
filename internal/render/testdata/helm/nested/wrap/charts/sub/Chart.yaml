@@ -1,0 +1,8 @@
+apiVersion: v2
+name: sub
+version: 0.1.0
+dependencies:
+  - name: leaf
+    version: 0.1.0
+  - name: gone
+    version: 0.1.0

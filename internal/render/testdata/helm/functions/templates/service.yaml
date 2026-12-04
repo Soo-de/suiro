@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-functions
+spec:
+  selector:
+    lookup: {{ lookup "v1" "Namespace" "" "default" | toJson | quote }}
+    dns: {{ getHostByName "localhost" | quote }}
+    kube: {{ .Capabilities.KubeVersion.Version | quote }}
+  ports:
+    - port: 80

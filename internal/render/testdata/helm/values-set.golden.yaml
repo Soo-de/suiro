@@ -1,0 +1,26 @@
+---
+# Source: valdemo/charts/sub/templates/config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-sub
+
+---
+# Source: valdemo/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-values
+spec:
+  selector:
+    a: "chart"
+    b: "one"
+    c: "shared"
+    d: "param"
+    num: 123
+    str: "123"
+    comma: "x,y"
+    escaped: "p,q"
+    list: "[\"a\",\"b\"]"
+  ports:
+    - port: 80

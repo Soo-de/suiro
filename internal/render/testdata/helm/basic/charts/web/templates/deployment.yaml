@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "shop.name" . }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ include "shop.name" . }}
+  template:
+    metadata:
+      labels:
+        {{- include "shop.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: web
+          image: example.invalid/web:1
+          ports:
+            - containerPort: {{ .Values.port }}
