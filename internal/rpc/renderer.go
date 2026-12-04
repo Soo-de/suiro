@@ -74,10 +74,11 @@ type File struct {
 	Path    string
 	Content []byte
 	// Truncated marks a file sent with empty Content because it is binary
-	// or over the per-file size limit, so paths still resolve. A render
-	// that would read a truncated file (one under Path, or one a
-	// kustomization or chart refers to) ends with model.ReasonRenderLimit
-	// rather than render without it.
+	// (except a chart archive under the charts/ directory of a RenderHelm
+	// source's Path, which is sent whole) or over the per-file size limit,
+	// so paths still resolve. A render that would read a truncated file (one
+	// under Path, or one a kustomization or chart refers to) ends with
+	// model.ReasonRenderLimit rather than render without it.
 	Truncated bool
 }
 

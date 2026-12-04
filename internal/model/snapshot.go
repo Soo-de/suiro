@@ -160,7 +160,9 @@ type Origin struct {
 	// Line is the 1-based line in the rendered output of File where the
 	// object (or the rule, with Locator) starts. For templates it is the
 	// line of the output, not of the template; for an expectation entry,
-	// the line in the expectations file where the entry starts.
+	// the line in the expectations file where the entry starts; for a render
+	// problem, the line the tool's error names in File (for a template, the
+	// template's own line).
 	Line int `json:"line,omitempty"`
 	// Resource is the AWS resource ID for objects read from AWS.
 	Resource string `json:"resource,omitempty"`

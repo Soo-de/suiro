@@ -80,14 +80,16 @@ const (
 	// RenderKustomize runs kustomize build on Path with plugins, exec
 	// functions, Helm inflation and remote bases disabled.
 	RenderKustomize RenderKind = "kustomize"
-	// RenderHelm runs helm template on the chart at Path. Only charts and
-	// dependencies inside the repository are allowed.
+	// RenderHelm runs helm template on the chart at Path, without test hooks
+	// and without values schema validation. Only charts and dependencies
+	// inside the repository are allowed.
 	RenderHelm RenderKind = "helm"
 )
 
 // HelmSource holds the helm template inputs of a RenderHelm source.
 type HelmSource struct {
-	// ReleaseName defaults to the application's name.
+	// ReleaseName defaults to the application's name, the part of its
+	// SourceID after the slash.
 	ReleaseName string `json:"releaseName,omitempty"`
 	// ValueFiles are relative to Path and applied in order.
 	ValueFiles []string `json:"valueFiles,omitempty"`
