@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
@@ -28,4 +29,15 @@ func newServer(messageLimit int, opts ...grpc.ServerOption) (*grpc.Server, *heal
 	h := health.NewServer()
 	healthpb.RegisterHealthServer(srv, h)
 	return srv, h
+}
+
+// dial creates a plaintext client connection to target without connecting.
+// Every size limit of its calls is the wire limit. The NetworkPolicy, not TLS,
+// is the boundary between programs (see the package doc).
+func dial(target string, messageLimit int) (*grpc.ClientConn, error) {
+	w := wireLimit(messageLimit)
+	return grpc.NewClient(target,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(w), grpc.MaxCallSendMsgSize(w)),
+	)
 }
