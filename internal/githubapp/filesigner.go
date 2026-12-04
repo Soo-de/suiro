@@ -19,7 +19,8 @@ type FileSigner struct{ key *rsa.PrivateKey }
 // NewFileSigner reads the first PEM block of the file at path: PKCS#1
 // ("RSA PRIVATE KEY") or PKCS#8 ("PRIVATE KEY") holding an RSA key.
 func NewFileSigner(path string) (*FileSigner, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // the operator-configured key path is the point
+
 	if err != nil {
 		return nil, fmt.Errorf("githubapp: read key file %s: %w", path, err)
 	}

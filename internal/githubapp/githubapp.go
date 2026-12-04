@@ -92,5 +92,3 @@ type RateLimitError struct {
 func (e *RateLimitError) Error() string {
 	return fmt.Sprintf("githubapp: GitHub rate limit, retry after %s", e.RetryAfter)
 }
-
-var errNotImplemented = errors.New("githubapp: not implemented")
