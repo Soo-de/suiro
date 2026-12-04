@@ -2,6 +2,8 @@ package render
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"path"
 	"strings"
@@ -21,28 +23,36 @@ var kustomizationNames = []string{"kustomization.yaml", "kustomization.yml", "Ku
 
 var errTruncatedRead = errors.New("render: file sent truncated")
 
-// treeRoot is the directory the request's files sit under in the in-memory
-// file system, so a ".." that leaves the repository on a checkout leaves the
-// tree here too and finds nothing.
-const treeRoot = "/repo"
+// newTreeRoot returns a fresh directory name for the request's files, 128
+// random bits in hex, so no path in a kustomization can name it: one that
+// leaves the repository, by ".." or as an absolute path, finds nothing, as on
+// a checkout. The name never reaches any output.
+func newTreeRoot() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return "/" + hex.EncodeToString(b[:]), nil
+}
 
-// treeFS is an in-memory file system holding exactly the request's files, so
-// a build reads nothing else. A truncated file is empty; reading it fails and
-// records its path.
+// treeFS is an in-memory file system holding exactly the request's files
+// under root, so a build reads nothing else. A truncated file is empty;
+// reading it fails and records its path.
 type treeFS struct {
 	filesys.FileSystem
+	root      string
 	truncated map[string]struct{}
 	mu        sync.Mutex
 	hit       []string // truncated files read, in order
 }
 
-// newTreeFS copies every file of t into a file system under treeRoot, as
-// sent: a directory with two kustomization files fails the build, as it does
-// in kustomize.
-func newTreeFS(t *tree) (*treeFS, error) {
-	fs := &treeFS{FileSystem: filesys.MakeFsInMemory(), truncated: map[string]struct{}{}}
+// newTreeFS copies every file of t into a file system under root, as sent: a
+// directory with two kustomization files fails the build, as it does in
+// kustomize.
+func newTreeFS(t *tree, root string) (*treeFS, error) {
+	fs := &treeFS{FileSystem: filesys.MakeFsInMemory(), root: root, truncated: map[string]struct{}{}}
 	for p, f := range t.files {
-		abs := path.Join(treeRoot, p)
+		abs := path.Join(root, p)
 		if err := fs.MkdirAll(path.Dir(abs)); err != nil {
 			return nil, err
 		}
@@ -58,7 +68,7 @@ func newTreeFS(t *tree) (*treeFS, error) {
 
 // refuse records p when it is a truncated file and reports whether it is.
 func (fs *treeFS) refuse(p string) bool {
-	rel, ok := strings.CutPrefix(path.Clean("/"+p), treeRoot+"/")
+	rel, ok := strings.CutPrefix(path.Clean("/"+p), fs.root+"/")
 	if !ok {
 		return false
 	}
@@ -126,18 +136,22 @@ func kustomizeManifests(t *tree, dir string) ([]manifest, *failure) {
 	if t.files[top].Truncated {
 		return nil, fail(model.ReasonRenderLimit, msgFileTruncated, top, 0)
 	}
-	if f := scanKustomizations(t, top); f != nil {
+	root, err := newTreeRoot()
+	if err != nil {
+		return nil, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
+	}
+	if f := scanKustomizations(t, root, top); f != nil {
 		return nil, f
 	}
 	content, f := withOriginAnnotations(top, t.files[top].Content)
 	if f != nil {
 		return nil, f
 	}
-	fs, err := newTreeFS(t)
+	fs, err := newTreeFS(t, root)
 	if err != nil {
 		return nil, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
 	}
-	if err := fs.WriteFile(path.Join(treeRoot, top), content); err != nil {
+	if err := fs.WriteFile(path.Join(root, top), content); err != nil {
 		return nil, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
 	}
 
@@ -145,7 +159,7 @@ func kustomizeManifests(t *tree, dir string) ([]manifest, *failure) {
 	opts.Reorder = krusty.ReorderOptionUnspecified
 	opts.LoadRestrictions = types.LoadRestrictionsRootOnly
 	opts.PluginConfig = types.DisabledPluginConfig()
-	resMap, err := krusty.MakeKustomizer(opts).Run(fs, path.Join(treeRoot, dir))
+	resMap, err := krusty.MakeKustomizer(opts).Run(fs, path.Join(root, dir))
 	if p, ok := fs.firstTruncatedRead(); ok {
 		return nil, fail(model.ReasonRenderLimit, msgFileTruncated, p, 0)
 	}
@@ -172,6 +186,11 @@ func kustomizeManifests(t *tree, dir string) ([]manifest, *failure) {
 			case o.ConfiguredIn != "":
 				file = path.Join(dir, o.ConfiguredIn)
 			}
+		}
+		// Every file the build reads lies in the tree, so an origin outside
+		// the repository is a build the renderer cannot place.
+		if path.IsAbs(file) || file == ".." || strings.HasPrefix(file, "../") {
+			return nil, fail(model.ReasonRenderFailed, msgKustomizeBuild, top, 0)
 		}
 		out = append(out, manifest{file: file, text: string(raw)})
 	}

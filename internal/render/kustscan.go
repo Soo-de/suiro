@@ -50,19 +50,26 @@ func isRemoteEntry(entry string) bool {
 // resources, Helm inflation, plugins and functions. It runs before the build,
 // depth-first from the top kustomization file over every kustomization it
 // reaches, reads each as the library does and returns the first finding in
-// file order. O(files read).
-func scanKustomizations(t *tree, top string) *failure {
+// file order. Paths resolve as the build resolves them in the file system
+// that holds the tree under root. O(files read).
+func scanKustomizations(t *tree, root, top string) *failure {
 	s := &kustScan{
 		t:       t,
-		visited: map[string]bool{repoDir(path.Dir(top)): true},
+		root:    root,
+		visited: map[string]bool{},
 		rmf:     resmap.NewFactory(provider.NewDepProvider().GetResourceFactory()),
 	}
-	return s.scan(top, false)
+	topDir := path.Join(root, path.Dir(top))
+	s.visited[topDir] = true
+	return s.scan(top, []string{topDir}, false)
 }
 
 type kustScan struct {
-	t       *tree
-	visited map[string]bool // kustomization directories already scanned
+	t    *tree
+	root string // the tree's directory in the build's file system
+	// visited holds each kustomization directory scanned: true for a full
+	// scan, false for a scan of remote references only.
+	visited map[string]bool
 	rmf     *resmap.Factory // reads config documents as the build does
 }
 
@@ -73,9 +80,11 @@ type field struct {
 	check func() *failure
 }
 
-// scan checks the kustomization file. With remoteOnly set (a directory used
-// as a generator, transformer or validator), only remote references count.
-func (s *kustScan) scan(file string, remoteOnly bool) *failure {
+// scan checks the kustomization file. chain holds the directories of the
+// kustomizations that led here, file's own last. With remoteOnly set (a
+// directory reached through a generator, transformer or validator entry),
+// only remote references count, here and below.
+func (s *kustScan) scan(file string, chain []string, remoteOnly bool) *failure {
 	f := s.t.files[file]
 	if f.Truncated {
 		return fail(model.ReasonRenderLimit, msgFileTruncated, file, 0)
@@ -91,17 +100,16 @@ func (s *kustScan) scan(file string, remoteOnly bool) *failure {
 		return nil
 	}
 	ln := indexLines(docs)
-	dir := path.Dir(file)
-	entries := func(list []string) func() *failure {
-		return func() *failure { return s.scanEntries(file, dir, list, ln) }
+	entries := func(list []string, dirsOnly bool) func() *failure {
+		return func() *failure { return s.scanEntries(file, chain, list, ln, remoteOnly, dirsOnly) }
 	}
 	configs := func(list []string) func() *failure {
-		return func() *failure { return s.scanConfigs(file, dir, list, ln, remoteOnly) }
+		return func() *failure { return s.scanConfigs(file, chain, list, ln, remoteOnly) }
 	}
 	fields := []field{
-		{ln.key("resources"), entries(k.Resources)},
-		{ln.key("bases"), entries(k.Bases)}, //nolint:staticcheck // the build still loads deprecated bases
-		{ln.key("components"), entries(k.Components)},
+		{ln.key("resources"), entries(k.Resources, false)},
+		{ln.key("bases"), entries(k.Bases, false)}, //nolint:staticcheck // the build still loads deprecated bases
+		{ln.key("components"), entries(k.Components, true)},
 		{ln.key("generators"), configs(k.Generators)},
 		{ln.key("transformers"), configs(k.Transformers)},
 		{ln.key("validators"), configs(k.Validators)},
@@ -131,61 +139,105 @@ func (s *kustScan) scan(file string, remoteOnly bool) *failure {
 }
 
 // scanEntries checks the entries of a resources, bases or components list
-// and recurses into the local ones that name a kustomization directory.
-func (s *kustScan) scanEntries(file, dir string, list []string, ln *lineIndex) *failure {
+// and recurses into the local ones the build loads as a kustomization
+// directory. A resources or bases entry is loaded as a file first; a
+// components entry (dirsOnly) only as a directory.
+func (s *kustScan) scanEntries(file string, chain, list []string, ln *lineIndex, remoteOnly, dirsOnly bool) *failure {
 	for _, e := range list {
 		if isRemoteEntry(e) {
 			return fail(model.ReasonRemoteResource, msgRemoteResource, file, ln.scalar(e))
 		}
-		if p, ok := repoJoin(dir, e); ok {
-			if fl := s.enterDir(p, false); fl != nil {
-				return fl
+		if !dirsOnly {
+			if _, ok := s.loadsFile(chain[len(chain)-1], e); ok {
+				continue
 			}
+		}
+		if fl := s.enterDir(chain, e, remoteOnly); fl != nil {
+			return fl
 		}
 	}
 	return nil
 }
 
-// repoJoin resolves a local entry against dir as a repository path; false
-// when it is absolute or leaves the repository, where the tree holds nothing.
-func repoJoin(dir, entry string) (string, bool) {
-	if path.IsAbs(entry) {
-		return "", false
+// repoPath returns the repository path of abs, a cleaned path in the build's
+// file system; false when it lies outside the tree, where nothing is.
+func (s *kustScan) repoPath(abs string) (string, bool) {
+	if abs == s.root {
+		return "", true
 	}
-	p := path.Join(dir, entry)
-	if p == ".." || strings.HasPrefix(p, "../") {
-		return "", false
-	}
-	return p, true
+	return strings.CutPrefix(abs, s.root+"/")
 }
 
-// repoDir writes the repository root as "", the form tree paths use.
-func repoDir(d string) string {
-	if d == "." {
-		return ""
+// loadsFile returns the repository path of the request file the build reads
+// for entry in the kustomization directory dir: joined to dir unless
+// absolute, and in or below dir (the root-only load restriction).
+func (s *kustScan) loadsFile(dir, entry string) (string, bool) {
+	p := entry
+	if !path.IsAbs(p) {
+		p = path.Join(dir, p)
 	}
-	return d
+	p = path.Clean(p)
+	rel, ok := s.repoPath(p)
+	if !ok {
+		return "", false
+	}
+	if _, ok := s.t.files[rel]; !ok {
+		return "", false
+	}
+	return rel, isInOrBelow(path.Dir(p), dir)
 }
 
-// enterDir scans the kustomization in d, if there is one and it is new.
-func (s *kustScan) enterDir(d string, remoteOnly bool) *failure {
-	d = repoDir(d)
-	if s.visited[d] {
+// isInOrBelow reports whether directory d is p or lies below it, as the
+// library's ConfirmedDir.HasPrefix does.
+func isInOrBelow(d, p string) bool {
+	return p == "/" || d == p || strings.HasPrefix(d, p+"/")
+}
+
+// hasAmbiguousPathSegment reports a segment holding ".." beside other text,
+// which the library refuses as a new root.
+func hasAmbiguousPathSegment(p string) bool {
+	for _, part := range strings.Split(p, "/") {
+		if part != "" && part != "." && part != ".." && strings.Contains(part, "..") {
+			return true
+		}
+	}
+	return false
+}
+
+// enterDir scans the kustomization the build would load for the directory
+// entry: relative, unambiguous, inside the tree, not equal to or above a
+// directory in chain, and holding a kustomization file. Each directory is
+// scanned once per mode; a full scan covers a remote-only one.
+func (s *kustScan) enterDir(chain []string, entry string, remoteOnly bool) *failure {
+	if path.IsAbs(entry) || hasAmbiguousPathSegment(entry) {
 		return nil
 	}
-	top, f := topKustomization(s.t, d)
+	d := path.Join(chain[len(chain)-1], entry)
+	rel, ok := s.repoPath(d)
+	if !ok {
+		return nil
+	}
+	for _, r := range chain {
+		if isInOrBelow(r, d) {
+			return nil
+		}
+	}
+	if full, seen := s.visited[d]; seen && (full || remoteOnly) {
+		return nil
+	}
+	top, f := topKustomization(s.t, rel)
 	if f != nil {
 		return nil
 	}
-	s.visited[d] = true
-	return s.scan(top, remoteOnly)
+	s.visited[d] = !remoteOnly
+	return s.scan(top, append(chain[:len(chain):len(chain)], d), remoteOnly)
 }
 
 // scanConfigs checks the entries of a generators, transformers or validators
 // list. An entry the library parses as documents is inline; any other is a
 // path: remote, a local config file, or a kustomization directory scanned for
 // remote references only. Inline and file configs count unless remoteOnly.
-func (s *kustScan) scanConfigs(file, dir string, list []string, ln *lineIndex, remoteOnly bool) *failure {
+func (s *kustScan) scanConfigs(file string, chain, list []string, ln *lineIndex, remoteOnly bool) *failure {
 	for _, e := range list {
 		if rm, err := s.rmf.NewResMapFromBytes([]byte(e)); err == nil {
 			if remoteOnly {
@@ -199,11 +251,8 @@ func (s *kustScan) scanConfigs(file, dir string, list []string, ln *lineIndex, r
 		if isRemoteEntry(e) {
 			return fail(model.ReasonRemoteResource, msgRemoteResource, file, ln.scalar(e))
 		}
-		p, ok := repoJoin(dir, e)
-		if !ok {
-			continue
-		}
-		if cf, ok := s.t.files[p]; ok {
+		if p, ok := s.loadsFile(chain[len(chain)-1], e); ok {
+			cf := s.t.files[p]
 			// A truncated file is reported by the build when it reads it.
 			if remoteOnly || cf.Truncated {
 				continue
@@ -213,7 +262,7 @@ func (s *kustScan) scanConfigs(file, dir string, list []string, ln *lineIndex, r
 			}
 			continue
 		}
-		if fl := s.enterDir(p, true); fl != nil {
+		if fl := s.enterDir(chain, e, true); fl != nil {
 			return fl
 		}
 	}
@@ -284,7 +333,9 @@ func configKind(res *resource.Resource) string {
 // lineIndex finds where a decoded value stands in the kustomization text.
 type lineIndex struct {
 	scalars map[string]int // first line of each scalar value
-	keys    []*yamlv3.Node // mapping keys in document order
+	// keys are the top-level keys of the kustomization, with those of
+	// mappings merged into it by "<<" where the merge key stands.
+	keys []*yamlv3.Node
 }
 
 // indexLines walks every node once; an alias is skipped, so a value it
@@ -293,24 +344,50 @@ func indexLines(docs []*yamlv3.Node) *lineIndex {
 	ln := &lineIndex{scalars: map[string]int{}}
 	var walk func(n *yamlv3.Node)
 	walk = func(n *yamlv3.Node) {
-		switch n.Kind {
-		case yamlv3.ScalarNode:
+		if n.Kind == yamlv3.ScalarNode {
 			if _, ok := ln.scalars[n.Value]; !ok {
 				ln.scalars[n.Value] = n.Line
-			}
-		case yamlv3.MappingNode:
-			for i := 0; i+1 < len(n.Content); i += 2 {
-				ln.keys = append(ln.keys, n.Content[i])
 			}
 		}
 		for _, c := range n.Content {
 			walk(c)
 		}
 	}
+	seen := map[*yamlv3.Node]bool{}
 	for _, d := range docs {
 		walk(d)
+		if d.Kind == yamlv3.DocumentNode && len(d.Content) == 1 {
+			ln.keys = appendKeys(ln.keys, d.Content[0], seen)
+		}
 	}
 	return ln
+}
+
+// appendKeys appends the keys of mapping m, following merge keys into the
+// mappings they bring in; seen stops a mapping from being read twice.
+func appendKeys(keys []*yamlv3.Node, m *yamlv3.Node, seen map[*yamlv3.Node]bool) []*yamlv3.Node {
+	if m.Kind == yamlv3.AliasNode && m.Alias != nil {
+		m = m.Alias
+	}
+	if m.Kind != yamlv3.MappingNode || seen[m] {
+		return keys
+	}
+	seen[m] = true
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		k, v := m.Content[i], m.Content[i+1]
+		if k.Kind != yamlv3.ScalarNode || k.Tag != "!!merge" {
+			keys = append(keys, k)
+			continue
+		}
+		if v.Kind == yamlv3.SequenceNode {
+			for _, c := range v.Content {
+				keys = appendKeys(keys, c, seen)
+			}
+			continue
+		}
+		keys = appendKeys(keys, v, seen)
+	}
+	return keys
 }
 
 // scalar returns the line of the first scalar whose value is v, or 0.
