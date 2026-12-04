@@ -57,10 +57,8 @@ type RenderRequest struct {
 	// repository resolve. A symbolic link to a regular file inside the
 	// repository is sent as that file's content at the link's path; any
 	// other link is left out, under Path with model.ReasonSymlinkUnresolved
-	// and elsewhere with model.ReasonSymlinkSkipped. For model.RenderHelm,
-	// the chart dependencies git-collector fetched (allowed repositories
-	// only, at the versions Chart.lock pins) are added where helm dependency
-	// build puts them. The .git directory is never sent. The whole request
+	// and elsewhere with model.ReasonSymlinkSkipped. The .git directory is
+	// never sent. The whole request
 	// must fit the message size limit both ends share; over it,
 	// git-collector raises model.ReasonRenderLimit and sends nothing.
 	Files []File
@@ -75,10 +73,12 @@ type File struct {
 	Content []byte
 	// Truncated marks a file sent with empty Content because it is binary
 	// (except a chart archive under the charts/ directory of a RenderHelm
-	// source's Path, which is sent whole) or over the per-file size limit,
-	// so paths still resolve. A render that would read a truncated file (one
-	// under Path, or one a kustomization or chart refers to) ends with
-	// model.ReasonRenderLimit rather than render without it.
+	// source's Path, which is sent whole), over the per-file size limit, or
+	// its content is not in the archive as committed (export-ignore, a
+	// working-tree conversion, a Git LFS pointer), so paths still resolve. A
+	// render that would read a truncated file (one under Path, or one a
+	// kustomization or chart refers to) ends with model.ReasonRenderLimit
+	// rather than render without it.
 	Truncated bool
 }
 
