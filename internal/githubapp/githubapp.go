@@ -22,33 +22,51 @@ type Signer interface {
 // TokenSource hands out read-only installation tokens, each limited to one
 // repository. Only git-collector holds one.
 type TokenSource interface {
-	// Token returns a token for repoURL with at least 5 minutes left,
-	// reusing a cached one when it can. It fails with ErrNotInstalled,
-	// ErrSuspended, *RateLimitError, or another error when asking failed.
+	// Token returns a token for repoURL, reusing a cached one only while
+	// more than 5 minutes are left; a freshly minted token is returned as
+	// GitHub issued it. It fails with ErrNotInstalled, ErrSuspended,
+	// *RateLimitError, or another error when asking failed.
 	Token(ctx context.Context, repoURL string, perms Permissions) (Token, error)
 	// Invalidate drops every cached token of repoURL (any spelling of it);
 	// an unparseable URL is a no-op.
 	Invalidate(repoURL string)
 }
 
-// Token is an installation token. Value is a credential: it travels only in
-// the Authorization header to the configured API, never in the environment,
-// a command line or a log. Every formatter of Token omits it.
+// Token is an installation token. The value is reachable only through
+// Value; no formatter, JSON or slog output shows it, also when a Token sits
+// inside another value.
 type Token struct {
-	Value      string
 	Repository string // canonical repository URL, see Repo.URL
 	ExpiresAt  time.Time
+
+	// A pointer, so reflection-based printing shows an address, not the value.
+	secret *tokenSecret
 }
 
-// String omits Value.
+type tokenSecret struct{ value string }
+
+// NewToken returns a Token holding value.
+func NewToken(value, repository string, expiresAt time.Time) Token {
+	return Token{Repository: repository, ExpiresAt: expiresAt, secret: &tokenSecret{value}}
+}
+
+// Value returns the credential, or "" for the zero Token.
+func (t Token) Value() string {
+	if t.secret == nil {
+		return ""
+	}
+	return t.secret.value
+}
+
+// String omits the value.
 func (t Token) String() string {
 	return fmt.Sprintf("githubapp.Token{Repository: %s, ExpiresAt: %s}", t.Repository, t.ExpiresAt.Format(time.RFC3339))
 }
 
-// GoString omits Value.
+// GoString omits the value.
 func (t Token) GoString() string { return t.String() }
 
-// LogValue omits Value.
+// LogValue omits the value.
 func (t Token) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("repository", t.Repository),
@@ -56,7 +74,7 @@ func (t Token) LogValue() slog.Value {
 	)
 }
 
-// MarshalJSON omits Value.
+// MarshalJSON omits the value.
 func (t Token) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		Repository string    `json:"repository"`
