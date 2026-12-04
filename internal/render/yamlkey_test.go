@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"sigs.k8s.io/yaml"
 
@@ -145,8 +146,20 @@ func TestYAMLKeyConversionFollowsLibrary(t *testing.T) {
 		`1_000`, `1e3`, `1.0`, `.5`, `.inf`, `-.Inf`, `.NaN`, `08`, `2001-01-01`, `1:20:30`,
 		`'on'`, `"0x1"`, `"\x41"`,
 		`!!str 1`, `!!int "0x1"`, `!!float 16777217`, `!!bool yes`, `!!binary aGVsbG8=`, `!foo on`,
+		`!!str 0x1`, `~`, `null`, `18446744073709551615`,
 	}
 	for _, x := range spellings {
+		if _, err := yaml.YAMLToJSON([]byte(x + ": 1\n")); err != nil {
+			// The library has no JSON key for it (null), so there is no W; the
+			// render must not hand out objects for it.
+			t.Run(x, func(t *testing.T) {
+				res := run(testRequest("", testFiles("f.yaml", testKeyData("", x+": 1"))...), testKeyLimits())
+				if len(res.Objects) != 0 || len(res.Problems) == 0 {
+					t.Errorf("result = %+v, want a problem and no objects", res)
+				}
+			})
+			continue
+		}
 		w := testKeyW(t, x)
 		t.Run(x, func(t *testing.T) {
 			testKeyFails(t, testKeyData("", x+": 1", testKeyQuote(w)+": 2"+testKeyMarker))
@@ -154,6 +167,15 @@ func TestYAMLKeyConversionFollowsLibrary(t *testing.T) {
 			testKeyOK(t, testKeyData("", x+": 1", testKeyQuote(w+"-x")+": 2"))
 		})
 	}
+}
+
+// !!str keeps the text, so its key is 0x1 and not the integer 1.
+func TestYAMLKeyStrTagStaysText(t *testing.T) {
+	if w := testKeyW(t, `!!str 0x1`); w != "0x1" {
+		t.Fatalf("W = %q, want 0x1", w)
+	}
+	testKeyFails(t, testKeyData("", "!!str 0x1: 1", "'0x1': 2"+testKeyMarker))
+	testKeyOK(t, testKeyData("", "!!str 0x1: 1", "'1': 2"))
 }
 
 func testKeyManifestCases() []testKeyCase {
@@ -180,6 +202,18 @@ func testKeyManifestCases() []testKeyCase {
 		testKeyManifest("merge list of aliases", testKeyData(anchors, "<<: [*a, *b]"+testKeyMarker)),
 		testKeyManifest("merge list of aliases and own key", testKeyData(anchors, "z: 1", "<<: [*a, *b]"+testKeyMarker)),
 		testKeyManifest("merge differently written", testKeyData("", "on: a", "<<: {\"true\": b}"+testKeyMarker)))
+	// A merge value that starts on a later line: the line is the << key's.
+	cs = append(cs,
+		testKeyManifest("merge block mapping on next line", testKeyData("", "name: a", "<<:"+testKeyMarker+"\n    name: b")),
+		testKeyManifest("merge block mapping on next line, before", testKeyData("", "<<:\n    name: b", "name: a"+testKeyMarker)),
+		testKeyManifest("merge flow list over lines", testKeyData("", "name: a", "<<: ["+testKeyMarker+"\n    {name: b},\n    {z: 1}]")),
+		testKeyManifest("merge flow list over lines, both bring key", testKeyData("", "<<: ["+testKeyMarker+"\n    {z: 1},\n    {z: 2}]")))
+	// Several collisions in one file: the smallest line (5).
+	cs = append(cs,
+		testKeyManifest("smallest of two mappings", testKeyData("", "k: 1", "k: 2"+testKeyMarker, "n:\n    on: 1\n    \"true\": 2")),
+		testKeyManifest("smallest, nested one later", testKeyData("", "a:\n    on: 1\n    \"true\": 2"+testKeyMarker, "k: 1", "k: 2")),
+		testKeyManifest("smallest of two documents", testKeyData("", "k: 1", "k: 2"+testKeyMarker)+"---\n"+testKeyData("", "on: 1", "\"true\": 2")),
+		testKeyManifest("smallest, merge before written key", testKeyData("", "<<: {n: 1}", "n: 2"+testKeyMarker, "m: 1", "m: 2")))
 	// Where it is found (5).
 	cs = append(cs,
 		testKeyManifest("three deep", testKeyHead+"spec:\n  a:\n    b:\n      on: 1\n      \"true\": 2"+testKeyMarker+"\n"),
@@ -206,6 +240,10 @@ func testKeyExpectationCases() []testKeyCase {
 		testKeyExpectations("written twice", testExpList+"  - name: a\n    name: b"+testKeyMarker+"\n"),
 		testKeyExpectations("merge after", testExpList+"  - name: a\n    <<: {name: b}"+testKeyMarker+"\n"),
 		testKeyExpectations("merge before", testExpList+"  - <<: {name: b}\n    name: a"+testKeyMarker+"\n"),
+		testKeyExpectations("merge block mapping on next line", testExpList+"  - name: a\n    <<:"+testKeyMarker+"\n      name: b\n"),
+		testKeyExpectations("merge flow list over lines", testExpList+"  - name: a\n    <<: ["+testKeyMarker+"\n      {name: b},\n      {x: 1}]\n"),
+		testKeyExpectations("smallest of two entries", testExpList+"  - name: a\n    name: b"+testKeyMarker+"\n  - name: c\n    on: 1\n    \"true\": 2\n"),
+		testKeyExpectations("smallest, nested one later", testExpList+"  - name: a\n    s:\n      on: 1\n      \"true\": 2"+testKeyMarker+"\n    k: 1\n    k: 2\n"),
 		testKeyExpectations("merge of aliases", testExpList+"  - name: b\n    note: &a {name: z}\n  - name: a\n    <<: *a"+testKeyMarker+"\n"),
 	}
 }
@@ -357,6 +395,42 @@ func TestYAMLKeyDeterministic(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A quoted "<<" is an ordinary key: nothing is expanded.
+func TestYAMLKeyQuotedMergeKeyIsOrdinary(t *testing.T) {
+	anchors := "status: &a {name: b}\n"
+	for _, k := range []string{`"<<"`, `'<<'`} {
+		testKeyOK(t, testKeyData("", "name: a", k+": {name: b}"))
+		testKeyOK(t, testKeyData(anchors, "name: a", k+": *a"))
+		testKeyOK(t, testKeyData(anchors, k+": *a", "name: a"))
+	}
+}
+
+// A merge that refers to its own anchor ends, with one failure, every time.
+func TestYAMLKeySelfReferencingMergeEnds(t *testing.T) {
+	req := testRequest("", testFiles("f.yaml", testKeyHead+"a: &a {<<: *a, k: 1}\n")...)
+	done := make(chan []rpc.RenderResult, 1)
+	go func() {
+		var rs []rpc.RenderResult
+		for i := 0; i < 20; i++ {
+			rs = append(rs, run(req, testKeyLimits()))
+		}
+		done <- rs
+	}()
+	select {
+	case rs := <-done:
+		for i, r := range rs {
+			if len(r.Objects) != 0 || len(r.Problems) != 1 || r.Problems[0].Reason != model.ReasonRenderFailed {
+				t.Fatalf("run %d = %+v, want one render-failed problem and no objects", i, r)
+			}
+			if !reflect.DeepEqual(r, rs[0]) {
+				t.Fatalf("run %d = %+v, want %+v", i, r, rs[0])
+			}
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("render did not end")
 	}
 }
 
