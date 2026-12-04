@@ -231,7 +231,9 @@ const (
 	// ReasonRenderLimit: the render hit its memory limit, its result would
 	// hold more objects than the snapshot object limit or not fit the
 	// message size limit both ends share, the files sent to it exceeded
-	// that message limit, or it would read a file sent truncated.
+	// that message limit, or it would read a file sent truncated; or the
+	// repository is over git-collector's archive limit or too large for
+	// GitHub to list.
 	ReasonRenderLimit ReasonCode = "render-limit"
 	// ReasonRemoteResource: the render needs something outside the
 	// repository that nothing fetched for it (a chart dependency from a
@@ -249,6 +251,9 @@ const (
 	// does not point to a regular file inside the repository, so a manifest
 	// or template behind it may be missing from the render.
 	ReasonSymlinkUnresolved ReasonCode = "symlink-unresolved"
+	// ReasonSubmoduleUnread: a submodule at or under the registered path is
+	// not read, so manifests or templates in it are missing from the render.
+	ReasonSubmoduleUnread ReasonCode = "submodule-unread"
 	// ReasonAccessDenied: the collector cannot read a source it has never
 	// read. (Losing access later keeps the earlier read, with
 	// ReasonSourceStale.)
@@ -452,6 +457,7 @@ var reasons = map[ReasonCode]ReasonSpec{
 	ReasonChartDependencyUnavailable: row(LevelInput, ScopeSource, ProducerGitCollector),
 	ReasonSourcePathMissing:          row(LevelInput, ScopeSource, ProducerGitCollector, ProducerRenderer),
 	ReasonSymlinkUnresolved:          row(LevelInput, ScopeSource, ProducerGitCollector),
+	ReasonSubmoduleUnread:            row(LevelInput, ScopeSource, ProducerGitCollector),
 	ReasonAccessDenied:               row(LevelInput, ScopeSource, ProducerGitCollector, ProducerCloudCollector),
 	ReasonSourceUnread:               row(LevelInput, ScopeSource, ProducerInputs),
 	ReasonPullRequestNotMergeable:    row(LevelInput, ScopeSource, ProducerGitCollector),
