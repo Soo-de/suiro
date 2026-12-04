@@ -846,3 +846,105 @@ func TestKustomizeRefusesTruncatedFilesRound3(t *testing.T) {
 			"file sent truncated in base/kustomization.yaml", testOrigin("base/kustomization.yaml", 0))
 	})
 }
+
+// Round 4: the tree's root directory cannot be named. A path that climbs past
+// the repository or is absolute finds nothing, as on a checkout, so the build
+// fails whatever the files hold (the oracle refuses a path that leaves the
+// kustomization root or the repository too).
+func TestKustomizeErrorsUnnameableRoot(t *testing.T) {
+	const appFile = "app/kustomization.yaml"
+	wantBuildFailed := func(t *testing.T, req rpc.RenderRequest, file string) {
+		t.Helper()
+		wantProblem(t, testRender(t, nil, req), model.ReasonRenderFailed,
+			"kustomize build failed in "+file, testOrigin(file, 0))
+	}
+	t.Run("climbing to the root and re-entering a directory", func(t *testing.T) {
+		wantBuildFailed(t, testKustApp(
+			appFile, "resources:\n  - ../../repo/base\n",
+			"base/kustomization.yaml", "resources:\n  - cm.yaml\n",
+			"base/cm.yaml", testKustCM), appFile)
+	})
+	t.Run("climbing to the root and re-entering a remote entry", func(t *testing.T) {
+		wantBuildFailed(t, testKustApp(
+			appFile, "resources:\n  - ../../repo/base\n",
+			"base/kustomization.yaml", "resources:\n  - https://example.com/org/repo\n"), appFile)
+	})
+	t.Run("absolute path through the fixed root name", func(t *testing.T) {
+		wantBuildFailed(t, testKustApp(
+			appFile, "resources:\n  - /repo/app/cm.yaml\n",
+			"app/cm.yaml", testKustCM), appFile)
+	})
+	t.Run("absolute repository path", func(t *testing.T) {
+		wantBuildFailed(t, testKustApp(
+			appFile, "resources:\n  - /app/cm.yaml\n",
+			"app/cm.yaml", testKustCM), appFile)
+	})
+	t.Run("absolute path at the repository root", func(t *testing.T) {
+		req := testKustRequest("",
+			testFiles("kustomization.yaml", "resources:\n  - /cm.yaml\n", "cm.yaml", testKustCM)...)
+		wantBuildFailed(t, req, "kustomization.yaml")
+	})
+}
+
+// An absolute config entry cannot be found by the library, so the render
+// ends as a Problem; which one is not pinned here.
+func TestKustomizeErrorsAbsoluteConfigEntry(t *testing.T) {
+	req := testKustApp(
+		"app/kustomization.yaml", "generators:\n  - /app/gen.yaml\n",
+		"app/gen.yaml", "apiVersion: example.com/v1\nkind: Gen\nmetadata:\n  name: g\n")
+	res := testRender(t, nil, req)
+	if len(res.Objects) != 0 {
+		t.Errorf("Objects = %v, want none", testKeys(res.Objects))
+	}
+	if len(res.Problems) != 1 {
+		t.Fatalf("Problems = %+v, want exactly one", res.Problems)
+	}
+}
+
+// A directory reached through a generators entry is scanned for remote
+// references only, one reached through resources fully; the finding must not
+// depend on which entry comes first (the oracle accepts ../shared under both).
+func TestKustomizeRefusesVisitOrder(t *testing.T) {
+	const shared = "shared/kustomization.yaml"
+	const helm = "namespace: foo\nhelmCharts:\n  - name: minecraft\n"
+	for _, tc := range []struct{ name, top string }{
+		{"generators then resources", "generators:\n  - ../shared\nresources:\n  - ../shared\n"},
+		{"resources then generators", "resources:\n  - ../shared\ngenerators:\n  - ../shared\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := testKustApp("app/kustomization.yaml", tc.top, shared, helm)
+			wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+				"Helm inflation in kustomize in "+shared+":2", testOrigin(shared, 2))
+		})
+	}
+}
+
+// The line of a field's key, and the order of findings, come from the
+// top-level keys, never from keys nested in a value.
+func TestKustomizeRefusesNestedKeys(t *testing.T) {
+	const file = "app/kustomization.yaml"
+	req := testKustApp(
+		file, "commonAnnotations:\n  helmCharts: x\nresources:\n  - cm.yaml\nHelmCharts:\n  - name: minecraft\n",
+		"app/cm.yaml", testKustCM)
+	wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+		"Helm inflation in kustomize in "+file+":5", testOrigin(file, 5))
+}
+
+func TestKustomizeRefusesFlowConfigEntry(t *testing.T) {
+	const file = "app/kustomization.yaml"
+	const flow = "{apiVersion: example.com/v1, kind: G, metadata: {name: g}}"
+	for name, entry := range map[string]string{"single quoted": "'" + flow + "'", "double quoted": `"` + flow + `"`} {
+		t.Run(name, func(t *testing.T) {
+			req := testKustApp(file, "resources:\n  - cm.yaml\ngenerators:\n  - "+entry+"\n",
+				"app/cm.yaml", testKustCM)
+			wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+				"kustomize plugin in "+file+":4", testOrigin(file, 4))
+		})
+	}
+	t.Run("unquoted", func(t *testing.T) {
+		req := testKustApp(file, "resources:\n  - cm.yaml\ngenerators:\n  - "+flow+"\n",
+			"app/cm.yaml", testKustCM)
+		wantProblem(t, testRender(t, nil, req), model.ReasonRenderFailed,
+			"kustomize build failed in "+file, testOrigin(file, 0))
+	})
+}
