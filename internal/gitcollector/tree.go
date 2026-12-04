@@ -48,7 +48,7 @@ func (r *Reader) listTree(ctx context.Context, t target, sha string) (treeListin
 	if err != nil {
 		return treeListing{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	lr := &io.LimitedReader{R: resp.Body, N: maxTreeBytes + 1}
 	var ans treeAnswer
 	err = json.NewDecoder(lr).Decode(&ans)

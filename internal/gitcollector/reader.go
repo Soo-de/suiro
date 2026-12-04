@@ -251,7 +251,7 @@ func (r *Reader) fetch(ctx context.Context, t target, src model.Source, sha stri
 	if err != nil {
 		return outcome{}, err
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	entries, stop2, err := readArchive(body, list, archiveSpec{
 		source:       src.ID,
 		rules:        ix.cr,

@@ -184,7 +184,7 @@ func (r *Reader) download(ctx context.Context, t target, sha string) (io.ReadClo
 		return nil, errors.New("gitcollector: archive download: bad API URL")
 	}
 	u, err := base.Parse(loc)
-	if err != nil || u.Host == "" || u.User != nil || !(u.Scheme == "https" || u.Scheme == "http" && isLoopback(u.Hostname())) {
+	if err != nil || u.Host == "" || u.User != nil || !secureScheme(u) {
 		return nil, errors.New("gitcollector: archive download: redirect to a location that is not an https URL")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
@@ -227,7 +227,7 @@ func (r *Reader) resolveRef(ctx context.Context, t target, ref string) (string, 
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes+1))
 	if err != nil {
 		return "", transportError("resolve revision", err)
@@ -283,4 +283,9 @@ func isLoopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// secureScheme accepts https, and http only for a loopback host.
+func secureScheme(u *url.URL) bool {
+	return u.Scheme == "https" || u.Scheme == "http" && isLoopback(u.Hostname())
 }

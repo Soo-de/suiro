@@ -1,16 +1,48 @@
-// Package gitcollector is the git-collector service; it implements
-// rpc.Collector for git sources. It fetches the registered repositories at
-// the target branch and at the test merge commit of every open pull request,
-// sends each tree to the renderer through rpc.Renderer and returns
-// snapshots to the server. It renders nothing itself: the source's
+// Package gitcollector is git-collector's read path. A Reader reads a git
+// source's target branch through the GitHub REST API at one commit SHA with
+// a read-only installation token (githubapp.TokenSource), sends the tree to
+// the renderer through rpc.Renderer and returns a complete model.Snapshot,
+// or an error and no snapshot. It renders nothing itself: the source's
 // expectations file (model.ExpectationsFile) reaches the snapshot as the
-// renderer returns it, so a pull request's snapshot carries the pull
-// request's version of it. The one file it reads is a Helm chart's
-// Chart.lock, to fetch the pinned dependencies from the allowed chart
-// repositories into the tree before rendering, as helm dependency build
-// would, because the renderer has no network; a dependency it cannot fetch
-// raises model.ReasonChartDependencyUnavailable. It resolves symbolic links
-// as rpc.RenderRequest.Files describes. It keeps the source list only in
-// memory, has no database access, and is the only service that can
-// authenticate to GitHub, through a githubapp.TokenSource.
+// renderer returns it. It holds no database and is the only service that
+// authenticates to GitHub.
+//
+// # What a read does
+//
+// The commit SHA, the recursive tree and the tarball are fetched by SHA, so
+// the content cannot change during the read. The tree listing is the
+// authority and the tarball only supplies content: an archived file is used
+// only when its content, or its CRLF inverse, hashes to its tree blob ID.
+// Every regular file in the tree is sent, with its content or, when the
+// archive leaves it out or changes it (export-ignore, export-subst, ident, a
+// Git LFS pointer), truncated at its path, so a render that reads it ends
+// with model.ReasonRenderLimit instead of rendering without it. A file is
+// also truncated when it is binary (except a chart archive below the charts/
+// directory of a Helm source's Path), or over the file limit. Symbolic links
+// to regular files in the repository are sent as that file's content at the
+// link's path (see Files).
+//
+// The first step that finds input-level problems ends the read: the snapshot
+// carries those problems with no objects and the renderer is not called.
+// The steps, in order: tree listing truncated or over 64 MiB; submodules at
+// or under Path; Path not a directory; blob total over the archive limit;
+// regular-file path bytes over the message limit; the download (content over
+// the archive limit, kept bytes over the message limit); links under Path
+// that do not resolve; the request over the message limit once links are
+// added; the render.
+//
+// Submodules are not read, and neither are chart dependencies that are not
+// committed: those end at the renderer with model.ReasonRemoteResource.
+//
+// # Limits
+//
+// Nothing goes to disk and no process runs: no git binary, no os/exec. The
+// package never logs. The token goes only in the Authorization header of
+// requests to the configured API; the archive host GitHub redirects to is
+// called without it, and no error holds a token, a request URL or a query.
+// Memory per read is about the tree answer (at most 64 MiB, transient) plus
+// the message limit plus twice the file limit. The read timeout covers the
+// GitHub calls, not the render.
+//
+// Files is GitHub-neutral, so a local-folder mode can feed it its own tree.
 package gitcollector
