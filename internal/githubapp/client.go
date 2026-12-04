@@ -266,7 +266,7 @@ func (c *Client) mint(ctx context.Context, repo Repo, perms Permissions) (Token,
 	if !exp.After(c.now()) {
 		return Token{}, errors.New("githubapp: token answer has an expires_at in the past")
 	}
-	return Token{Value: out.Token, Repository: repo.URL(), ExpiresAt: exp}, nil
+	return NewToken(out.Token, repo.URL(), exp), nil
 }
 
 type tokenRequest struct {
