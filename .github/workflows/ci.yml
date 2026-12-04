@@ -23,6 +23,8 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race ./...
+      - name: Test render without the race detector
+        run: go test -count=1 ./internal/render/
       - name: Lint
         uses: golangci/golangci-lint-action@v9
         with:

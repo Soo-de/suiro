@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/Soo-de/suiro/internal/render"
 )
 
@@ -45,10 +47,14 @@ func testLinuxProbe(tcpAddr, dir string) func() map[string]string {
 		close(start)
 		done.Wait()
 		r := map[string]string{
-			"inet":  testSocketOutcome(syscall.AF_INET),
-			"inet6": testSocketOutcome(syscall.AF_INET6),
-			"unix":  testUnixOutcome(filepath.Join(dir, "s")),
-			"dial":  testDialOutcome(tcpAddr),
+			"inet":      testSocketOutcome(syscall.AF_INET),
+			"inet6":     testSocketOutcome(syscall.AF_INET6),
+			"unix":      testUnixOutcome(filepath.Join(dir, "s")),
+			"dial":      testDialOutcome(tcpAddr),
+			"netlink":   testNetlinkOutcome(),
+			"io_uring":  testIOUringOutcome(),
+			"pair_unix": testSocketpairOutcome(syscall.AF_UNIX, syscall.SOCK_STREAM),
+			"pair_tipc": testSocketpairOutcome(afTIPC, syscall.SOCK_RDM),
 		}
 		for _, o := range older {
 			if o != "EACCES" {
@@ -80,8 +86,49 @@ func testSocketOutcome(family int) string {
 	return err.Error()
 }
 
+// testNetlinkOutcome opens a raw netlink socket, which an unprivileged
+// process can do without the filter.
+func testNetlinkOutcome() string {
+	fd, err := syscall.Socket(syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_ROUTE)
+	switch {
+	case err == nil:
+		_ = syscall.Close(fd)
+		return "created"
+	case errors.Is(err, syscall.EACCES):
+		return "EACCES"
+	}
+	return err.Error()
+}
+
+// testIOUringOutcome calls io_uring_setup with no parameters: the filter
+// answers EACCES before the kernel looks at them (it would answer EFAULT).
+func testIOUringOutcome() string {
+	_, _, errno := unix.Syscall(unix.SYS_IO_URING_SETUP, 1, 0, 0)
+	if errno == syscall.EACCES {
+		return "EACCES"
+	}
+	return errno.Error()
+}
+
+// afTIPC is AF_TIPC, a non-Unix family whose socket pairs the kernel creates
+// where the tipc module is available; only the filter gives EACCES.
+const afTIPC = 30
+
+func testSocketpairOutcome(family, typ int) string {
+	fds, err := syscall.Socketpair(family, typ, 0)
+	switch {
+	case err == nil:
+		_ = syscall.Close(fds[0])
+		_ = syscall.Close(fds[1])
+		return "created"
+	case errors.Is(err, syscall.EACCES):
+		return "EACCES"
+	}
+	return err.Error()
+}
+
 func testDialOutcome(addr string) string {
-	conn, err := net.Dial("tcp", addr) //nolint:noctx // loopback, expected to be refused by the filter
+	conn, err := net.Dial("tcp", addr) //nolint:gosec,noctx // loopback, expected to be refused by the filter
 	switch {
 	case err == nil:
 		_ = conn.Close()
@@ -99,7 +146,7 @@ func testUnixOutcome(path string) string {
 		return err.Error()
 	}
 	defer func() { _ = l.Close() }()
-	c, err := net.Dial("unix", path) //nolint:noctx // local socket in a temporary directory
+	c, err := net.Dial("unix", path) //nolint:gosec,noctx // local socket in a temporary directory
 	if err != nil {
 		return err.Error()
 	}
@@ -130,7 +177,11 @@ func TestIsolationDenyNetworkSeccomp(t *testing.T) {
 		"inet":         "EACCES",
 		"inet6":        "EACCES",
 		"dial":         "EACCES",
+		"netlink":      "EACCES",
+		"io_uring":     "EACCES",
 		"unix":         "ok",
+		"pair_unix":    "created",
+		"pair_tipc":    "EACCES",
 		"no_new_privs": "1",
 	}
 	for k, v := range want {

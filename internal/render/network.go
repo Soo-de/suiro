@@ -15,8 +15,8 @@ var remoteAttempted atomic.Bool
 
 // denyNetwork shuts the calling process off from the network, for good. The
 // default HTTP transport and resolver fail without sending a packet; on Linux
-// the kernel also refuses new IPv4 and IPv6 sockets. It errors when that
-// kernel guard cannot be installed.
+// the kernel also refuses every socket except Unix-domain ones, and io_uring.
+// It errors when that kernel guard cannot be installed.
 func denyNetwork() error {
 	refuse := func(context.Context, string, string) (net.Conn, error) {
 		remoteAttempted.Store(true)
