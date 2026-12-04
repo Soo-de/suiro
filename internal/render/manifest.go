@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"regexp"
-	"strconv"
 	"strings"
 
+	yamlv3 "go.yaml.in/yaml/v3"
 	"sigs.k8s.io/yaml"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -90,6 +91,9 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 		if string(raw) == "null" {
 			continue
 		}
+		if f := m.keyCollision(); f != nil {
+			return nil, nil, f
+		}
 		if len(raw) == 0 || raw[0] != '{' {
 			return nil, nil, fail(model.ReasonRenderFailed, msgNotObject, m.file, m.line)
 		}
@@ -137,12 +141,34 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 // errorLine returns the file line of a YAML error: the error counts lines
 // from the document start. Without a line it falls back to the object line.
 func (m manifest) errorLine(err error) int {
-	if g := yamlErrorLine.FindStringSubmatch(err.Error()); g != nil {
-		if n, err := strconv.Atoi(g[1]); err == nil && n > 0 {
-			return m.start + n - 1
-		}
+	n, _ := namedLine(err)
+	return m.fileLine(n)
+}
+
+// fileLine maps line n of the document text to a file line; without one
+// (n <= 0) it is the object line.
+func (m manifest) fileLine(n int) int {
+	if n > 0 {
+		return m.start + n - 1
 	}
 	return m.line
+}
+
+// keyCollision fails when two keys of one mapping in the first document read
+// as the same JSON key. It runs after sigs.k8s.io/yaml converted that
+// document, which bounded its merge expansion.
+func (m manifest) keyCollision() *failure {
+	var node yamlv3.Node
+	switch err := yamlv3.NewDecoder(strings.NewReader(m.text)).Decode(&node); {
+	case errors.Is(err, io.EOF):
+		return nil
+	case err != nil:
+		return fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.fileLine(yamlv3LineOrNone(err)))
+	}
+	if l := keyCollisionLine(&node); l > 0 {
+		return fail(model.ReasonRenderFailed, msgDuplicateMappingKey, m.file, m.fileLine(l))
+	}
+	return nil
 }
 
 func validHead(h head) bool {
