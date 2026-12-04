@@ -1,0 +1,14 @@
+---
+# Source: relns/templates/a.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-set
+  namespace: default
+
+---
+# Source: relns/templates/b.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-unset

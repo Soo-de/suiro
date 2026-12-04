@@ -1,0 +1,11 @@
+# header
+---
+# only a comment
+# another
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-real
+---
+# trailing comment

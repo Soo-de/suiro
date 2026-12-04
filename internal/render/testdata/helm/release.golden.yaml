@@ -1,0 +1,6 @@
+---
+# Source: release/templates/cm.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-r1-true-false

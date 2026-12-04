@@ -87,3 +87,19 @@ at that subchart's `Chart.yaml`.
 | `Chart.yaml` lists [b, a], `requirements.yaml` [a, b], b missing | the same, naming b | line of b in `Chart.yaml` |
 | second document's text inside the first | both objects | lines 1 and 7 |
 | `kind: [x` on line 9, also in a block scalar on line 7 | `yaml: line 1:` for that document | line 9 |
+| broken string given to `tpl` | first line `template: web/templates/x.yaml:4:11: executing "…" at <tpl …>: error calling tpl: …` | no location: not an `at (` token, no match for the pattern |
+
+## Review gaps
+
+Goldens from the same command (`relns-team-a` with `--namespace team-a`), added to `gen.sh`:
+
+| Golden | Chart | Why |
+|---|---|---|
+| `schema.golden.yaml` | `schema` | `values.yaml` violates `values.schema.json`; `--skip-schema-validation` renders it, and so does the renderer |
+| `relns.golden.yaml`, `relns-team-a.golden.yaml` | `relns` | `.Release.Namespace` in one template, none in the other |
+| `release.golden.yaml` | `release` | `.Release.Revision`, `IsInstall`, `IsUpgrade` of a first install: `web-r1-true-false` |
+| `comments.golden.yaml` | `comments` | the CLI prints comment-only documents, the renderer skips them; the object is on line 6 of `cm.yaml` |
+
+The default ignore rule (`templates/.?*`) is tested on the `root` chart with a truncated `templates/.notes.yaml`. A
+failed sort is tested inline with two invalid templates, `a.yaml` and `b.yaml`. Running `gen.sh` again re-packs the
+two `.tgz` files with new timestamps; keep the committed ones.

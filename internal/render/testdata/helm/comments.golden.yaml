@@ -1,0 +1,23 @@
+---
+# Source: comments/templates/cm.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-real
+
+---
+# Source: comments/templates/cm.yaml
+# header
+
+---
+# Source: comments/templates/cm.yaml
+# only a comment
+# another
+
+---
+# Source: comments/templates/cm.yaml
+# trailing comment
+
+---
+# Source: comments/templates/gone.yaml
+# stays
