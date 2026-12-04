@@ -1,0 +1,8 @@
+namespace: prod
+namePrefix: prod-
+resources:
+  - ../../base
+configMapGenerator:
+  - name: app-config
+    literals:
+      - mode=production
