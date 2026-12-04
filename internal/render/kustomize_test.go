@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -685,5 +686,163 @@ func TestKustomizeErrors(t *testing.T) {
 		if strings.Contains(logs.String(), token) {
 			t.Errorf("log holds the token:\n%.2000s", logs.String())
 		}
+	})
+}
+
+// Round 3: the pre-scan reads a kustomization as the library does. Each form
+// below was checked against the oracle with a local entry (for example
+// `Resources: [cm.yaml]` builds cm.yaml); a remote entry is not run through
+// the oracle because it would try the network.
+func TestKustomizeRefusesFormsTheLibraryReads(t *testing.T) {
+	const file = "app/kustomization.yaml"
+	const remote = "https://example.com/org/repo"
+	wantRemote := func(t *testing.T, req rpc.RenderRequest, message string, line int) {
+		t.Helper()
+		wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+			message+" in "+file+":"+strconv.Itoa(line), testOrigin(file, line))
+	}
+	for _, tc := range []struct {
+		name, kustomization string
+		line                int
+	}{
+		{"Resources key", "Resources:\n  - \"" + remote + "\"\n", 2},
+		{"RESOURCES key", "RESOURCES:\n  - \"" + remote + "\"\n", 2},
+		{"alias to an anchored scalar", "namePrefix: &p \"" + remote + "\"\nresources:\n  - *p\n", 1},
+		{"alias to an anchor in the same list", "resources:\n  - &r \"" + remote + "\"\ncomponents:\n  - *r\n", 2},
+		{"merge key with a mapping", "namespace: foo\n<<:\n  resources:\n    - \"" + remote + "\"\n", 4},
+		{"merge key with an anchored mapping", "namespace: foo\n<<: &m\n  resources:\n    - \"" + remote + "\"\n", 4},
+		{"merge key with a flow mapping", "namespace: foo\n<<: {resources: [\"" + remote + "\"]}\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantRemote(t, testKustApp(file, tc.kustomization), "remote resource", tc.line)
+		})
+	}
+	t.Run("HelmCharts key", func(t *testing.T) {
+		req := testKustApp(file, "resources:\n  - cm.yaml\nHelmCharts:\n  - name: minecraft\n", "app/cm.yaml", testKustCM)
+		wantRemote(t, req, "Helm inflation in kustomize", 3)
+	})
+	t.Run("Generators key with an inline function config", func(t *testing.T) {
+		inline := "  - |-\n    apiVersion: builtin\n    kind: ConfigMapGenerator\n    metadata:\n      name: x\n      annotations:\n" +
+			"        config.kubernetes.io/function: |\n          container:\n            image: example.com/fn\n"
+		req := testKustApp(file, "resources:\n  - cm.yaml\nGenerators:\n"+inline, "app/cm.yaml", testKustCM)
+		wantRemote(t, req, "kustomize function", 4)
+	})
+}
+
+func TestKustomizeRefusesRemoteConfigEntries(t *testing.T) {
+	const file = "app/kustomization.yaml"
+	for _, tc := range []struct{ field, entry string }{
+		{"generators", "https://example.com/org/gen.yaml"},
+		{"transformers", "git@github.com:org/repo"},
+		{"validators", "github.com/org/repo/x?ref=v1"},
+		{"generators", "git::https://example.com/org/repo.git//gen"},
+		{"transformers", "ssh://git@example.com/org/repo.git"},
+		{"validators", "file:///etc/kustomize/validate"},
+	} {
+		t.Run(tc.field+" "+tc.entry, func(t *testing.T) {
+			req := testKustApp(file, tc.field+":\n  - \""+tc.entry+"\"\n")
+			wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+				"remote resource in "+file+":2", testOrigin(file, 2))
+		})
+	}
+	// A directory entry of a config field is scanned for remote references,
+	// including its own generators, transformers and validators.
+	for _, field := range []string{"generators", "transformers", "validators"} {
+		for _, inner := range []string{"resources", "generators", "transformers", "validators"} {
+			t.Run(field+" directory with remote "+inner, func(t *testing.T) {
+				req := testKustApp(
+					file, field+":\n  - ../gens\n",
+					"gens/kustomization.yaml", inner+":\n  - \"https://example.com/org/repo\"\n")
+				wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+					"remote resource in gens/kustomization.yaml:2", testOrigin("gens/kustomization.yaml", 2))
+			})
+		}
+	}
+	t.Run("directory entry two levels down", func(t *testing.T) {
+		req := testKustApp(
+			file, "generators:\n  - ../gens\n",
+			"gens/kustomization.yaml", "generators:\n  - ../inner\n",
+			"inner/kustomization.yaml", "# note\ntransformers:\n  - \"https://example.com/org/repo\"\n")
+		wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+			"remote resource in inner/kustomization.yaml:3", testOrigin("inner/kustomization.yaml", 3))
+	})
+}
+
+func TestKustomizeRefusesMoreRemoteForms(t *testing.T) {
+	const file = "app/kustomization.yaml"
+	for _, entry := range []string{
+		"GitHub.com:org/repo",
+		"git+ssh://host/org/repo",
+		"Git-User@host:org/repo",
+	} {
+		for _, field := range []string{"resources", "bases", "components", "generators"} {
+			t.Run(field+" "+entry, func(t *testing.T) {
+				req := testKustApp(file, field+":\n  - \""+entry+"\"\n")
+				wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+					"remote resource in "+file+":2", testOrigin(file, 2))
+			})
+		}
+	}
+}
+
+// The request's files sit under one fixed directory, not at the filesystem
+// root, so a path that would leave the repository finds nothing.
+func TestKustomizeErrorsPathsPastTheRoot(t *testing.T) {
+	t.Run("root kustomization listing a file above the root", func(t *testing.T) {
+		req := testKustRequest("",
+			testFiles("kustomization.yaml", "resources:\n  - ../cm.yaml\n", "cm.yaml", testKustCM)...)
+		wantProblem(t, testRender(t, nil, req), model.ReasonRenderFailed,
+			"kustomize build failed in kustomization.yaml", testOrigin("kustomization.yaml", 0))
+	})
+	t.Run("base two levels up leaves the repository", func(t *testing.T) {
+		req := testKustApp(
+			"app/kustomization.yaml", "resources:\n  - ../../base\n",
+			"base/kustomization.yaml", "resources:\n  - https://example.com/org/repo\n")
+		wantProblem(t, testRender(t, nil, req), model.ReasonRenderFailed,
+			"kustomize build failed in app/kustomization.yaml", testOrigin("app/kustomization.yaml", 0))
+	})
+}
+
+// The oracle refuses the same: a file outside the kustomization root.
+func TestKustomizeErrorsLoadRestrictions(t *testing.T) {
+	req := testKustApp(
+		"app/kustomization.yaml", "resources:\n  - ../cm.yaml\n",
+		"cm.yaml", testKustCM)
+	wantProblem(t, testRender(t, nil, req), model.ReasonRenderFailed,
+		"kustomize build failed in app/kustomization.yaml", testOrigin("app/kustomization.yaml", 0))
+}
+
+// The scan reads a directory entry of generators for remote references only,
+// so a non-builtin config listed as a resource there reaches the build, which
+// refuses plugins (the oracle's build fails on it: "external plugins disabled").
+func TestKustomizeRefusesPluginBackstop(t *testing.T) {
+	req := testKustApp(
+		"app/kustomization.yaml", "generators:\n  - ../gens\n",
+		"gens/kustomization.yaml", "resources:\n  - plugin.yaml\n",
+		"gens/plugin.yaml", "apiVersion: example.com/v1\nkind: ChartInflator\nmetadata:\n  name: x\n")
+	wantProblem(t, testRender(t, nil, req), model.ReasonRemoteResource,
+		"kustomize plugin in app/kustomization.yaml", testOrigin("app/kustomization.yaml", 0))
+}
+
+func TestKustomizeRefusesTruncatedFilesRound3(t *testing.T) {
+	const kfile = "app/kustomization.yaml"
+	t.Run("empty resource read while the build would succeed", func(t *testing.T) {
+		// Intact, the same tree builds (the oracle does).
+		files := testFiles(kfile, "resources:\n  - cm.yaml\n  - empty.yaml\n", "app/cm.yaml", testKustCM, "app/empty.yaml", "")
+		res := testRender(t, nil, testKustRequest("app", files...))
+		wantNoWarnings(t, res)
+		if len(res.Objects) != 1 {
+			t.Fatalf("control: objects = %v, want one", testKeys(res.Objects))
+		}
+		req := testKustApp(kfile, "resources:\n  - cm.yaml\n  - empty.yaml\n", "app/cm.yaml", testKustCM)
+		req.Files = append(req.Files, rpc.File{Path: "app/empty.yaml", Truncated: true})
+		wantProblem(t, testRender(t, nil, req), model.ReasonRenderLimit,
+			"file sent truncated in app/empty.yaml", testOrigin("app/empty.yaml", 0))
+	})
+	t.Run("truncated base kustomization before a remote entry", func(t *testing.T) {
+		req := testKustApp(kfile, "resources:\n  - ../base\n  - https://example.com/org/repo\n")
+		req.Files = append(req.Files, rpc.File{Path: "base/kustomization.yaml", Truncated: true})
+		wantProblem(t, testRender(t, nil, req), model.ReasonRenderLimit,
+			"file sent truncated in base/kustomization.yaml", testOrigin("base/kustomization.yaml", 0))
 	})
 }
