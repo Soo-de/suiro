@@ -17,7 +17,8 @@
 // job, so a path that leaves the repository, by ".." or as an absolute path,
 // finds nothing, with the original load restriction. Before the build a scan
 // of every reachable kustomization, decoded and resolved as the library does
-// it, refuses remote resources, Helm inflation, plugins and
+// it but without the library's own path refusals (so it reads a superset of
+// what the build reads), refuses remote resources, Helm inflation, plugins and
 // functions; a build that still tries the network
 // or a plugin fails the same way. Kustomize's own error text is never kept: a
 // failed build is one fixed-template Problem naming the top kustomization.

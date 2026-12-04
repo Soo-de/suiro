@@ -52,6 +52,11 @@ func isRemoteEntry(entry string) bool {
 // reaches, reads each as the library does and returns the first finding in
 // file order. Paths resolve as the build resolves them in the file system
 // that holds the tree under root. O(files read).
+//
+// The scan reads a superset of what the build reads: it applies none of the
+// library's own refusals (load restrictions, the equal-or-higher chain check,
+// ambiguous segments). A path the library refuses fails the build anyway,
+// while skipping it could hide a subtree the build reaches another way.
 func scanKustomizations(t *tree, root, top string) *failure {
 	s := &kustScan{
 		t:       t,
@@ -61,7 +66,7 @@ func scanKustomizations(t *tree, root, top string) *failure {
 	}
 	topDir := path.Join(root, path.Dir(top))
 	s.visited[topDir] = true
-	return s.scan(top, []string{topDir}, false)
+	return s.scan(top, topDir, false)
 }
 
 type kustScan struct {
@@ -80,11 +85,10 @@ type field struct {
 	check func() *failure
 }
 
-// scan checks the kustomization file. chain holds the directories of the
-// kustomizations that led here, file's own last. With remoteOnly set (a
+// scan checks the kustomization file in directory dir. With remoteOnly set (a
 // directory reached through a generator, transformer or validator entry),
 // only remote references count, here and below.
-func (s *kustScan) scan(file string, chain []string, remoteOnly bool) *failure {
+func (s *kustScan) scan(file, dir string, remoteOnly bool) *failure {
 	f := s.t.files[file]
 	if f.Truncated {
 		return fail(model.ReasonRenderLimit, msgFileTruncated, file, 0)
@@ -101,10 +105,10 @@ func (s *kustScan) scan(file string, chain []string, remoteOnly bool) *failure {
 	}
 	ln := indexLines(docs)
 	entries := func(list []string, dirsOnly bool) func() *failure {
-		return func() *failure { return s.scanEntries(file, chain, list, ln, remoteOnly, dirsOnly) }
+		return func() *failure { return s.scanEntries(file, dir, list, ln, remoteOnly, dirsOnly) }
 	}
 	configs := func(list []string) func() *failure {
-		return func() *failure { return s.scanConfigs(file, chain, list, ln, remoteOnly) }
+		return func() *failure { return s.scanConfigs(file, dir, list, ln, remoteOnly) }
 	}
 	fields := []field{
 		{ln.key("resources"), entries(k.Resources, false)},
@@ -139,88 +143,62 @@ func (s *kustScan) scan(file string, chain []string, remoteOnly bool) *failure {
 }
 
 // scanEntries checks the entries of a resources, bases or components list
-// and recurses into the local ones the build loads as a kustomization
-// directory. A resources or bases entry is loaded as a file first; a
+// and recurses into the local ones that name a kustomization directory. A
+// resources or bases entry naming a request file is read as that file; a
 // components entry (dirsOnly) only as a directory.
-func (s *kustScan) scanEntries(file string, chain, list []string, ln *lineIndex, remoteOnly, dirsOnly bool) *failure {
+func (s *kustScan) scanEntries(file, dir string, list []string, ln *lineIndex, remoteOnly, dirsOnly bool) *failure {
 	for _, e := range list {
 		if isRemoteEntry(e) {
 			return fail(model.ReasonRemoteResource, msgRemoteResource, file, ln.scalar(e))
 		}
 		if !dirsOnly {
-			if _, ok := s.loadsFile(chain[len(chain)-1], e); ok {
+			if _, ok := s.requestFile(dir, e); ok {
 				continue
 			}
 		}
-		if fl := s.enterDir(chain, e, remoteOnly); fl != nil {
+		if fl := s.enterDir(dir, e, remoteOnly); fl != nil {
 			return fl
 		}
 	}
 	return nil
 }
 
-// repoPath returns the repository path of abs, a cleaned path in the build's
-// file system; false when it lies outside the tree, where nothing is.
-func (s *kustScan) repoPath(abs string) (string, bool) {
+// resolve returns where entry lies in the build's file system when read from
+// directory dir: joined to dir unless absolute, then cleaned, so ".." stops
+// at "/". ok is false when that lies outside the tree, where nothing is;
+// else rel is its repository path.
+func (s *kustScan) resolve(dir, entry string) (abs, rel string, ok bool) {
+	abs = entry
+	if !path.IsAbs(abs) {
+		abs = path.Join(dir, abs)
+	}
+	abs = path.Clean(abs)
 	if abs == s.root {
-		return "", true
+		return abs, "", true
 	}
-	return strings.CutPrefix(abs, s.root+"/")
+	rel, ok = strings.CutPrefix(abs, s.root+"/")
+	return abs, rel, ok
 }
 
-// loadsFile returns the repository path of the request file the build reads
-// for entry in the kustomization directory dir: joined to dir unless
-// absolute, and in or below dir (the root-only load restriction).
-func (s *kustScan) loadsFile(dir, entry string) (string, bool) {
-	p := entry
-	if !path.IsAbs(p) {
-		p = path.Join(dir, p)
-	}
-	p = path.Clean(p)
-	rel, ok := s.repoPath(p)
+// requestFile returns the repository path of the request file entry names
+// from directory dir; false when there is none.
+func (s *kustScan) requestFile(dir, entry string) (string, bool) {
+	_, rel, ok := s.resolve(dir, entry)
 	if !ok {
 		return "", false
 	}
-	if _, ok := s.t.files[rel]; !ok {
-		return "", false
-	}
-	return rel, isInOrBelow(path.Dir(p), dir)
+	_, ok = s.t.files[rel]
+	return rel, ok
 }
 
-// isInOrBelow reports whether directory d is p or lies below it, as the
-// library's ConfirmedDir.HasPrefix does.
-func isInOrBelow(d, p string) bool {
-	return p == "/" || d == p || strings.HasPrefix(d, p+"/")
-}
-
-// hasAmbiguousPathSegment reports a segment holding ".." beside other text,
-// which the library refuses as a new root.
-func hasAmbiguousPathSegment(p string) bool {
-	for _, part := range strings.Split(p, "/") {
-		if part != "" && part != "." && part != ".." && strings.Contains(part, "..") {
-			return true
-		}
-	}
-	return false
-}
-
-// enterDir scans the kustomization the build would load for the directory
-// entry: relative, unambiguous, inside the tree, not equal to or above a
-// directory in chain, and holding a kustomization file. Each directory is
-// scanned once per mode; a full scan covers a remote-only one.
-func (s *kustScan) enterDir(chain []string, entry string, remoteOnly bool) *failure {
-	if path.IsAbs(entry) || hasAmbiguousPathSegment(entry) {
-		return nil
-	}
-	d := path.Join(chain[len(chain)-1], entry)
-	rel, ok := s.repoPath(d)
+// enterDir scans the kustomization in the directory entry names from dir,
+// when that lies inside the tree and holds a kustomization file. Each
+// directory is scanned once per mode, a full scan covering a remote-only one;
+// no visit depends on the path that led to it, so the memo hides nothing.
+func (s *kustScan) enterDir(dir, entry string, remoteOnly bool) *failure {
+	d, rel, ok := s.resolve(dir, entry)
 	if !ok {
 		return nil
-	}
-	for _, r := range chain {
-		if isInOrBelow(r, d) {
-			return nil
-		}
 	}
 	if full, seen := s.visited[d]; seen && (full || remoteOnly) {
 		return nil
@@ -230,14 +208,14 @@ func (s *kustScan) enterDir(chain []string, entry string, remoteOnly bool) *fail
 		return nil
 	}
 	s.visited[d] = !remoteOnly
-	return s.scan(top, append(chain[:len(chain):len(chain)], d), remoteOnly)
+	return s.scan(top, d, remoteOnly)
 }
 
 // scanConfigs checks the entries of a generators, transformers or validators
 // list. An entry the library parses as documents is inline; any other is a
 // path: remote, a local config file, or a kustomization directory scanned for
 // remote references only. Inline and file configs count unless remoteOnly.
-func (s *kustScan) scanConfigs(file string, chain, list []string, ln *lineIndex, remoteOnly bool) *failure {
+func (s *kustScan) scanConfigs(file, dir string, list []string, ln *lineIndex, remoteOnly bool) *failure {
 	for _, e := range list {
 		if rm, err := s.rmf.NewResMapFromBytes([]byte(e)); err == nil {
 			if remoteOnly {
@@ -251,7 +229,7 @@ func (s *kustScan) scanConfigs(file string, chain, list []string, ln *lineIndex,
 		if isRemoteEntry(e) {
 			return fail(model.ReasonRemoteResource, msgRemoteResource, file, ln.scalar(e))
 		}
-		if p, ok := s.loadsFile(chain[len(chain)-1], e); ok {
+		if p, ok := s.requestFile(dir, e); ok {
 			cf := s.t.files[p]
 			// A truncated file is reported by the build when it reads it.
 			if remoteOnly || cf.Truncated {
@@ -262,7 +240,7 @@ func (s *kustScan) scanConfigs(file string, chain, list []string, ln *lineIndex,
 			}
 			continue
 		}
-		if fl := s.enterDir(chain, e, true); fl != nil {
+		if fl := s.enterDir(dir, e, true); fl != nil {
 			return fl
 		}
 	}
