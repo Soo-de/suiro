@@ -155,13 +155,10 @@ func TestRenderPathDirectoryWithoutManifests(t *testing.T) {
 
 func TestRenderUnsupportedKinds(t *testing.T) {
 	files := testFiles("a.yaml", testConfigMap)
-	for _, k := range []model.RenderKind{"jsonnet", model.RenderHelm, ""} {
+	for _, k := range []model.RenderKind{"jsonnet", ""} {
 		t.Run(string(k), func(t *testing.T) {
 			req := testRequest("", files...)
 			req.Kind = k
-			if k == model.RenderHelm {
-				req.Helm = &model.HelmSource{}
-			}
 			wantProblem(t, testRender(t, nil, req), model.ReasonRenderFailed, "unsupported render kind", nil)
 		})
 	}

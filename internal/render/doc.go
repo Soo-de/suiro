@@ -23,6 +23,13 @@
 // or a plugin fails the same way. Kustomize's own error text is never kept: a
 // failed build is one fixed-template Problem naming the top kustomization.
 //
+// Helm runs in the worker through the Helm library as helm template without
+// test hooks and values schema validation, for one fixed Kubernetes version.
+// The library reads only a temporary copy of the chart directory and the
+// request's value files, with no cluster, DNS or network. Refused are remote
+// value files, dependencies the chart does not hold, library charts and a
+// kubeVersion that excludes that version. Helm's error text is never kept.
+//
 // A job's worker is this program started again (WorkerMain), with only HOME
 // and TMPDIR in its environment, both naming a 0700 directory that is removed
 // with the job, and in a process group that is killed with it. Settings and

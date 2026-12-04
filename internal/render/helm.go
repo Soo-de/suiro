@@ -1,0 +1,314 @@
+package render
+
+import (
+	"bytes"
+	"context"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"helm.sh/helm/v4/pkg/chart/common"
+	commonutil "helm.sh/helm/v4/pkg/chart/common/util"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
+	"helm.sh/helm/v4/pkg/engine"
+	"helm.sh/helm/v4/pkg/ignore"
+	"helm.sh/helm/v4/pkg/strvals"
+
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/rpc"
+)
+
+// helmKubeVersion is the Kubernetes version every chart is rendered for. It is
+// set explicitly because the library's default differs between a test binary
+// and a program.
+const helmKubeVersion = "v1.37.0"
+
+const chartFileName = "Chart.yaml"
+
+// helmManifests renders the chart at dir as helm template does without test
+// hooks and values schema validation: install-ordered manifests, then hooks.
+// The library reads only a temporary copy of dir and the request's value
+// files; there is no cluster client and no DNS.
+func helmManifests(req rpc.RenderRequest, t *tree, dir string) ([]manifest, *failure) {
+	var src model.HelmSource
+	if req.Helm != nil {
+		src = *req.Helm
+	}
+	chartFile := path.Join(dir, chartFileName)
+	switch f, ok := t.files[chartFile]; {
+	case !ok:
+		return nil, fail(model.ReasonRenderFailed, msgNoChart, shownDir(dir), 0)
+	case f.Truncated:
+		return nil, fail(model.ReasonRenderLimit, msgFileTruncated, chartFile, 0)
+	}
+
+	c, f := loadChart(t, dir)
+	if f != nil {
+		return nil, f
+	}
+	caps, f := checkChart(dir, c)
+	if f != nil {
+		return nil, f
+	}
+	release := src.ReleaseName
+	if release == "" {
+		release = string(req.Source)
+		if _, name, ok := strings.Cut(release, "/"); ok {
+			release = name
+		}
+	}
+	if chartutil.ValidateReleaseName(release) != nil {
+		return nil, fail(model.ReasonRenderFailed, msgReleaseName, "", 0)
+	}
+	values, f := helmValues(t, dir, src)
+	if f != nil {
+		return nil, f
+	}
+	outputs, f := renderChart(dir, c, values, common.ReleaseOptions{
+		Name: release, Namespace: destination(req), Revision: 1, IsInstall: true,
+	}, caps)
+	if f != nil {
+		return nil, f
+	}
+	return helmOutput(dir, outputs)
+}
+
+// shownDir is dir as a problem names it.
+func shownDir(dir string) string {
+	if dir == "" {
+		return "."
+	}
+	return dir
+}
+
+// loadChart copies the files under dir into a fresh directory, loads the chart
+// from it and removes it again.
+func loadChart(t *tree, dir string) (*chart.Chart, *failure) {
+	internal := func() (*chart.Chart, *failure) {
+		return nil, fail(model.ReasonRenderFailed, msgRendererFailed, "", 0)
+	}
+	tmp, err := os.MkdirTemp("", "chart-*")
+	if err != nil {
+		return internal()
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+
+	prefix := ""
+	if dir != "" {
+		prefix = dir + "/"
+	}
+	truncated, err := copyChart(t, prefix, tmp)
+	if err != nil {
+		return internal()
+	}
+	if f := checkTruncated(tmp, prefix, truncated); f != nil {
+		return nil, f
+	}
+	c, err := loader.LoadDir(tmp)
+	if err != nil {
+		return nil, loadFailure(t, dir)
+	}
+	return c, nil
+}
+
+// copyChart writes the request's files under prefix below tmp, never outside
+// it, and returns the truncated ones, relative and sorted.
+func copyChart(t *tree, prefix, tmp string) ([]string, error) {
+	root, err := os.OpenRoot(tmp)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	var truncated []string
+	for _, p := range slices.Sorted(maps.Keys(t.files)) {
+		rel, under := strings.CutPrefix(p, prefix)
+		if !under {
+			continue
+		}
+		file := t.files[p]
+		content := file.Content
+		if file.Truncated {
+			content = nil
+			truncated = append(truncated, rel)
+		}
+		if err := root.MkdirAll(path.Dir(rel), 0o700); err != nil {
+			return nil, err
+		}
+		if err := root.WriteFile(rel, content, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return truncated, nil
+}
+
+// checkTruncated fails on the first truncated file the loader could read: one
+// that Helm's ignore rules skip neither itself nor through a parent directory.
+// A truncated .helmignore fails first, as the rules are then unknown. Rules
+// that do not parse are left to the loader, which refuses them.
+func checkTruncated(tmp, prefix string, truncated []string) *failure {
+	limit := func(rel string) *failure {
+		return fail(model.ReasonRenderLimit, msgFileTruncated, prefix+rel, 0)
+	}
+	if slices.Contains(truncated, ignore.HelmIgnore) {
+		return limit(ignore.HelmIgnore)
+	}
+	rules := ignore.Empty()
+	file := filepath.Join(tmp, ignore.HelmIgnore)
+	if _, err := os.Stat(file); err == nil {
+		if rules, err = ignore.ParseFile(file); err != nil {
+			return nil
+		}
+	}
+	rules.AddDefaults()
+	ignored := func(rel string) bool {
+		for p := rel; p != "."; p = path.Dir(p) {
+			info, err := os.Stat(filepath.Join(tmp, filepath.FromSlash(p)))
+			if err == nil && rules.Ignore(p, info) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, rel := range truncated {
+		if !ignored(rel) {
+			return limit(rel)
+		}
+	}
+	return nil
+}
+
+// checkChart refuses a loaded chart that cannot be rendered from the
+// repository alone, and returns the capabilities to render it with.
+func checkChart(dir string, c *chart.Chart) (*common.Capabilities, *failure) {
+	chartFile := path.Join(dir, chartFileName)
+	refuse := func(reason model.ReasonCode, kind string, line int) (*common.Capabilities, *failure) {
+		return nil, fail(reason, kind, chartFile, line)
+	}
+	if kind := c.Metadata.Type; kind != "" && kind != "application" {
+		return refuse(model.ReasonRenderFailed, msgLibraryChart, 0)
+	}
+	if f := checkDependencies(dir, c); f != nil {
+		return nil, f
+	}
+	version, err := common.ParseKubeVersion(helmKubeVersion)
+	if err != nil {
+		return refuse(model.ReasonRenderFailed, msgRendererFailed, 0)
+	}
+	if want := c.Metadata.KubeVersion; want != "" && !chartutil.IsCompatibleRange(want, version.Version) {
+		return refuse(model.ReasonRenderFailed, msgKubeVersion, 0)
+	}
+	caps := common.DefaultCapabilities.Copy()
+	caps.KubeVersion = *version
+	return caps, nil
+}
+
+// checkDependencies fails on the first dependency that c or a loaded subchart
+// lists but does not hold, depth-first. The library checks only the root and
+// drops a missing nested one silently. Subcharts are visited by name because
+// the loader returns them in no fixed order; two subcharts of one chart with
+// the same name fail, since the library keeps the templates of only one of
+// them. O(charts + dependency entries), plus sorting.
+func checkDependencies(dir string, c *chart.Chart) *failure {
+	subs := slices.SortedStableFunc(slices.Values(c.Dependencies()), func(a, b *chart.Chart) int {
+		return strings.Compare(a.Name(), b.Name())
+	})
+	chartFile := helmFile(dir, c.ChartFullPath()+"/"+chartFileName)
+	loaded := map[string]bool{}
+	for _, sub := range subs {
+		if loaded[sub.Name()] {
+			return fail(model.ReasonRenderFailed, msgDuplicateSubchart, chartFile, 0)
+		}
+		loaded[sub.Name()] = true
+	}
+	for _, d := range c.Metadata.Dependencies {
+		if !loaded[d.Name] {
+			return fail(model.ReasonRemoteResource, msgMissingDependency, chartFile, dependencyLine(c, d.Name))
+		}
+	}
+	for _, sub := range subs {
+		if f := checkDependencies(dir, sub); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// helmValues merges the value files in order, then applies the parameters.
+func helmValues(t *tree, dir string, src model.HelmSource) (map[string]any, *failure) {
+	values := map[string]any{}
+	for _, vf := range src.ValueFiles {
+		if strings.Contains(vf, "://") {
+			return nil, fail(model.ReasonRemoteResource, msgRemoteValueFile, "", 0)
+		}
+		p := path.Join(dir, vf)
+		if path.IsAbs(vf) || p == ".." || strings.HasPrefix(p, "../") {
+			return nil, fail(model.ReasonRenderFailed, msgValueFilePath, "", 0)
+		}
+		file, ok := t.files[p]
+		switch {
+		case !ok:
+			return nil, fail(model.ReasonRenderFailed, msgValueFileMissing, p, 0)
+		case file.Truncated:
+			return nil, fail(model.ReasonRenderLimit, msgFileTruncated, p, 0)
+		}
+		next, err := loader.LoadValues(bytes.NewReader(file.Content))
+		if err != nil {
+			return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, p, yamlLineOrFirstContent(err, yamlLines(file.Content)))
+		}
+		values = loader.MergeMaps(values, next)
+	}
+	for _, p := range src.Parameters {
+		parse := strvals.ParseInto
+		if p.ForceString {
+			parse = strvals.ParseIntoString
+		}
+		if parse(p.Name+"="+escapeCommas(p.Value), values) != nil {
+			return nil, fail(model.ReasonRenderFailed, msgHelmParameter, "", 0)
+		}
+	}
+	return values, nil
+}
+
+// escapeCommas keeps a parameter value one value, as Argo CD does: unless it
+// is a "{...}" list, each unescaped comma is escaped.
+func escapeCommas(v string) string {
+	if strings.HasPrefix(v, "{") && strings.HasSuffix(v, "}") {
+		return v
+	}
+	var b strings.Builder
+	for i := range len(v) {
+		if v[i] == ',' && (i == 0 || v[i-1] != '\\') {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(v[i])
+	}
+	return b.String()
+}
+
+// renderChart returns the output of every template by template name. The
+// engine has no client, so lookup finds nothing, and DNS stays disabled.
+func renderChart(dir string, c *chart.Chart, values map[string]any, options common.ReleaseOptions, caps *common.Capabilities) (map[string]string, *failure) {
+	failedIn := func(kind, file string) (map[string]string, *failure) {
+		return nil, fail(model.ReasonRenderFailed, kind, file, 0)
+	}
+	if chartutil.ProcessDependencies(c, values) != nil {
+		return failedIn(msgDependencies, path.Join(dir, chartFileName))
+	}
+	top, err := commonutil.ToRenderValuesWithSchemaValidation(c, values, options, caps, true)
+	if err != nil {
+		return failedIn(msgHelmTemplate, shownDir(dir))
+	}
+	outputs, err := engine.Engine{}.RenderWithContext(context.Background(), c, top)
+	switch {
+	case remoteAttempted.Load():
+		return nil, fail(model.ReasonRemoteResource, msgRemoteResource, path.Join(dir, chartFileName), 0)
+	case err != nil:
+		return nil, templateFailure(dir, c, err)
+	}
+	return outputs, nil
+}
