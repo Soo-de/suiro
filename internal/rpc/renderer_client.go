@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 	"unicode/utf8"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	suirov1 "github.com/Soo-de/suiro/internal/gen/suiro/v1"
@@ -74,6 +77,11 @@ func (c *RendererClient) Render(ctx context.Context, req RenderRequest) (RenderR
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return RenderResult{}, ctxErr
+		}
+		// gRPC ends the call on its own timer for ctx's deadline, which can
+		// fire before ctx's own; the caller still sees its deadline.
+		if dl, ok := ctx.Deadline(); ok && status.Code(err) == codes.DeadlineExceeded && !time.Now().Before(dl) {
+			return RenderResult{}, context.DeadlineExceeded
 		}
 		return RenderResult{}, fmt.Errorf("rpc: render: %w", err)
 	}
