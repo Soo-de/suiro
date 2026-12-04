@@ -13,10 +13,11 @@
 // leave the renderer.
 //
 // Kustomize runs in the worker through the kustomize library, in memory over
-// exactly the request's files under one fixed directory, so a path that
-// leaves the repository finds nothing, with the original load restriction.
-// Before the build a scan of every reachable kustomization, decoded as the
-// library decodes it, refuses remote resources, Helm inflation, plugins and
+// exactly the request's files under a directory with a fresh random name per
+// job, so a path that leaves the repository, by ".." or as an absolute path,
+// finds nothing, with the original load restriction. Before the build a scan
+// of every reachable kustomization, decoded and resolved as the library does
+// it, refuses remote resources, Helm inflation, plugins and
 // functions; a build that still tries the network
 // or a plugin fails the same way. Kustomize's own error text is never kept: a
 // failed build is one fixed-template Problem naming the top kustomization.
