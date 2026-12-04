@@ -1,8 +1,17 @@
-// Package githubapp authenticates as the organization's GitHub App. It
-// builds the app JWT, has its SHA-256 digest signed by a Signer (the key file
-// mounted from a Secret on a test cluster, AWS KMS on EKS, chosen in Helm
-// values) and exchanges it for installation tokens limited to one repository with
-// contents:read and pull_requests:read, kept in memory until they expire.
-// Callers get a TokenSource and never see the key; tokens never reach the
-// renderer.
+// Package githubapp authenticates as the organization's GitHub App and hands
+// git-collector short-lived installation tokens, each limited to one
+// repository and to read-only permissions, cached in memory until shortly
+// before they expire.
+//
+// The app JWT is issued 60 s in the past and lives 10 minutes in total, so a
+// clock up to 60 s ahead of GitHub's still works; one further ahead gets the
+// JWT rejected. Its digest is signed by a Signer: FileSigner reads the key
+// from a mounted file once, and a KMS signer can replace it without changing
+// callers.
+//
+// Limits: a token travels only in the Authorization header to the configured
+// API, never in the environment, a command line or a log, and no error or
+// formatted Token contains it. The package never logs and never reads the
+// environment. Requests go only to the configured API; redirects are not
+// followed.
 package githubapp
