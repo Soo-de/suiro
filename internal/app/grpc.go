@@ -1,0 +1,69 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math"
+	"net"
+	"time"
+
+	"google.golang.org/grpc"
+
+	"github.com/Soo-de/suiro/internal/config"
+	"github.com/Soo-de/suiro/internal/rpc"
+)
+
+// newRendererServer serves r with the renderer's limits. At most RenderWorkers
+// calls run on a connection, so a decoded request never waits for a worker
+// slot in the renderer's memory; further calls wait in the caller.
+func newRendererServer(r rpc.Renderer, cfg config.Renderer) (*grpc.Server, error) {
+	streams := uint32(math.MaxUint32)
+	if cfg.RenderWorkers > 0 && int64(cfg.RenderWorkers) < math.MaxUint32 {
+		streams = uint32(cfg.RenderWorkers) //nolint:gosec // range checked above
+	}
+	return rpc.NewRendererServer(r, cfg.MessageLimit, grpc.MaxConcurrentStreams(streams))
+}
+
+// serveGRPC serves srv on ln until Serve fails or ctx is done, then stops it
+// (stopWithin). On every path it returns only after every handler has
+// returned: nil when serving ended because of the stop, else Serve's error.
+func serveGRPC(ctx context.Context, ln net.Listener, srv *grpc.Server, stopTimeout time.Duration, log *slog.Logger) error {
+	log.InfoContext(ctx, "serving", "addr", ln.Addr().String())
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+
+	var err error
+	select {
+	case err = <-served:
+	case <-ctx.Done():
+	}
+	stopWithin(ctx, srv, stopTimeout, log)
+	if err == nil {
+		err = <-served
+	}
+	if err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+		return err
+	}
+	return nil
+}
+
+// stopWithin stops srv gracefully, bounded by timeout; past it, it stops hard,
+// which cancels running calls. Either way it returns only once GracefulStop
+// has, because only GracefulStop waits for running handlers.
+func stopWithin(ctx context.Context, srv *grpc.Server, timeout time.Duration, log *slog.Logger) {
+	stopped := make(chan struct{})
+	go func() {
+		srv.GracefulStop()
+		close(stopped)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-stopped:
+	case <-timer.C:
+		log.WarnContext(context.WithoutCancel(ctx), "stop cut off running renders")
+		srv.Stop()
+		<-stopped
+	}
+}

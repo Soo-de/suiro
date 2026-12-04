@@ -17,4 +17,8 @@
 // file without .json. The bundle's cluster profile and rule set are kept and
 // its before side is dropped, so every finding is new. Nothing is persisted:
 // the analyses live in memory.
+//
+// The renderer program serves rpc.Renderer over plaintext gRPC, plus the
+// standard health service, on SUIRO_GRPC_ADDR. On shutdown it lets running
+// renders finish for up to shutdownTimeout, then cancels them and returns nil.
 package app
