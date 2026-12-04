@@ -116,6 +116,12 @@ func parseExpectations(content []byte) (doc expectationsDoc, line int, ok bool) 
 			bad = l
 		}
 	}
+	// Only the converted document: that conversion bounded its merges.
+	if index >= 0 {
+		if l := keyCollisionLine(all[index]); l > 0 && (bad == 0 || l < bad) {
+			bad = l
+		}
+	}
 	if bad > 0 {
 		return doc, bad, false
 	}
