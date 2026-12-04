@@ -135,11 +135,53 @@ func (c *Client) Token(ctx context.Context, repoURL string, perms Permissions) (
 	if repo.Host != c.host {
 		return Token{}, fmt.Errorf("githubapp: repository host %q is not %q", repo.Host, c.host)
 	}
-	return c.mint(ctx, repo, perms)
+	key := cacheKey{repo.URL(), perms}
+	if tok, ok := c.cached(key); ok {
+		return tok, nil
+	}
+	// GitHub is called outside the lock; concurrent misses each mint.
+	tok, err := c.mint(ctx, repo, perms)
+	if err != nil {
+		return Token{}, err
+	}
+	if tok.ExpiresAt.Sub(c.now()) > refreshMargin {
+		c.mu.Lock()
+		c.cache[key] = tok
+		c.mu.Unlock()
+	}
+	return tok, nil
+}
+
+// cached returns the entry for key while more than refreshMargin is left.
+func (c *Client) cached(key cacheKey) (Token, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	tok, ok := c.cache[key]
+	if !ok {
+		return Token{}, false
+	}
+	if tok.ExpiresAt.Sub(c.now()) <= refreshMargin {
+		delete(c.cache, key)
+		return Token{}, false
+	}
+	return tok, true
 }
 
 // Invalidate implements TokenSource.
-func (c *Client) Invalidate(repoURL string) {}
+func (c *Client) Invalidate(repoURL string) {
+	repo, err := ParseRepoURL(repoURL)
+	if err != nil {
+		return
+	}
+	canonical := repo.URL()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.cache {
+		if k.repo == canonical {
+			delete(c.cache, k)
+		}
+	}
+}
 
 func checkPerms(p Permissions) error {
 	if p == (Permissions{}) {
@@ -187,7 +229,7 @@ func (c *Client) mint(ctx context.Context, repo Repo, perms Permissions) (Token,
 
 	body, err := json.Marshal(tokenRequest{
 		Repositories: []string{repo.Name},
-		Permissions:  permissionsBody{perms.Contents, perms.PullRequests},
+		Permissions:  permissionsBody(perms),
 	})
 	if err != nil {
 		return Token{}, fmt.Errorf("githubapp: encode token request: %w", err)
@@ -279,7 +321,7 @@ func (c *Client) do(ctx context.Context, method, path, jwt string, body []byte) 
 		// The transport error names the URL only, never a header.
 		return nil, fmt.Errorf("githubapp: %s %s: %w", method, path, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	arrived := c.now()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
