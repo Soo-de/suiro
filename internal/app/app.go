@@ -9,7 +9,10 @@ import (
 	"os"
 
 	"github.com/Soo-de/suiro/internal/config"
+	"github.com/Soo-de/suiro/internal/gitcollector"
+	"github.com/Soo-de/suiro/internal/githubapp"
 	"github.com/Soo-de/suiro/internal/render"
+	"github.com/Soo-de/suiro/internal/rpc"
 )
 
 // ErrNotImplemented marks a program whose wiring is not built yet.
@@ -45,10 +48,71 @@ func runBundleServer(ctx context.Context, cfg config.Server, log *slog.Logger) e
 	return serve(ctx, ln, h, log)
 }
 
-// RunGitCollector runs the service that reads repositories for the server.
+// RunGitCollector runs the service that reads repositories for the server. It
+// serves rpc.Collector over gRPC on cfg.GRPCAddr and returns nil once ctx is
+// done and serving has stopped. It errors before listening when the GitHub
+// App key, the clients or the service cannot be built; an error names the
+// step, never the key.
 func RunGitCollector(ctx context.Context, cfg config.GitCollector, log *slog.Logger) error {
 	log.InfoContext(ctx, "starting", "grpc_addr", cfg.GRPCAddr)
-	return ErrNotImplemented
+	signer, err := githubapp.NewFileSigner(cfg.GitHubAppKeyFile)
+	if err != nil {
+		return fmt.Errorf("github app key: %w", err)
+	}
+	tokens, err := githubapp.NewClient(githubapp.Config{
+		AppID:  cfg.GitHubAppID,
+		Signer: signer,
+		APIURL: cfg.GitHubAPIURL,
+		Host:   cfg.GitHubHost,
+	})
+	if err != nil {
+		return fmt.Errorf("github app: %w", err)
+	}
+	renderer, err := rpc.NewRendererClient(cfg.RendererAddr, cfg.MessageLimit)
+	if err != nil {
+		return fmt.Errorf("renderer client: %w", err)
+	}
+	defer renderer.Close() //nolint:errcheck // nothing to do about a failed close at exit
+	reader, err := gitcollector.NewReader(gitcollector.ReaderConfig{
+		Tokens:       tokens,
+		Renderer:     renderer,
+		APIURL:       cfg.GitHubAPIURL,
+		MessageLimit: cfg.MessageLimit,
+		ObjectLimit:  cfg.ObjectLimit,
+		FileLimit:    cfg.FileLimit,
+		ArchiveLimit: cfg.ArchiveLimit,
+		ReadTimeout:  cfg.ReadTimeout,
+	})
+	if err != nil {
+		return fmt.Errorf("git reader: %w", err)
+	}
+	svc, err := gitcollector.NewService(gitcollector.ServiceConfig{
+		Reader:       reader,
+		PollInterval: cfg.PollInterval,
+		Heartbeat:    cfg.Heartbeat,
+		Workers:      cfg.ReadWorkers,
+	})
+	if err != nil {
+		return fmt.Errorf("git collector service: %w", err)
+	}
+	// Runs before the renderer client closes, so no read outlives it.
+	defer svc.Close()
+	srv, err := newGitCollectorServer(svc, cfg.MessageLimit)
+	if err != nil {
+		return err
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", cfg.GRPCAddr)
+	if err != nil {
+		return err
+	}
+	// Closing the Service ends the open Watch, which GracefulStop would
+	// otherwise wait on until the hard stop.
+	return serveGRPCWith(ctx, ln, srv, grpcStop{
+		timeout: shutdownTimeout,
+		release: svc.Close,
+		cutOff:  "stop cut off running calls",
+	}, log)
 }
 
 // RunRenderer runs the service that renders untrusted manifests in isolation.

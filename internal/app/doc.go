@@ -21,4 +21,11 @@
 // The renderer program serves rpc.Renderer over plaintext gRPC, plus the
 // standard health service, on SUIRO_GRPC_ADDR. On shutdown it lets running
 // renders finish for up to shutdownTimeout, then cancels them and returns nil.
+//
+// The git-collector program serves rpc.Collector (gitcollector.Service) over
+// plaintext gRPC, plus health, on SUIRO_GRPC_ADDR. It signs with the key file
+// SUIRO_GITHUB_APP_KEY_FILE names, read once at start, and renders through
+// SUIRO_RENDERER_ADDR. On shutdown it stops taking calls and closes the
+// Service, which ends the active Watch (UNAVAILABLE) and cancels reads. Other
+// calls get up to shutdownTimeout and are then cut off. It returns nil.
 package app
