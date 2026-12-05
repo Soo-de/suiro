@@ -67,7 +67,8 @@ type Reads struct {
 	// changed.
 	mu      sync.Mutex
 	regs    *Registrations
-	hash    [sha256.Size]byte // of the file in force
+	hash    [sha256.Size]byte  // of the file in force
+	refused *[sha256.Size]byte // of the content last refused; nil after a reload
 	entries map[model.SourceID]*sourceEntry
 	watches [collectorCount]watchState
 }
