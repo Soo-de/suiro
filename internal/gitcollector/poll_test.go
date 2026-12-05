@@ -175,8 +175,9 @@ func TestPollWorkersLimitConcurrency(t *testing.T) {
 	testStart(t, s, testSrcOf("a"), testSrcOf("b"), testSrcOf("c"))
 	first := s.rd.waitAny(t)
 	second := s.rd.waitAny(t)
-	if first.Source != "a" || second.Source != "b" {
-		t.Errorf("calls started for %s then %s, want a then b", first.Source, second.Source)
+	// The two workers race to the reader, so a and b may arrive in either order.
+	if got := map[model.SourceID]bool{first.Source: true, second.Source: true}; len(got) != 2 || !got["a"] || !got["b"] {
+		t.Errorf("first two calls are for %s and %s, want a and b in either order", first.Source, second.Source)
 	}
 	s.rd.quiet(t)
 	first.fail(errors.New("stop"))
