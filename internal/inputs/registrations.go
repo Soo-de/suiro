@@ -1,8 +1,10 @@
 package inputs
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -17,11 +19,16 @@ var (
 	ErrUnknownEnvironment = errors.New("inputs: environment not declared")
 )
 
-var errNotImplemented = errors.New("inputs: not implemented")
-
 // Registrations is a valid registrations file. It is immutable.
 type Registrations struct {
-	file model.RegistrationsFile
+	names        []string // the declared environments, sorted
+	environments map[string]environment
+}
+
+// environment is what one declared environment yields, derived once.
+type environment struct {
+	sources  []model.Source  // sorted by ID, without KeptTagKeys
+	problems []model.Problem // sorted by Subject
 }
 
 // LoadRegistrations reads and validates a registrations file (see
@@ -35,7 +42,11 @@ func LoadRegistrations(data []byte) (*Registrations, error) {
 	if broken := validateRegistrations(f); len(broken) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidRegistrations, strings.Join(broken, "; "))
 	}
-	return &Registrations{file: f}, nil
+	r, err := derive(f)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidRegistrations, err)
+	}
+	return r, nil
 }
 
 // registrationCheck collects the broken rules of one file and what later
@@ -171,18 +182,169 @@ func clusterID(environment string) model.SourceID {
 	return model.SourceID("cluster/" + environment)
 }
 
-// Environments returns the declared environments, sorted.
-func (r *Registrations) Environments() []string {
-	return nil
+// derive turns a valid file into the sources and warnings of each
+// environment.
+func derive(f model.RegistrationsFile) (*Registrations, error) {
+	r := &Registrations{environments: make(map[string]environment, len(f.Environments))}
+	sources := make(map[string][]model.Source, len(f.Environments))
+	for _, e := range f.Environments {
+		r.names = append(r.names, e.Name)
+		if e.AWS != nil {
+			sources[e.Name] = append(sources[e.Name], model.Source{
+				ID: awsID(e.Name), Kind: model.SourceAWS, Environment: e.Name, AWS: e.AWS,
+			})
+		}
+		if e.Cluster != nil {
+			sources[e.Name] = append(sources[e.Name], model.Source{
+				ID: clusterID(e.Name), Kind: model.SourceCluster, Environment: e.Name, Cluster: e.Cluster,
+			})
+		}
+	}
+	slices.Sort(r.names)
+	for _, a := range f.Applications {
+		sources[a.Environment] = append(sources[a.Environment], applicationSource(a))
+	}
+	for _, name := range r.names {
+		list := sources[name]
+		slices.SortFunc(list, func(a, b model.Source) int { return cmp.Compare(a.ID, b.ID) })
+		problems, err := overlaps(list)
+		if err != nil {
+			return nil, err
+		}
+		r.environments[name] = environment{sources: list, problems: problems}
+	}
+	return r, nil
 }
 
-// Sources returns the sources of environment, sorted by ID.
+func applicationSource(a model.ApplicationSpec) model.Source {
+	return model.Source{
+		ID:          applicationID(a),
+		Kind:        model.SourceGit,
+		Environment: a.Environment,
+		Owner:       model.Owner{Team: a.Team, Application: a.Name},
+		Git: &model.GitSource{
+			RepoURL:        a.Source.RepoURL,
+			Path:           path.Clean(a.Source.Path), // "" becomes "."
+			TargetRevision: a.Source.TargetRevision,
+			Render:         a.Source.Render,
+			Helm:           a.Source.Helm,
+			Namespace:      a.Destination.Namespace,
+		},
+	}
+}
+
+// overlaps returns the registration-overlap warnings of one environment's
+// sources, which are sorted by ID: one per git source that shares its
+// repository path or its namespace with another.
+func overlaps(sources []model.Source) ([]model.Problem, error) {
+	type location struct{ repo, path string }
+	locations := make([]location, len(sources))
+	byLocation := map[location][]string{}
+	byNamespace := map[string][]string{}
+	for i, src := range sources {
+		if src.Git == nil {
+			continue
+		}
+		repo, err := githubapp.ParseRepoURL(src.Git.RepoURL)
+		if err != nil {
+			return nil, err
+		}
+		locations[i] = location{repo: repo.URL(), path: src.Git.Path}
+		byLocation[locations[i]] = append(byLocation[locations[i]], string(src.ID))
+		byNamespace[src.Git.Namespace] = append(byNamespace[src.Git.Namespace], string(src.ID))
+	}
+	var problems []model.Problem
+	for i, src := range sources {
+		if src.Git == nil {
+			continue
+		}
+		id := string(src.ID)
+		var parts []string
+		if others := without(byLocation[locations[i]], id); others != "" {
+			parts = append(parts, "same repository path as "+others)
+		}
+		if others := without(byNamespace[src.Git.Namespace], id); others != "" {
+			parts = append(parts, "same namespace as "+others)
+		}
+		if len(parts) > 0 {
+			problems = append(problems, model.Problem{
+				Reason:  model.ReasonRegistrationOverlap,
+				Subject: id,
+				Message: strings.Join(parts, "; "),
+			})
+		}
+	}
+	return problems, nil
+}
+
+// without lists the sorted ids other than id; "" when there are none.
+func without(ids []string, id string) string {
+	if len(ids) < 2 {
+		return ""
+	}
+	i, _ := slices.BinarySearch(ids, id)
+	return strings.Join(slices.Concat(ids[:i], ids[i+1:]), ", ")
+}
+
+// Environments returns the declared environments, sorted.
+func (r *Registrations) Environments() []string {
+	return slices.Clone(r.names)
+}
+
+// Sources returns the sources of environment, sorted by ID; the aws source
+// carries profile's KeptTagKeys, sorted and without repeats. The result is
+// the caller's own. It errors, wrapping ErrUnknownEnvironment, on an
+// environment the file does not declare.
 func (r *Registrations) Sources(environment string, profile model.ClusterProfile) ([]model.Source, error) {
-	return nil, errNotImplemented
+	e, ok := r.environments[environment]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q", ErrUnknownEnvironment, environment)
+	}
+	out := make([]model.Source, len(e.sources))
+	for i, src := range e.sources {
+		out[i] = cloneSource(src)
+		if src.Kind == model.SourceAWS {
+			out[i].KeptTagKeys = sortedSet(profile.KeptTagKeys)
+		}
+	}
+	return out, nil
 }
 
 // Problems returns the registration-overlap warnings of environment, sorted
-// by Subject.
+// by Subject; nil when there are none or it is not declared.
 func (r *Registrations) Problems(environment string) []model.Problem {
-	return nil
+	return slices.Clone(r.environments[environment].problems)
+}
+
+// cloneSource copies src and everything it points to.
+func cloneSource(src model.Source) model.Source {
+	if src.Git != nil {
+		git := *src.Git
+		if git.Helm != nil {
+			helm := *git.Helm
+			helm.ValueFiles = slices.Clone(helm.ValueFiles)
+			helm.Parameters = slices.Clone(helm.Parameters)
+			git.Helm = &helm
+		}
+		src.Git = &git
+	}
+	if src.AWS != nil {
+		aws := *src.AWS
+		src.AWS = &aws
+	}
+	if src.Cluster != nil {
+		cluster := *src.Cluster
+		src.Cluster = &cluster
+	}
+	return src
+}
+
+// sortedSet is a sorted copy of list without repeats; nil when empty.
+func sortedSet(list []string) []string {
+	if len(list) == 0 {
+		return nil
+	}
+	out := slices.Clone(list)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
