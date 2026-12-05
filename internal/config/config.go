@@ -102,6 +102,22 @@ const (
 	minRenderMemoryMiB       = 64
 	defaultRenderWorkers     = 2
 	defaultExpectationsLimit = 200
+
+	defaultGitFileMiB      = 5
+	defaultGitArchiveMiB   = 512
+	defaultGitReadTimeout  = 2 * time.Minute
+	defaultGitPollInterval = 3 * time.Minute
+	defaultHeartbeat       = time.Minute
+	defaultGitReadWorkers  = 2
+
+	// These repeat the bounds gitcollector enforces (service.go, reader.go),
+	// so a bad value is a config error with exit status 2, not a start error.
+	minGitPollInterval = 30 * time.Second
+	maxGitReadTimeout  = 5 * time.Minute
+	// minHeartbeat keeps a typo such as "1ms" from flooding the stream with
+	// every source's status on every beat; the Service itself accepts any
+	// value above zero.
+	minHeartbeat = time.Second
 )
 
 // LoadCommon reads the settings shared by every program.
@@ -126,13 +142,56 @@ func LoadServer(env Lookup) (Server, error) {
 	}, nil
 }
 
-// LoadGitCollector reads git-collector's settings.
+// LoadGitCollector reads git-collector's settings. The renderer address and
+// the GitHub App's ID and key file are required: no default can name them.
 func LoadGitCollector(env Lookup) (GitCollector, error) {
 	c, err := LoadCommon(env)
 	if err != nil {
 		return GitCollector{}, err
 	}
-	return GitCollector{Common: c, GRPCAddr: get(env, "SUIRO_GRPC_ADDR", defaultGRPCAddr)}, nil
+	out := GitCollector{
+		Common:       c,
+		GRPCAddr:     get(env, "SUIRO_GRPC_ADDR", defaultGRPCAddr),
+		GitHubAPIURL: get(env, "SUIRO_GITHUB_API_URL", ""),
+		GitHubHost:   get(env, "SUIRO_GITHUB_HOST", ""),
+	}
+	if out.RendererAddr, err = getRequired(env, "SUIRO_RENDERER_ADDR"); err != nil {
+		return GitCollector{}, err
+	}
+	if out.GitHubAppID, err = getRequired(env, "SUIRO_GITHUB_APP_ID"); err != nil {
+		return GitCollector{}, err
+	}
+	if out.GitHubAppKeyFile, err = getRequired(env, "SUIRO_GITHUB_APP_KEY_FILE"); err != nil {
+		return GitCollector{}, err
+	}
+	if out.Limits, err = LoadLimits(env); err != nil {
+		return GitCollector{}, err
+	}
+	fileMiB, err := getInt(env, "SUIRO_GIT_FILE_LIMIT_MIB", defaultGitFileMiB, 1, math.MaxInt>>20)
+	if err != nil {
+		return GitCollector{}, err
+	}
+	archiveMiB, err := getInt(env, "SUIRO_GIT_ARCHIVE_LIMIT_MIB", defaultGitArchiveMiB, 1, math.MaxInt>>20)
+	if err != nil {
+		return GitCollector{}, err
+	}
+	out.FileLimit, out.ArchiveLimit = int64(fileMiB)<<20, int64(archiveMiB)<<20
+	if out.ReadTimeout, err = getDuration(env, "SUIRO_GIT_READ_TIMEOUT", defaultGitReadTimeout); err != nil {
+		return GitCollector{}, err
+	}
+	if out.ReadTimeout >= maxGitReadTimeout {
+		return GitCollector{}, fmt.Errorf("SUIRO_GIT_READ_TIMEOUT: %s is not under %s", out.ReadTimeout, maxGitReadTimeout)
+	}
+	if out.PollInterval, err = getDurationAtLeast(env, "SUIRO_GIT_POLL_INTERVAL", defaultGitPollInterval, minGitPollInterval); err != nil {
+		return GitCollector{}, err
+	}
+	if out.Heartbeat, err = getDurationAtLeast(env, "SUIRO_COLLECTOR_HEARTBEAT", defaultHeartbeat, minHeartbeat); err != nil {
+		return GitCollector{}, err
+	}
+	if out.ReadWorkers, err = getInt(env, "SUIRO_GIT_READ_WORKERS", defaultGitReadWorkers, 1, math.MaxInt); err != nil {
+		return GitCollector{}, err
+	}
+	return out, nil
 }
 
 // LoadRenderer reads the renderer's settings.
@@ -210,6 +269,27 @@ func getDuration(env Lookup, key string, fallback time.Duration) (time.Duration,
 	}
 	if d <= 0 {
 		return 0, fmt.Errorf("%s: %s is not above zero", key, d)
+	}
+	return d, nil
+}
+
+// getRequired reads a setting that has no default; blank counts as unset.
+func getRequired(env Lookup, key string) (string, error) {
+	v := get(env, key, "")
+	if v == "" {
+		return "", fmt.Errorf("%s: not set", key)
+	}
+	return v, nil
+}
+
+// getDurationAtLeast reads a duration of at least lowest.
+func getDurationAtLeast(env Lookup, key string, fallback, lowest time.Duration) (time.Duration, error) {
+	d, err := getDuration(env, key, fallback)
+	if err != nil {
+		return 0, err
+	}
+	if d < lowest {
+		return 0, fmt.Errorf("%s: %s is under the minimum %s", key, d, lowest)
 	}
 	return d, nil
 }

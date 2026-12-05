@@ -23,7 +23,12 @@ func TestLoadServerDefaults(t *testing.T) {
 }
 
 func TestBlankValueFallsBackToDefault(t *testing.T) {
-	got, err := LoadGitCollector(envOf(map[string]string{"SUIRO_GRPC_ADDR": "  "}))
+	got, err := LoadGitCollector(envOf(map[string]string{
+		"SUIRO_GRPC_ADDR":           "  ",
+		"SUIRO_RENDERER_ADDR":       "renderer:9090",
+		"SUIRO_GITHUB_APP_ID":       "12345",
+		"SUIRO_GITHUB_APP_KEY_FILE": "app-key.pem",
+	}))
 	if err != nil {
 		t.Fatalf("LoadGitCollector: %v", err)
 	}
