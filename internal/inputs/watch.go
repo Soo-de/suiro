@@ -2,9 +2,11 @@ package inputs
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/rpc"
 )
 
 // watchState is one collector's watch list and the Watch running on it.
@@ -73,29 +75,117 @@ func (r *Reads) watch(ctx context.Context, col int) {
 	}
 }
 
-// handle takes one status of the Watch that collector col runs on list gen.
-func (r *Reads) handle(_ context.Context, col int, gen uint64, st model.SourceStatus) {
-	environment, changed := r.record(col, gen, st)
-	if changed {
-		r.notify(environment)
+// handle takes one status of the Watch that collector col runs on list gen,
+// and fetches the read it announces if that one is new. ctx is the Watch's.
+func (r *Reads) handle(ctx context.Context, col int, gen uint64, st model.SourceStatus) {
+	news := r.record(col, gen, st)
+	if news.changed {
+		r.notify(news.environment)
+	}
+	if news.fetch != nil {
+		r.fetch(ctx, col, gen, st.Source, *news.fetch)
 	}
 }
 
-// record stores st. changed says that the State, Reason or Message of its
-// source differ from before; it is false for a status that is dropped.
-func (r *Reads) record(col int, gen uint64, st model.SourceStatus) (environment string, changed bool) {
+// statusNews is what one status calls for; zero for a status that is dropped.
+type statusNews struct {
+	environment string
+	changed     bool               // the source's State, Reason or Message differ
+	fetch       *model.ReadVersion // the announced read to fetch, if any
+}
+
+// record stores st and says what it calls for.
+func (r *Reads) record(col int, gen uint64, st model.SourceStatus) statusNews {
+	target, announced := targetRead(st)
 	st.Reads, st.LastCompleteRead = nil, time.Time{}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e := r.current(col, gen, st.Source)
 	if e == nil {
-		return "", false
+		return statusNews{}
 	}
 	old := e.status
-	changed = old == nil || old.State != st.State || old.Reason != st.Reason || old.Message != st.Message
+	news := statusNews{
+		environment: e.src.Environment,
+		changed:     old == nil || old.State != st.State || old.Reason != st.Reason || old.Message != st.Message,
+	}
 	e.status = &st
-	return e.src.Environment, changed
+	if announced && e.wants(target) {
+		news.fetch = &target
+	}
+	return news
+}
+
+// wants reports whether the announced read v is worth fetching: not the held
+// one, and not the announcement that last led to a rejected snapshot.
+func (e *sourceEntry) wants(v model.ReadVersion) bool {
+	if e.held != nil && e.held.digest == v.Digest {
+		return false
+	}
+	return e.rejected == nil || e.rejected.announced.Digest != v.Digest ||
+		!e.rejected.announced.CompletedAt.Equal(v.CompletedAt)
+}
+
+// fetch gets the latest snapshot of source id, which announced led to, then
+// saves and holds it, or records why it is rejected. A failure changes
+// nothing, so the next status tries again.
+func (r *Reads) fetch(ctx context.Context, col int, gen uint64, id model.SourceID, announced model.ReadVersion) {
+	log := r.log.With("collector", collectorName(col), "source", id)
+	key := model.ReadKey{Source: id}
+	snap, err := r.collectors[col].GetSnapshot(ctx, key)
+	if err != nil {
+		switch {
+		case ctx.Err() != nil:
+		case errors.Is(err, rpc.ErrNoCompleteRead), errors.Is(err, rpc.ErrUnknownSource):
+			log.Debug("no snapshot to fetch", "err", err)
+		default:
+			log.Warn("snapshot fetch failed", "err", err)
+		}
+		return
+	}
+
+	problem, err := checkSnapshot(key, snap)
+	if err != nil {
+		log.Warn("snapshot fetch failed", "err", err)
+		return
+	}
+	if problem != nil {
+		if r.update(col, gen, id, func(e *sourceEntry) {
+			e.rejected = &rejection{announced: announced, problem: *problem}
+		}) {
+			log.Warn("read rejected", "digest", snap.Digest, "err", problem.Message)
+		}
+		return
+	}
+
+	if err := r.store.SaveRead(ctx, snap); err != nil {
+		if ctx.Err() == nil {
+			log.Error("saving a read failed", "digest", snap.Digest, "err", err)
+		}
+		return
+	}
+	held := &heldRead{digest: snap.Digest, unknown: unknownCodes(id, snap.Problems)}
+	if r.update(col, gen, id, func(e *sourceEntry) { e.held, e.rejected = held, nil }) {
+		log.Info("read accepted", "digest", snap.Digest, "revision", snap.Revision)
+	}
+}
+
+// update applies change to the entry of source id under mu and then reports
+// its environment as changed, unless the Watch's list was replaced. It reports
+// whether the change was applied.
+func (r *Reads) update(col int, gen uint64, id model.SourceID, change func(*sourceEntry)) bool {
+	r.mu.Lock()
+	e := r.current(col, gen, id)
+	if e == nil {
+		r.mu.Unlock()
+		return false
+	}
+	change(e)
+	environment := e.src.Environment
+	r.mu.Unlock()
+	r.notify(environment)
+	return true
 }
 
 // current returns the entry of source id for the Watch that collector col
