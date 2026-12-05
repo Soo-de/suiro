@@ -16,4 +16,21 @@
 // text never crosses. Empty lists arrive as nil, and an unknown render kind
 // arrives as the empty kind. The renderer server also serves the standard
 // health service; it has no reflection.
+//
+// Collector transport. Watch is a server stream with one message per status;
+// emit runs on the caller's goroutine, in order. Watch returns ctx.Err() when
+// ctx ends, nil only when the collector's Watch returned nil, and otherwise
+// the error that ended the stream. NOT_FOUND and FAILED_PRECONDITION come back
+// as ErrUnknownSource and ErrNoCompleteRead, unwrapped. CollectorErrors map an
+// implementation's own errors to INVALID_ARGUMENT, ABORTED and UNAVAILABLE;
+// anything else becomes INTERNAL. Every status has a fixed message, and the
+// client returns them wrapped as call failures, told apart by status.Code. A
+// done ctx gives ctx.Err() without a call, and a source ID that is not valid
+// UTF-8 gives ErrUnknownSource without a call. A watch list or snapshot that
+// cannot be encoded, or encodes over W, fails the call; a status that cannot
+// be sent ends the stream. A status Message that is not valid UTF-8 arrives
+// with U+FFFD in place of the bad bytes. Times travel in UTC and the zero time
+// travels as an unset field. A pull request number or contract version
+// outside int32 travels as -1. Owner does not travel. The collector server
+// serves health and has no reflection.
 package rpc
