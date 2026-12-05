@@ -76,7 +76,8 @@ type Bundle struct {
 	// (ReasonSourceUnread), a read older than the last attempt
 	// (ReasonSourceStale), an ignored snapshot (ReasonContractVersionUnknown,
 	// ReasonDigestMismatch), a reason code this build does not know
-	// (ReasonCodeUnknown), a Before it could not analyze again
+	// (ReasonCodeUnknown), registrations that overlap
+	// (ReasonRegistrationOverlap), a Before it could not analyze again
 	// (ReasonBeforeOutdated). The Subject is the SourceID each is about,
 	// except for ReasonBeforeOutdated, whose Subject is Before's ID. Sorted
 	// by Reason, then Subject.
