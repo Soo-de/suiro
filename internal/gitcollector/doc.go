@@ -1,4 +1,5 @@
-// Package gitcollector is git-collector's read path. A Reader reads a git
+// Package gitcollector is git-collector: a Reader, the read path, and a
+// Service that implements rpc.Collector over it. A Reader reads a git
 // source's target branch through the GitHub REST API at one commit SHA with
 // a read-only installation token (githubapp.TokenSource), sends the tree to
 // the renderer through rpc.Renderer and returns a complete model.Snapshot,
@@ -46,4 +47,16 @@
 // GitHub calls, not the render.
 //
 // Files is GitHub-neutral, so a local-folder mode can feed it its own tree.
+//
+// # Service
+//
+// A Service keeps the watch list in memory only, with at most one read per
+// source and Workers reads at once. A new or changed source is read at once,
+// every source on Refresh and PollInterval after each attempt ends. A poll
+// whose commit and definition match the stored read stops after resolving;
+// triggers that meet a queued or running read merge into it. GitHub access
+// errors are access-error with ReasonAccessDenied and everything else is
+// read-error; a rate limit pauses every source of the same account until its
+// RetryAfter. Earlier complete reads stay published in every error state,
+// and nothing is logged.
 package gitcollector
