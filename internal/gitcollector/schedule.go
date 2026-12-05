@@ -90,3 +90,113 @@ func (s *Service) touch(e *entry) {
 	e.status = st
 	s.markDirty(e.src.ID)
 }
+
+// worker runs reads one at a time until Close.
+func (s *Service) worker() {
+	defer s.wg.Done()
+	for {
+		e, ctx, src := s.next()
+		if e == nil {
+			return
+		}
+		s.attempt(ctx, e, src)
+	}
+}
+
+// next blocks until a live entry is queued, marks it resolving and returns
+// it with its read's ctx and the definition to read; it returns nil after Close.
+func (s *Service) next() (*entry, context.Context, model.Source) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for {
+		for len(s.queue) == 0 && !s.closed {
+			s.cond.Wait()
+		}
+		if s.closed {
+			return nil, nil, model.Source{}
+		}
+		e := s.queue[0]
+		s.queue[0] = nil
+		s.queue = s.queue[1:]
+		if e.removed {
+			continue
+		}
+		e.phase = phaseResolving
+		ctx, cancel := context.WithCancel(s.ctx)
+		e.cancel = cancel
+		return e, ctx, e.src
+	}
+}
+
+// attempt is one read of e: resolve the target revision, then read at it.
+// Reader calls run without s.mu. A result for a retired entry or after
+// Close is dropped.
+func (s *Service) attempt(ctx context.Context, e *entry, src model.Source) {
+	sha, err := s.reader.Resolve(ctx, src)
+
+	s.mu.Lock()
+	if s.stale(e) {
+		s.release(e)
+		s.mu.Unlock()
+		return
+	}
+	if err != nil {
+		s.fail(e, err)
+		s.mu.Unlock()
+		return
+	}
+	e.phase = phaseReading
+	s.mu.Unlock()
+
+	snap, err := s.reader.ReadAt(ctx, src, sha)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.stale(e):
+		s.release(e)
+	case err != nil:
+		s.fail(e, err)
+	default:
+		s.publish(e, src, snap)
+	}
+}
+
+// stale reports that nothing may be published or emitted for e any more.
+// The caller holds s.mu.
+func (s *Service) stale(e *entry) bool { return s.closed || e.removed }
+
+// release frees e's read ctx. The caller holds s.mu.
+func (s *Service) release(e *entry) {
+	if e.cancel != nil {
+		e.cancel()
+		e.cancel = nil
+	}
+}
+
+// publish stores a complete read as e's target read and clears every error.
+// A published read settles the full read that was owed. The caller holds s.mu.
+func (s *Service) publish(e *entry, src model.Source, snap model.Snapshot) {
+	key := model.ReadKey{Source: e.src.ID}
+	e.reads[key] = published{snap: snap, git: *src.Git}
+	e.full = false
+	e.state, e.reason, e.message = model.SourceConnected, "", ""
+	s.finish(e)
+}
+
+// fail records a failed attempt: the state follows failure and the stored
+// reads stay as they were. The caller holds s.mu.
+func (s *Service) fail(e *entry, err error) {
+	e.state, e.reason = failure(err)
+	e.message = err.Error()
+	s.finish(e)
+}
+
+// finish ends an attempt: e's status is rebuilt and announced if it changed,
+// and e is idle again. The caller holds s.mu.
+func (s *Service) finish(e *entry) {
+	s.release(e)
+	e.phase = phaseIdle
+	s.touch(e)
+	e.due = s.clock.Now().Add(s.poll)
+}

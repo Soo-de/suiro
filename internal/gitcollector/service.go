@@ -48,6 +48,11 @@ type Service struct {
 	workers   int
 	clock     Clock
 
+	ctx    context.Context // the Service's lifetime; every read's ctx derives from it
+	cancel context.CancelFunc
+	stop   chan struct{} // closed by Close
+	wg     sync.WaitGroup
+
 	mu       sync.Mutex
 	cond     *sync.Cond // on mu; signals the queue and Close
 	closed   bool
@@ -89,6 +94,12 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		dirtySet:  make(map[model.SourceID]struct{}),
 	}
 	s.cond = sync.NewCond(&s.mu)
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.stop = make(chan struct{})
+	s.wg.Add(cfg.Workers)
+	for range cfg.Workers {
+		go s.worker()
+	}
 	return s, nil
 }
 
@@ -127,24 +138,33 @@ func (s *Service) Refresh(_ context.Context, source model.SourceID) error {
 	if s.closed {
 		return ErrClosed
 	}
-	if s.entries[source] == nil {
+	e := s.entries[source]
+	if e == nil {
 		return rpc.ErrUnknownSource
+	}
+	e.full = true
+	if e.phase == phaseIdle {
+		s.enqueue(e)
+		s.cond.Signal()
 	}
 	return nil
 }
 
-// Close ends the active Watch with ErrClosed and makes every later call
-// return ErrClosed. It is idempotent.
+// Close cancels running reads, ends the active Watch with ErrClosed and
+// makes every later call return ErrClosed. It returns once the workers and
+// the scheduler have stopped, and is idempotent.
 func (s *Service) Close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return
+	if !s.closed {
+		s.closed = true
+		if w := s.watcher; w != nil {
+			s.end(w, ErrClosed)
+			s.watcher = nil
+		}
+		s.cancel()
+		close(s.stop)
+		s.cond.Broadcast()
 	}
-	s.closed = true
-	if w := s.watcher; w != nil {
-		s.end(w, ErrClosed)
-		s.watcher = nil
-	}
-	s.cond.Broadcast()
+	s.mu.Unlock()
+	s.wg.Wait()
 }
