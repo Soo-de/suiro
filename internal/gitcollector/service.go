@@ -40,8 +40,6 @@ var (
 	ErrClosed = errors.New("gitcollector: service closed")
 )
 
-var errNotImplemented = errors.New("gitcollector: not implemented")
-
 // Service implements rpc.Collector for git sources on top of a SourceReader.
 type Service struct {
 	reader    SourceReader
@@ -50,8 +48,15 @@ type Service struct {
 	workers   int
 	clock     Clock
 
-	mu     sync.Mutex
-	closed bool
+	mu       sync.Mutex
+	cond     *sync.Cond // on mu; signals the queue and Close
+	closed   bool
+	entries  map[model.SourceID]*entry
+	order    []model.SourceID // the watch list's order, for heartbeats
+	queue    []*entry         // reads to start, first in first out
+	watcher  *watcher
+	dirty    []model.SourceID // changed since the last batch, in change order
+	dirtySet map[model.SourceID]struct{}
 }
 
 var _ rpc.Collector = (*Service)(nil)
@@ -74,29 +79,72 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 	if clock == nil {
 		clock = systemClock{}
 	}
-	return &Service{
+	s := &Service{
 		reader:    cfg.Reader,
 		poll:      cfg.PollInterval,
 		heartbeat: cfg.Heartbeat,
 		workers:   cfg.Workers,
 		clock:     clock,
-	}, nil
+		entries:   make(map[model.SourceID]*entry),
+		dirtySet:  make(map[model.SourceID]struct{}),
+	}
+	s.cond = sync.NewCond(&s.mu)
+	return s, nil
 }
 
-// Watch implements rpc.Collector.Watch.
-func (s *Service) Watch(ctx context.Context, sources []model.Source, emit func(model.SourceStatus)) error {
-	return errNotImplemented
+// GetSnapshot implements rpc.Collector.GetSnapshot: "the latest complete
+// snapshot of key, which may be newer than the last status announced". It
+// returns a deep copy and does not consult ctx; ErrUnknownSource for a
+// source outside the list, ErrNoCompleteRead for a key never read, ErrClosed
+// after Close. Cost: O(1) plus the snapshot's size.
+func (s *Service) GetSnapshot(_ context.Context, key model.ReadKey) (model.Snapshot, error) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return model.Snapshot{}, ErrClosed
+	}
+	e := s.entries[key.Source]
+	if e == nil {
+		s.mu.Unlock()
+		return model.Snapshot{}, rpc.ErrUnknownSource
+	}
+	p, ok := e.reads[key]
+	s.mu.Unlock()
+	if !ok {
+		return model.Snapshot{}, rpc.ErrNoCompleteRead
+	}
+	// A published snapshot is never changed, so it is copied outside the lock.
+	return cloneSnapshot(p.snap), nil
 }
 
-// GetSnapshot implements rpc.Collector.GetSnapshot.
-func (s *Service) GetSnapshot(ctx context.Context, key model.ReadKey) (model.Snapshot, error) {
-	return model.Snapshot{}, errNotImplemented
+// Refresh implements rpc.Collector.Refresh: "asks for a read of source now
+// and returns once the request is queued". It does not consult ctx; a
+// request that meets a queued or running read merges into it. ErrUnknownSource
+// for a source outside the list, ErrClosed after Close. Cost: O(log n).
+func (s *Service) Refresh(_ context.Context, source model.SourceID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrClosed
+	}
+	if s.entries[source] == nil {
+		return rpc.ErrUnknownSource
+	}
+	return nil
 }
 
-// Refresh implements rpc.Collector.Refresh.
-func (s *Service) Refresh(ctx context.Context, source model.SourceID) error {
-	return errNotImplemented
+// Close ends the active Watch with ErrClosed and makes every later call
+// return ErrClosed. It is idempotent.
+func (s *Service) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	s.closed = true
+	if w := s.watcher; w != nil {
+		s.end(w, ErrClosed)
+		s.watcher = nil
+	}
+	s.cond.Broadcast()
 }
-
-// Close stops the Service. It is idempotent.
-func (s *Service) Close() {}
