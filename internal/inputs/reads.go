@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -23,8 +24,6 @@ import (
 // ErrNoCollector is wrapped when a registrations file has a source that no
 // configured collector reads.
 var ErrNoCollector = errors.New("inputs: no collector for the file's sources")
-
-var errNotImplemented = errors.New("inputs: not implemented")
 
 // ReadsConfig is what NewReads builds a Reads from.
 type ReadsConfig struct {
@@ -61,6 +60,8 @@ type Reads struct {
 	log        *slog.Logger
 	clock      Clock
 
+	running atomic.Bool
+
 	// mu guards the fields below and the entries they hold. It is never held
 	// across a collector call, a store call, a file read, a log call or
 	// changed.
@@ -68,6 +69,7 @@ type Reads struct {
 	regs    *Registrations
 	hash    [sha256.Size]byte // of the file in force
 	entries map[model.SourceID]*sourceEntry
+	watches [collectorCount]watchState
 }
 
 // The collectors, as indexes.
@@ -124,6 +126,9 @@ func NewReads(ctx context.Context, c ReadsConfig) (*Reads, error) {
 	r.regs, r.hash = loaded.regs, sha256.Sum256(data)
 	for _, src := range loaded.sources {
 		r.entries[src.ID] = &sourceEntry{src: src}
+	}
+	for col, list := range watchLists(loaded.sources) {
+		r.watches[col] = watchState{list: list, wake: make(chan struct{}, 1)}
 	}
 	if err := r.holdStored(ctx); err != nil {
 		return nil, err
@@ -244,7 +249,18 @@ func (r *Reads) holdStored(ctx context.Context) error {
 // done, then returns nil once everything it started has returned. It errors
 // when called a second time.
 func (r *Reads) Run(ctx context.Context) error {
-	return errNotImplemented
+	if !r.running.CompareAndSwap(false, true) {
+		return errors.New("inputs: Reads.Run called twice")
+	}
+	var wg sync.WaitGroup
+	for col, collector := range r.collectors {
+		if collector != nil {
+			wg.Go(func() { r.watch(ctx, col) })
+		}
+	}
+	wg.Go(func() { r.reloadLoop(ctx) })
+	wg.Wait()
+	return nil
 }
 
 // Environments returns the environments of the file in force, sorted.
