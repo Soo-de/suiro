@@ -46,7 +46,16 @@
 // CRLF conversion; kept content holds exactly its own length. The read timeout covers the
 // GitHub calls, not the render.
 //
-// Files is GitHub-neutral, so a local-folder mode can feed it its own tree.
+// # Local folders
+//
+// A Folder reads a source from a directory instead of GitHub, as one
+// repository's working tree. It only reads, and never outside the directory.
+// ".git" entries are skipped, a directory below the root that holds one is a
+// gitlink whose contents are not listed, links are kept as links and followed
+// by Files' rules, and special files, which git cannot hold, are left out.
+// The stops that apply to a tree on disk and the render and snapshot step are
+// the Reader's, so the same tree gives the same snapshot, except that Revision
+// is empty. Files that git ignores are read, being part of the tree on disk.
 //
 // # Service
 //
