@@ -36,7 +36,10 @@ const (
 // cluster set; every application's environment declared; "<team>/<name>"
 // unique; team, name, repoURL, targetRevision, render and
 // destination.namespace present; helm set only with render helm; paths
-// relative, without "..". An invalid file is
+// relative, without ".."; repoURL an https repository URL (see
+// GitSource.RepoURL); render one of plain, kustomize and helm; team, name and
+// environment names without "/"; every SourceID unique, so no application is
+// named "aws/<environment>" or "cluster/<environment>". An invalid file is
 // rejected whole and the previous one stays in force. Two applications on
 // the same repoURL and path, or the same namespace, are valid but raise
 // ReasonRegistrationOverlap.
