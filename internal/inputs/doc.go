@@ -22,6 +22,19 @@
 // source has a collector, and a source whose definition changed starts
 // unread.
 //
+// Service wraps Reads with the stores and the analyzer. Rebuild gives a stored
+// done or partial baseline its Bundle back, so core.Analyzer.Explain can
+// compute a path's detail later. An analysis keeps neither its Sources, its
+// UsedNamespaces nor its input problems, so Rebuild takes the sources from the
+// registrations in force, the snapshots from the read store by the analysis's
+// inputs, the input problems from the analysis's own problems (the codes only
+// inputs raises), the admin part of the profile from the values the analysis
+// took from the admin, the rule set from the rule store by version, and the
+// namespaces of an unusable git read from the newest usable one along the
+// Base chain. It returns the Bundle only when its fingerprint is the
+// analysis's; a missing body, a changed registration or limits, or any other
+// difference is ErrNotRebuildable.
+//
 // It recomputes the digest of every snapshot it fetches with
 // model.ComputeDigest and rejects one that does not match, keeping the
 // previous read (model.ReasonDigestMismatch). The check catches defects and
