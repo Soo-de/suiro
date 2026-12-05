@@ -62,9 +62,10 @@ type grpcStop struct {
 }
 
 // stopWithin stops srv gracefully, bounded by stop.timeout; past it, it stops
-// hard, which cancels running calls. stop.release runs once the graceful stop
-// has started. After the hard stop it waits at most another stop.timeout for
-// handlers that respect their ctx, then returns.
+// hard, which cancels running calls. stop.release runs right after the graceful
+// stop is started, alongside it, so a call that slips in before the listeners
+// close may meet the released state. After the hard stop it waits at most
+// another stop.timeout for handlers that respect their ctx, then returns.
 func stopWithin(ctx context.Context, srv *grpc.Server, stop grpcStop, log *slog.Logger) {
 	stopped := make(chan struct{})
 	go func() {
