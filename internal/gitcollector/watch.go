@@ -1,0 +1,260 @@
+package gitcollector
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"slices"
+	"time"
+
+	"github.com/Soo-de/suiro/internal/model"
+)
+
+// watcher is the one active Watch. err is set before ended is closed.
+type watcher struct {
+	changed chan struct{} // capacity 1: something is dirty
+	ended   chan struct{}
+	err     error
+}
+
+// Watch implements rpc.Collector.Watch: "Watch replaces the collector's
+// watch list with sources and streams their status until ctx is done or the
+// stream breaks". It returns ctx.Err() on cancellation, ErrWatchReplaced
+// when a newer Watch took over and ErrClosed after Close; a rejected list
+// (ErrInvalidSource), a done ctx or a closed Service leave the list and the
+// active Watch untouched. Cost: O(n_old + n_new) plus O(log n) per retired
+// entry.
+func (s *Service) Watch(ctx context.Context, sources []model.Source, emit func(model.SourceStatus)) error {
+	list, err := validateSources(sources)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	w := &watcher{changed: make(chan struct{}, 1), ended: make(chan struct{})}
+
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return ErrClosed
+	}
+	start := s.clock.Now()
+	s.replace(list)
+	if old := s.watcher; old != nil {
+		s.end(old, ErrWatchReplaced)
+	}
+	s.watcher = w
+	s.clearDirty()
+	batch := s.allStatuses()
+	s.mu.Unlock()
+
+	s.cond.Broadcast()
+	return s.stream(ctx, w, emit, batch, start)
+}
+
+// validateSources checks that every source is a git source with its own
+// unique ID and returns private copies of them in order.
+func validateSources(sources []model.Source) ([]model.Source, error) {
+	out := make([]model.Source, 0, len(sources))
+	seen := make(map[model.SourceID]struct{}, len(sources))
+	for i, src := range sources {
+		var why string
+		switch {
+		case src.ID == "":
+			return nil, fmt.Errorf("%w: source #%d has an empty ID", ErrInvalidSource, i)
+		case src.Kind != model.SourceGit:
+			why = fmt.Sprintf("kind is %q, want %q", src.Kind, model.SourceGit)
+		case src.Git == nil:
+			why = "git settings are missing"
+		case src.AWS != nil || src.Cluster != nil:
+			why = "aws or cluster settings are set on a git source"
+		}
+		if _, dup := seen[src.ID]; why == "" && dup {
+			why = "ID is listed twice"
+		}
+		if why != "" {
+			return nil, fmt.Errorf("%w: source %q: %s", ErrInvalidSource, src.ID, why)
+		}
+		seen[src.ID] = struct{}{}
+		out = append(out, cloneSource(src))
+	}
+	return out, nil
+}
+
+// cloneSource copies src and everything it points to, with empty lists as
+// nil so that nil and empty compare equal in a definition check.
+func cloneSource(src model.Source) model.Source {
+	g := *src.Git
+	if src.Git.Helm != nil {
+		h := *src.Git.Helm
+		h.ValueFiles = cloneList(h.ValueFiles)
+		h.Parameters = cloneList(h.Parameters)
+		g.Helm = &h
+	}
+	src.Git = &g
+	src.KeptTagKeys = cloneList(src.KeptTagKeys)
+	return src
+}
+
+func cloneList[T any](l []T) []T {
+	if len(l) == 0 {
+		return nil
+	}
+	return slices.Clone(l)
+}
+
+// replace swaps in the new list in one pass: an unchanged definition keeps
+// its entry (and takes the new copy), a changed or new ID gets a fresh entry
+// queued for reading, and an ID that is gone is retired. The caller holds s.mu.
+func (s *Service) replace(list []model.Source) {
+	entries := make(map[model.SourceID]*entry, len(list))
+	order := make([]model.SourceID, 0, len(list))
+	for _, src := range list {
+		old := s.entries[src.ID]
+		if old != nil && reflect.DeepEqual(old.src.Git, src.Git) {
+			old.src = src
+			entries[src.ID] = old
+		} else {
+			if old != nil {
+				s.retire(old)
+			}
+			e := newEntry(src)
+			entries[src.ID] = e
+			s.enqueue(e)
+		}
+		order = append(order, src.ID)
+	}
+	for id, old := range s.entries {
+		if _, kept := entries[id]; !kept {
+			s.retire(old)
+		}
+	}
+	s.entries = entries
+	s.order = order
+}
+
+// end ends the watcher w with err. The caller holds s.mu, and w is s.watcher.
+func (s *Service) end(w *watcher, err error) {
+	w.err = err
+	close(w.ended)
+}
+
+// detach makes w no longer the active watcher, if it still is: polls go on
+// and the next Watch starts from the current statuses.
+func (s *Service) detach(w *watcher) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.watcher == w {
+		s.watcher = nil
+		s.clearDirty()
+	}
+}
+
+// markDirty records that id's status changed and wakes the active watcher.
+// The caller holds s.mu.
+func (s *Service) markDirty(id model.SourceID) {
+	if s.watcher == nil {
+		return
+	}
+	if _, ok := s.dirtySet[id]; !ok {
+		s.dirtySet[id] = struct{}{}
+		s.dirty = append(s.dirty, id)
+	}
+	select {
+	case s.watcher.changed <- struct{}{}:
+	default:
+	}
+}
+
+// clearDirty forgets pending changes. The caller holds s.mu.
+func (s *Service) clearDirty() {
+	s.dirty = s.dirty[:0]
+	clear(s.dirtySet)
+}
+
+// allStatuses returns copies of every status in list order. The caller holds s.mu.
+func (s *Service) allStatuses() []model.SourceStatus {
+	out := make([]model.SourceStatus, 0, len(s.order))
+	for _, id := range s.order {
+		out = append(out, cloneStatus(s.entries[id].status))
+	}
+	return out
+}
+
+// takeDirty returns copies of the statuses that changed since the last
+// batch, and nothing when w is no longer the active watcher.
+func (s *Service) takeDirty(w *watcher) []model.SourceStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.watcher != w {
+		return nil
+	}
+	out := make([]model.SourceStatus, 0, len(s.dirty))
+	for _, id := range s.dirty {
+		if e := s.entries[id]; e != nil {
+			out = append(out, cloneStatus(e.status))
+		}
+	}
+	s.clearDirty()
+	return out
+}
+
+// takeAll is a heartbeat batch: every status, and nothing when w is no
+// longer the active watcher.
+func (s *Service) takeAll(w *watcher) []model.SourceStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.watcher != w {
+		return nil
+	}
+	s.clearDirty()
+	return s.allStatuses()
+}
+
+// interrupted returns why w's stream must stop: its end, or ctx.
+func interrupted(ctx context.Context, w *watcher) error {
+	select {
+	case <-w.ended:
+		return w.err
+	default:
+	}
+	return ctx.Err()
+}
+
+// stream emits batch, then every change, and a heartbeat of all sources
+// once per Heartbeat, from the caller's goroutine. The wait between emits
+// ends the stream at once; an emit in progress finishes first, and no emit
+// starts after the stream is interrupted.
+func (s *Service) stream(ctx context.Context, w *watcher, emit func(model.SourceStatus), batch []model.SourceStatus, start time.Time) error {
+	next := start.Add(s.heartbeat)
+	beat, stopBeat := s.clock.Timer(next)
+	defer func() { stopBeat() }()
+	for {
+		for _, st := range batch {
+			if err := interrupted(ctx, w); err != nil {
+				s.detach(w)
+				return err
+			}
+			emit(st)
+		}
+		select {
+		case <-ctx.Done():
+			s.detach(w)
+			return ctx.Err()
+		case <-w.ended:
+			return w.err
+		case <-w.changed:
+			batch = s.takeDirty(w)
+		case <-beat:
+			batch = s.takeAll(w)
+			stopBeat()
+			// One round however many beats were missed.
+			next = next.Add(s.heartbeat)
+			if now := s.clock.Now(); !next.After(now) {
+				next = now.Add(s.heartbeat)
+			}
+			beat, stopBeat = s.clock.Timer(next)
+		}
+	}
+}
