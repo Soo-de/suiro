@@ -1,7 +1,7 @@
 // Package inputs keeps the list of sources to analyze, loaded from the
 // registration file (model.RegistrationsFile) that Helm mounts from the
 // platform repository. It watches the collectors through rpc.Collector,
-// fetches a snapshot only when an announced digest differs from the stored
+// fetches a snapshot only when an announced digest differs from the held
 // one, stores reads, assembles a model.Bundle per baseline and per open
 // pull request, and calls core.Analyzer. The environment whose registration
 // sets cluster gets one more source, "cluster/<environment>", read by
@@ -11,6 +11,16 @@
 // LoadRegistrations and LoadProfile read the platform files, whole or not at
 // all. Assemble is the one Bundle builder, used by the server and by the
 // CLI's folder mode. None of the three does I/O or reads a clock.
+//
+// Reads keeps the server's reads. It runs one Watch per configured collector
+// over the registered sources and, when a status announces a new digest of a
+// target branch or live state (pull requests are not read yet), fetches that
+// snapshot, checks its key, contract version and digest, and saves it. A
+// source's input problems are computed from the held read and the last
+// status each time View is asked. The registrations file is read again at an
+// interval; changed content comes into force only when it loads and every
+// source has a collector, and a source whose definition changed starts
+// unread.
 //
 // It recomputes the digest of every snapshot it fetches with
 // model.ComputeDigest and rejects one that does not match, keeping the
