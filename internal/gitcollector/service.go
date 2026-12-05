@@ -51,6 +51,7 @@ type Service struct {
 	ctx    context.Context // the Service's lifetime; every read's ctx derives from it
 	cancel context.CancelFunc
 	stop   chan struct{} // closed by Close
+	wake   chan struct{} // capacity 1: the earliest poll may have changed
 	wg     sync.WaitGroup
 
 	mu       sync.Mutex
@@ -62,6 +63,9 @@ type Service struct {
 	watcher  *watcher
 	dirty    []model.SourceID // changed since the last batch, in change order
 	dirtySet map[model.SourceID]struct{}
+	polls    pollHeap             // idle entries by next poll time
+	seq      uint64               // orders polls due at the same time
+	backoff  map[string]time.Time // account → no read before this time
 }
 
 var _ rpc.Collector = (*Service)(nil)
@@ -92,11 +96,14 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		clock:     clock,
 		entries:   make(map[model.SourceID]*entry),
 		dirtySet:  make(map[model.SourceID]struct{}),
+		backoff:   make(map[string]time.Time),
+		wake:      make(chan struct{}, 1),
 	}
 	s.cond = sync.NewCond(&s.mu)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.stop = make(chan struct{})
-	s.wg.Add(cfg.Workers)
+	s.wg.Add(cfg.Workers + 1)
+	go s.scheduler()
 	for range cfg.Workers {
 		go s.worker()
 	}
@@ -144,6 +151,7 @@ func (s *Service) Refresh(_ context.Context, source model.SourceID) error {
 	}
 	e.full = true
 	if e.phase == phaseIdle {
+		s.unschedule(e)
 		s.enqueue(e)
 		s.cond.Signal()
 	}
