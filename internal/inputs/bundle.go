@@ -1,6 +1,12 @@
 package inputs
 
-import "github.com/Soo-de/suiro/internal/model"
+import (
+	"errors"
+
+	"github.com/Soo-de/suiro/internal/model"
+)
+
+var errNotImplemented = errors.New("inputs: not implemented")
 
 // BundleInput is what Assemble builds a model.Bundle from.
 type BundleInput struct {
