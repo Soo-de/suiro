@@ -86,7 +86,7 @@ func usage(w io.Writer) error {
 	_, err := fmt.Fprint(w, `Usage: suiro <command>
 
 Commands:
-  analyze   analyze a bundle file in process (local mode); see suiro analyze -h
+  analyze   analyze a bundle file or a folder in process (local mode); see suiro analyze -h
   version   print the build version
   help      show this help
 `)
@@ -102,30 +102,46 @@ const (
 	formatJSON  = "json"
 )
 
-const analyzeHelp = `Usage: suiro analyze --bundle <file> [--format table|json] [--explain <path key>]
+const analyzeHelp = `Usage: suiro analyze --bundle <file> [--profile <file>] [--format table|json]
+                     [--explain <path key>]
+       suiro analyze --dir <folder> --registrations <file> [--environment <name>]
+                     [--profile <file>] [--format table|json] [--explain <path key>]
 
-Analyzes a bundle file (the JSON of one model.Bundle) in process with the
-Kubernetes adapters and prints the analysis. Local mode is a test and output
-tool; asking the server is the real path. From a source checkout,
-"make bundles" writes one bundle per conformance scenario into bin/bundles/.
+Analyzes a bundle file (the JSON of one model.Bundle), or the applications
+of a registrations file read from a folder, in process with the Kubernetes
+adapters and prints the analysis. Local mode is a test and output tool;
+asking the server is the real path. From a source checkout, "make bundles"
+writes one bundle per conformance scenario into bin/bundles/.
 
-Local mode knows no cluster profile, rule set or before side and ignores
-those the bundle carries: a NetworkPolicy step that would block is
-undetermined (policy-enforcement-unknown), so no path is denied, no
-forbidden or hygiene rule is checked and every finding is new. Sources of
-kind aws are not read.
+With --dir the folder is read as one repository's working tree, files git
+would ignore included, and every application the registrations file lists
+for the environment is rendered from it at its path, as git-collector
+renders it from git. The applications must be on one repository. Sources
+of kind aws are not read, nor, with --dir, the cluster source.
+
+Local mode knows no rule set or before side and ignores those a bundle
+carries: no forbidden or hygiene rule is checked and every finding is new.
+It knows a cluster profile only from --profile, which replaces any profile
+a bundle carries; without one a NetworkPolicy step that would block is
+undetermined (policy-enforcement-unknown), so no path is denied.
 
 Flags:
-  --bundle <file>       bundle to analyze (required)
-  --format table|json   output format (default table)
-  --explain <path key>  print one path's chains instead of the analysis:
-                        "<source> → <destination> : <protocol>/<ports>" from a
-                        row of the paths table ("->" is accepted for "→")
+  --bundle <file>         bundle to analyze
+  --dir <folder>          folder to read instead of a bundle
+  --registrations <file>  registrations file of the applications (with --dir)
+  --environment <name>    environment to analyze (with --dir; required when
+                          the file declares more than one)
+  --profile <file>        cluster profile: YAML with the fields of the
+                          server's cluster profile, as the Helm values hold it
+  --format table|json     output format (default table)
+  --explain <path key>    print one path's chains instead of the analysis:
+                          "<source> → <destination> : <protocol>/<ports>" from a
+                          row of the paths table ("->" is accepted for "→")
 
 Exit codes:
   0  the analysis is done and no finding stops a pull request
   1  a new finding of a block-mode rule is violated or unverifiable
-  2  usage error, or no result: the bundle cannot be read, is invalid or
+  2  usage error, or no result: the input cannot be read, is invalid or
      cannot be analyzed
   3  the analysis is partial: some input was unusable, so it is not clean
 `
@@ -148,6 +164,10 @@ func parseAnalyzeFlags(args []string) (analyzeFlags, error) {
 	set := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	set.StringVar(&f.bundle, "bundle", "", "")
+	set.StringVar(&f.dir, "dir", "", "")
+	set.StringVar(&f.registrations, "registrations", "", "")
+	set.StringVar(&f.environment, "environment", "", "")
+	set.StringVar(&f.profile, "profile", "", "")
 	set.StringVar(&f.format, "format", formatTable, "")
 	set.Func("explain", "", func(key string) error {
 		f.explain = &key
@@ -159,13 +179,43 @@ func parseAnalyzeFlags(args []string) (analyzeFlags, error) {
 	if set.NArg() > 0 {
 		return f, fmt.Errorf("unexpected argument %q", set.Arg(0))
 	}
-	if f.bundle == "" {
-		return f, errors.New("--bundle is required")
+	if err := checkInputFlags(set, f); err != nil {
+		return f, err
 	}
 	if f.format != formatTable && f.format != formatJSON {
 		return f, fmt.Errorf("--format %q is neither %s nor %s", f.format, formatTable, formatJSON)
 	}
 	return f, nil
+}
+
+// checkInputFlags requires exactly one of --bundle and --dir with the flags
+// that belong to it.
+func checkInputFlags(set *flag.FlagSet, f analyzeFlags) error {
+	// An empty value, as an unset shell variable gives, is not an absent flag.
+	var empty error
+	set.Visit(func(given *flag.Flag) {
+		switch given.Name {
+		case "bundle", "dir", "registrations", "environment", "profile":
+			if given.Value.String() == "" {
+				empty = fmt.Errorf("--%s needs a value", given.Name)
+			}
+		}
+	})
+	switch {
+	case empty != nil:
+		return empty
+	case f.bundle == "" && f.dir == "":
+		return errors.New("--bundle or --dir is required")
+	case f.bundle != "" && f.dir != "":
+		return errors.New("--bundle and --dir exclude each other")
+	case f.dir != "" && f.registrations == "":
+		return errors.New("--dir needs --registrations")
+	case f.bundle != "" && f.registrations != "":
+		return errors.New("--registrations goes with --dir only")
+	case f.bundle != "" && f.environment != "":
+		return errors.New("--environment goes with --dir only")
+	}
+	return nil
 }
 
 func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -181,7 +231,12 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		_, _ = io.WriteString(stderr, analyzeHelp)
 		return failed
 	}
-	b, err := loadBundle(flags.bundle, stderr)
+	var b model.Bundle
+	if flags.dir != "" {
+		b, err = loadFolder(ctx, flags, stderr)
+	} else {
+		b, err = loadBundle(flags.bundle, stderr)
+	}
 	if err != nil {
 		return fail(stderr, err)
 	}

@@ -1,6 +1,19 @@
 package app
 
-import "time"
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/Soo-de/suiro/internal/gitcollector"
+	"github.com/Soo-de/suiro/internal/githubapp"
+	"github.com/Soo-de/suiro/internal/inputs"
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/render"
+)
 
 // The limits of local mode's folder read: the programs' defaults.
 const (
@@ -14,3 +27,140 @@ const (
 	localArchiveLimit      = 512 << 20
 	localFileMax           = 1 << 20 // a registrations or profile file
 )
+
+// loadFolder builds the baseline Bundle of one environment of the
+// registrations file, with its applications rendered from the folder, and
+// says on stderr which of the environment's sources it leaves out.
+func loadFolder(ctx context.Context, flags analyzeFlags, stderr io.Writer) (model.Bundle, error) {
+	data, err := readLocalFile(flags.registrations)
+	if err != nil {
+		return model.Bundle{}, err
+	}
+	regs, err := inputs.LoadRegistrations(data)
+	if err != nil {
+		return model.Bundle{}, fmt.Errorf("%s: %w", flags.registrations, err)
+	}
+	environment, err := pickEnvironment(regs, flags.environment)
+	if err != nil {
+		return model.Bundle{}, err
+	}
+	var profile model.ClusterProfile
+	sources, err := regs.Sources(environment, profile)
+	if err != nil {
+		return model.Bundle{}, err
+	}
+	applications, others := splitSources(sources)
+	if err := checkOneRepository(environment, applications); err != nil {
+		return model.Bundle{}, err
+	}
+	if len(others) > 0 {
+		// A lost notice does not change the result.
+		_, _ = fmt.Fprintln(stderr, "suiro: local mode does not read", strings.Join(others, ", "))
+	}
+	snapshots, err := readFolder(ctx, flags.dir, applications)
+	if err != nil {
+		return model.Bundle{}, err
+	}
+	return inputs.Assemble(inputs.BundleInput{
+		Kind:        model.AnalysisBaseline,
+		Environment: environment,
+		Sources:     applications,
+		Snapshots:   snapshots,
+		Problems:    regs.Problems(environment),
+		Profile:     profile,
+	}, localLimits)
+}
+
+// readLocalFile reads at most one byte past localFileMax, enough for the
+// loader to refuse a file over it.
+func readLocalFile(file string) ([]byte, error) {
+	f, err := os.Open(file) //nolint:gosec // the user names the file to read
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, localFileMax+1))
+}
+
+// pickEnvironment is the named environment, or the only declared one when
+// none is named.
+func pickEnvironment(regs *inputs.Registrations, named string) (string, error) {
+	if named != "" {
+		return named, nil
+	}
+	declared := regs.Environments()
+	if len(declared) != 1 {
+		return "", fmt.Errorf("--environment is required: the file declares %d environments (%s)",
+			len(declared), strings.Join(declared, ", "))
+	}
+	return declared[0], nil
+}
+
+// splitSources separates the git sources, which a folder holds, from the IDs
+// of the rest.
+func splitSources(sources []model.Source) (applications []model.Source, others []string) {
+	for _, s := range sources {
+		if s.Kind == model.SourceGit {
+			applications = append(applications, s)
+		} else {
+			others = append(others, string(s.ID))
+		}
+	}
+	return applications, others
+}
+
+// checkOneRepository requires applications, all on one repository: the folder
+// stands for exactly one.
+func checkOneRepository(environment string, applications []model.Source) error {
+	if len(applications) == 0 {
+		return fmt.Errorf("environment %q has no applications", environment)
+	}
+	repositories := map[string]bool{}
+	for _, s := range applications {
+		repo, err := githubapp.ParseRepoURL(s.Git.RepoURL)
+		if err != nil {
+			return fmt.Errorf("source %q: %w", s.ID, err)
+		}
+		repositories[repo.URL()] = true
+	}
+	if len(repositories) > 1 {
+		return fmt.Errorf("applications of environment %q are on %d repositories; local mode reads one folder",
+			environment, len(repositories))
+	}
+	return nil
+}
+
+// readFolder renders each source from dir, one after another in the order
+// given, with the renderer in process.
+func readFolder(ctx context.Context, dir string, sources []model.Source) ([]model.Snapshot, error) {
+	renderer, err := render.New(render.Options{
+		Timeout:           localRenderTimeout,
+		MemoryLimit:       localRenderMemory,
+		Workers:           localRenderWorkers,
+		ObjectLimit:       localObjectLimit,
+		MessageLimit:      localMessageLimit,
+		ExpectationsLimit: localExpectationsLimit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	folder, err := gitcollector.OpenFolder(dir, gitcollector.FolderConfig{
+		Renderer:     renderer,
+		MessageLimit: localMessageLimit,
+		ObjectLimit:  localObjectLimit,
+		FileLimit:    localFileLimit,
+		ArchiveLimit: localArchiveLimit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	snapshots := make([]model.Snapshot, 0, len(sources))
+	for _, src := range sources {
+		s, err := folder.Read(ctx, src)
+		if err != nil {
+			return nil, fmt.Errorf("source %q: %w", src.ID, err)
+		}
+		snapshots = append(snapshots, s)
+	}
+	return snapshots, nil
+}
