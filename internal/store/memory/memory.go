@@ -16,7 +16,7 @@ import (
 
 const defaultPageLimit = 200
 
-// Store keeps analyses in memory. Create it with New.
+// Store keeps analyses and reads in memory. Create it with New.
 type Store struct {
 	clock func() time.Time
 
@@ -26,9 +26,14 @@ type Store struct {
 	// baselines and pullRequests name the ID each Latest method returns.
 	baselines    map[string]model.AnalysisID
 	pullRequests map[pullRequestKey]model.AnalysisID
+	// reads holds each key's reads in the order saved, never an empty list;
+	// bodies holds what they share by digest.
+	reads  map[model.ReadKey][]*readEntry
+	bodies map[model.Digest]readBody
 }
 
 var _ store.AnalysisStore = (*Store)(nil)
+var _ store.ReadStore = (*Store)(nil)
 
 // record is one saved analysis; it never changes once it is in the store.
 type record struct {
@@ -59,6 +64,8 @@ func New(clock func() time.Time) *Store {
 		clock:        clock,
 		baselines:    map[string]model.AnalysisID{},
 		pullRequests: map[pullRequestKey]model.AnalysisID{},
+		reads:        map[model.ReadKey][]*readEntry{},
+		bodies:       map[model.Digest]readBody{},
 	}
 }
 
