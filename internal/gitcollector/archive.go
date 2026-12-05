@@ -30,16 +30,18 @@ type archiveSpec struct {
 // hashes to its tree blob ID; any other file (left out of the archive,
 // changed by export-subst or ident, an LFS pointer, binary, over the file
 // limit) is returned truncated. When the archive or the request outgrows a
-// limit it returns that problem instead, without reading on. Memory is the
-// kept content plus at most 2×FileLimit; it errors on a stream that is not
-// a complete git archive of the tree.
+// limit it returns that problem instead, without reading on. Cost
+// O(archive bytes + E) for E tree entries; memory is the kept content plus
+// at most 2×FileLimit. It errors on a stream that is not a complete git
+// archive of the tree, including a tar without its end-of-archive marker.
 func readArchive(body io.Reader, list treeListing, spec archiveSpec) ([]Entry, []model.Problem, error) {
 	gz, err := gzip.NewReader(body)
 	if err != nil {
 		return nil, nil, fmt.Errorf("gitcollector: archive: %w", err)
 	}
 	defer func() { _ = gz.Close() }()
-	tr := tar.NewReader(gz)
+	cr := &countingReader{r: gz}
+	tr := tar.NewReader(cr)
 
 	items := list.items
 	at := make(map[string]int, len(items)) // blobs by path
@@ -56,14 +58,27 @@ func readArchive(body io.Reader, list treeListing, spec archiveSpec) ([]Entry, [
 	seen := make([]bool, len(items))
 	var archived int64
 	prefix := ""
+	var bodyEnd int64 // stream offset where the last entry's data and padding end
 
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
+			// Next reports EOF at any block boundary; only two zero blocks
+			// after the last entry make the archive complete.
+			if cr.n-bodyEnd < tarEndBytes || cr.zeros < tarEndBytes {
+				return nil, nil, errors.New("gitcollector: archive: missing end-of-archive marker")
+			}
 			break
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("gitcollector: archive: %w", err)
+		}
+		bodyEnd = cr.n + paddedSize(hdr)
+		// Every declared size counts, whether the entry is read, skipped or
+		// rejected below.
+		archived += hdr.Size
+		if archived > spec.archiveLimit {
+			return nil, []model.Problem{sourceProblem(spec.source, model.ReasonRenderLimit, msgArchiveTooLarge)}, nil
 		}
 		// A name no JSON listing can carry byte for byte is not matched; its
 		// tree entry, if any, is sent truncated.
@@ -112,10 +127,6 @@ func readArchive(body io.Reader, list treeListing, spec archiveSpec) ([]Entry, [
 		if !isRegular(it.mode) {
 			return nil, nil, errors.New("gitcollector: archive: file where the tree has a link")
 		}
-		archived += hdr.Size
-		if archived > spec.archiveLimit {
-			return nil, []model.Problem{sourceProblem(spec.source, model.ReasonRenderLimit, msgArchiveTooLarge)}, nil
-		}
 		// Too big to send, or too far from the committed size to be the blob
 		// even after CRLF conversion: not worth reading.
 		if it.size > spec.rules.fileLimit || hdr.Size > 2*it.size {
@@ -163,7 +174,7 @@ func readArchive(body io.Reader, list treeListing, spec archiveSpec) ([]Entry, [
 // themselves, or those with CRLF turned back to LF when git's eol conversion
 // wrote them. git leaves a file that already holds a CR alone, so the
 // inverse is exact; any other difference (export-subst, ident) is not
-// recoverable.
+// recoverable. It may rewrite archived in place and the result shares it.
 func committedContent(archived []byte, it treeItem) ([]byte, bool) {
 	if int64(len(archived)) == it.size && blobID(archived) == it.id {
 		return archived, true
@@ -171,11 +182,62 @@ func committedContent(archived []byte, it treeItem) ([]byte, bool) {
 	if !bytes.Contains(archived, []byte("\r\n")) {
 		return nil, false
 	}
-	lf := bytes.ReplaceAll(archived, []byte("\r\n"), []byte("\n"))
+	lf := undoCRLF(archived)
 	if int64(len(lf)) == it.size && blobID(lf) == it.id {
 		return lf, true
 	}
 	return nil, false
+}
+
+// undoCRLF turns every CRLF in b into LF in place and returns the shortened
+// slice; the result equals bytes.ReplaceAll(b, "\r\n", "\n").
+func undoCRLF(b []byte) []byte {
+	w := 0
+	for r := 0; r < len(b); r++ {
+		if b[r] == '\r' && r+1 < len(b) && b[r+1] == '\n' {
+			continue
+		}
+		b[w] = b[r]
+		w++
+	}
+	return b[:w]
+}
+
+// A tar ends with two zero blocks.
+const (
+	tarBlock    = 512
+	tarEndBytes = 2 * tarBlock
+)
+
+// paddedSize is the data of an entry as the tar stream holds it: its size
+// rounded up to whole blocks, none for a type that has no data.
+func paddedSize(hdr *tar.Header) int64 {
+	switch hdr.Typeflag {
+	case tar.TypeLink, tar.TypeSymlink, tar.TypeChar, tar.TypeBlock, tar.TypeDir, tar.TypeFifo:
+		return 0
+	}
+	return (hdr.Size + tarBlock - 1) / tarBlock * tarBlock
+}
+
+// countingReader counts the bytes read through it and the zero bytes that
+// end them, which is how readArchive sees the tar end marker.
+type countingReader struct {
+	r     io.Reader
+	n     int64 // bytes read so far
+	zeros int64 // length of the run of zero bytes ending at n
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	for _, b := range p[:n] {
+		if b == 0 {
+			c.zeros++
+		} else {
+			c.zeros = 0
+		}
+	}
+	c.n += int64(n)
+	return n, err
 }
 
 // blobID is the git object ID of a blob: SHA-1 of "blob <size>\0<content>".
