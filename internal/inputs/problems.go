@@ -29,6 +29,42 @@ type rejection struct {
 	problem   model.Problem
 }
 
+// targetRead returns the ReadVersion of the target branch or live state, not
+// of a pull request; false when st announces none.
+func targetRead(st model.SourceStatus) (model.ReadVersion, bool) {
+	i := slices.IndexFunc(st.Reads, func(v model.ReadVersion) bool { return v.PullRequest == nil })
+	if i < 0 {
+		return model.ReadVersion{}, false
+	}
+	return st.Reads[i], true
+}
+
+// checkSnapshot checks s, fetched for key. It errors when s is of another
+// key, which says nothing about key's read. It returns the problem of a
+// snapshot that must be rejected, and neither for one to accept.
+func checkSnapshot(key model.ReadKey, s model.Snapshot) (*model.Problem, error) {
+	if s.Key != key {
+		return nil, fmt.Errorf("inputs: asked for the read of %s (pull request %d), got %s (pull request %d)",
+			key.Source, key.PullRequest, s.Key.Source, s.Key.PullRequest)
+	}
+	reject := func(reason model.ReasonCode, format string, args ...any) (*model.Problem, error) {
+		return &model.Problem{Reason: reason, Subject: string(key.Source), Message: fmt.Sprintf(format, args...)}, nil
+	}
+	// The version goes first: a digest of another contract cannot be judged.
+	if s.ContractVersion != model.ContractVersion {
+		return reject(model.ReasonContractVersionUnknown, "snapshot %s has contract version %d; this build accepts %d",
+			s.Digest, s.ContractVersion, model.ContractVersion)
+	}
+	got, err := model.ComputeDigest(s)
+	if err != nil {
+		return reject(model.ReasonDigestMismatch, "snapshot announced as %s cannot be hashed: %v", s.Digest, err)
+	}
+	if got != s.Digest {
+		return reject(model.ReasonDigestMismatch, "snapshot announced as %s hashes to %s", s.Digest, got)
+	}
+	return nil, nil
+}
+
 // sourceProblems are e's input problems. Messages hold no time, so a repeated
 // status gives equal problems.
 func sourceProblems(e *sourceEntry) []model.Problem {
