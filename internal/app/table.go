@@ -15,10 +15,11 @@ import (
 
 // writeAnalysisTable writes a as sections of aligned columns: a summary, the
 // paths, and the findings and problems when there are any. Rows keep a's
-// order.
-func writeAnalysisTable(w io.Writer, a model.Analysis) error {
+// order. note is the text of the summary's "local mode" row; empty means no
+// row.
+func writeAnalysisTable(w io.Writer, a model.Analysis, note string) error {
 	return writeTable(w, func(t io.Writer) {
-		summaryRows(t, a)
+		summaryRows(t, a, note)
 		pathRows(t, a.Paths)
 		findingRows(t, a.Findings)
 		problemRows(t, a.Problems)
@@ -76,7 +77,7 @@ func section(w io.Writer, header ...string) {
 	row(w, header...)
 }
 
-func summaryRows(w io.Writer, a model.Analysis) {
+func summaryRows(w io.Writer, a model.Analysis, note string) {
 	count := make(map[model.Verdict]int, 4)
 	for _, p := range a.Paths {
 		count[p.Verdict]++
@@ -88,7 +89,9 @@ func summaryRows(w io.Writer, a model.Analysis) {
 	row(w, "paths", fmt.Sprintf("%d (allow %d, deny %d, placement %d, unknown %d)", len(a.Paths),
 		count[model.Allow], count[model.Deny], count[model.PlacementDependent], count[model.Unknown]))
 	row(w, "not examined", joined(a.Unexamined, ", "))
-	row(w, "local mode", "no cluster profile, rule set or before side (see suiro analyze -h)")
+	if note != "" {
+		row(w, "local mode", note)
+	}
 }
 
 func pathRows(w io.Writer, paths []model.Path) {

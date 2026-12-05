@@ -158,18 +158,22 @@ func serverBundle(b model.Bundle, environment string, l model.Limits) (model.Bun
 	return b, nil
 }
 
-// localBundle is b as local mode analyzes it under l: without profile, rules
-// and before side, and with this build's tool version and fingerprint.
-// ignored reports whether b carried any of what is left out.
-func localBundle(b model.Bundle, l model.Limits) (local model.Bundle, ignored bool, err error) {
-	profile, err := json.Marshal(b.Profile)
+// localBundle is b as local mode analyzes it under l: without rules and
+// before side, with profile in place of b's (none when nil), and with this
+// build's tool version and fingerprint. ignored reports whether b carried a
+// profile, rules or a before side.
+func localBundle(b model.Bundle, l model.Limits, profile *model.ClusterProfile) (local model.Bundle, ignored bool, err error) {
+	carried, err := json.Marshal(b.Profile)
 	if err != nil {
 		return model.Bundle{}, false, err
 	}
-	ignored = string(profile) != "{}" || b.Rules.Version != 0 ||
+	ignored = string(carried) != "{}" || b.Rules.Version != 0 ||
 		len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0 || b.Before != nil
 	local = b
 	local.Profile = model.ClusterProfile{}
+	if profile != nil {
+		local.Profile = *profile
+	}
 	local.Rules = model.RuleSet{}
 	local.Before = nil
 	local.ToolVersion = version.Version
