@@ -1,7 +1,10 @@
 package gitcollector
 
 import (
+	"container/heap"
 	"context"
+	"errors"
+	"reflect"
 	"strings"
 	"time"
 
@@ -75,6 +78,7 @@ func (s *Service) enqueue(e *entry) {
 // or emitted for it. The caller holds s.mu.
 func (s *Service) retire(e *entry) {
 	e.removed = true
+	s.unschedule(e)
 	if e.cancel != nil {
 		e.cancel()
 	}
@@ -121,6 +125,10 @@ func (s *Service) next() (*entry, context.Context, model.Source) {
 		if e.removed {
 			continue
 		}
+		if until, wait := s.rateLimited(e); wait {
+			s.schedule(e, until)
+			continue
+		}
 		e.phase = phaseResolving
 		ctx, cancel := context.WithCancel(s.ctx)
 		e.cancel = cancel
@@ -142,6 +150,11 @@ func (s *Service) attempt(ctx context.Context, e *entry, src model.Source) {
 	}
 	if err != nil {
 		s.fail(e, err)
+		s.mu.Unlock()
+		return
+	}
+	if s.upToDate(e, sha) {
+		s.skip(e)
 		s.mu.Unlock()
 		return
 	}
@@ -181,7 +194,25 @@ func (s *Service) publish(e *entry, src model.Source, snap model.Snapshot) {
 	e.reads[key] = published{snap: snap, git: *src.Git}
 	e.full = false
 	e.state, e.reason, e.message = model.SourceConnected, "", ""
-	s.finish(e)
+	s.finish(e, nil)
+}
+
+// upToDate reports that a poll resolving to sha has nothing to read: no full
+// read is owed and the stored target read is of sha and of e's definition.
+// The caller holds s.mu.
+func (s *Service) upToDate(e *entry, sha string) bool {
+	if e.full {
+		return false
+	}
+	p, ok := e.reads[model.ReadKey{Source: e.src.ID}]
+	return ok && p.snap.Revision == sha && reflect.DeepEqual(p.git, *e.src.Git)
+}
+
+// skip ends a poll that found the stored read current; an earlier error is
+// cleared, because the source answered. The caller holds s.mu.
+func (s *Service) skip(e *entry) {
+	e.state, e.reason, e.message = model.SourceConnected, "", ""
+	s.finish(e, nil)
 }
 
 // fail records a failed attempt: the state follows failure and the stored
@@ -189,14 +220,141 @@ func (s *Service) publish(e *entry, src model.Source, snap model.Snapshot) {
 func (s *Service) fail(e *entry, err error) {
 	e.state, e.reason = failure(err)
 	e.message = err.Error()
-	s.finish(e)
+	s.finish(e, err)
 }
 
 // finish ends an attempt: e's status is rebuilt and announced if it changed,
-// and e is idle again. The caller holds s.mu.
-func (s *Service) finish(e *entry) {
+// and its next poll is one PollInterval away, or later while its account
+// waits out a rate limit. The caller holds s.mu.
+func (s *Service) finish(e *entry, err error) {
 	s.release(e)
-	e.phase = phaseIdle
 	s.touch(e)
-	e.due = s.clock.Now().Add(s.poll)
+	now := s.clock.Now()
+	due := now.Add(s.poll)
+	var limit *githubapp.RateLimitError
+	if errors.As(err, &limit) {
+		until := now.Add(limit.RetryAfter)
+		if e.account != "" && until.After(s.backoff[e.account]) {
+			s.backoff[e.account] = until
+		}
+		if until.After(due) {
+			due = until
+		}
+	}
+	s.schedule(e, due)
+}
+
+// rateLimited reports whether e's account must wait, and until when. A wait
+// that has ended is forgotten. The caller holds s.mu.
+func (s *Service) rateLimited(e *entry) (time.Time, bool) {
+	until, ok := s.backoff[e.account]
+	if !ok || e.account == "" {
+		return time.Time{}, false
+	}
+	if until.After(s.clock.Now()) {
+		return until, true
+	}
+	delete(s.backoff, e.account)
+	return time.Time{}, false
+}
+
+// schedule makes idle e wait in the poll heap until due. The caller holds s.mu.
+func (s *Service) schedule(e *entry, due time.Time) {
+	e.phase = phaseIdle
+	e.due = due
+	s.seq++
+	e.seq = s.seq
+	heap.Push(&s.polls, e)
+	s.poke()
+}
+
+// unschedule takes e out of the poll heap if it is in it. The caller holds s.mu.
+func (s *Service) unschedule(e *entry) {
+	if e.index >= 0 {
+		heap.Remove(&s.polls, e.index)
+		s.poke()
+	}
+}
+
+// poke tells the scheduler that the earliest poll may have changed.
+func (s *Service) poke() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// scheduler moves entries whose poll is due into the read queue and sleeps
+// on one clock timer for the earliest of the rest. Cost: O(log n) per poll.
+func (s *Service) scheduler() {
+	defer s.wg.Done()
+	for {
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return
+		}
+		now := s.clock.Now()
+		moved := false
+		for len(s.polls) > 0 && !s.polls[0].due.After(now) {
+			s.enqueue(heap.Pop(&s.polls).(*entry))
+			moved = true
+		}
+		armed := len(s.polls) > 0
+		var at time.Time
+		if armed {
+			at = s.polls[0].due
+		}
+		s.mu.Unlock()
+		if moved {
+			s.cond.Broadcast()
+		}
+
+		var fire <-chan time.Time
+		stopTimer := func() {}
+		if armed {
+			fire, stopTimer = s.clock.Timer(at)
+		}
+		select {
+		case <-fire:
+		case <-s.wake:
+		case <-s.stop:
+		}
+		stopTimer()
+	}
+}
+
+// pollHeap is a min-heap of idle entries ordered by (due, seq); each entry
+// keeps its position in index.
+type pollHeap []*entry
+
+func (h pollHeap) Len() int { return len(h) }
+
+func (h pollHeap) Less(i, j int) bool {
+	if !h[i].due.Equal(h[j].due) {
+		return h[i].due.Before(h[j].due)
+	}
+	return h[i].seq < h[j].seq
+}
+
+func (h pollHeap) Swap(i, j int) {
+	h[i], h[j] = h[j], h[i]
+	h[i].index = i
+	h[j].index = j
+}
+
+func (h *pollHeap) Push(x any) {
+	e := x.(*entry)
+	e.index = len(*h)
+	*h = append(*h, e)
+}
+
+func (h *pollHeap) Pop() any {
+	old := *h
+	n := len(old)
+	e := old[n-1]
+	old[n-1] = nil
+	e.index = -1
+	*h = old[:n-1]
+	return e
 }
