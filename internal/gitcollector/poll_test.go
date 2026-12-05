@@ -123,6 +123,9 @@ func TestPollAfterAFailedRefreshStillReadsInFull(t *testing.T) {
 	testStart(t, s, testSrcOf("a"))
 	testFirstRead(t, s, "a", testSHA(1))
 
+	// The clock moves before the refresh, so the poll the failed attempt arms
+	// has a deadline the first read's timer cannot share.
+	s.clock.Advance(10 * time.Second)
 	if err := s.Refresh(context.Background(), "a"); err != nil {
 		t.Fatal(err)
 	}
