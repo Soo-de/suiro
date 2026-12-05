@@ -93,6 +93,9 @@ Commands:
 	return err
 }
 
+// localNote is the table's "local mode" row without a --profile.
+const localNote = "no cluster profile, rule set or before side (see suiro analyze -h)"
+
 // The values of --format.
 const (
 	formatTable = "table"
@@ -129,7 +132,12 @@ Exit codes:
 
 type analyzeFlags struct {
 	bundle string
-	format string
+	// dir, registrations and environment select the folder input.
+	dir           string
+	registrations string
+	environment   string
+	profile       string
+	format        string
 	// explain is the path key as given; nil without --explain.
 	explain *string
 }
@@ -194,7 +202,7 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	if flags.format == formatJSON {
 		err = writeJSON(stdout, a)
 	} else {
-		err = writeAnalysisTable(stdout, a)
+		err = writeAnalysisTable(stdout, a, localNote)
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -230,7 +238,7 @@ func loadBundle(file string, stderr io.Writer) (model.Bundle, error) {
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("%s: %w", file, err)
 	}
-	local, ignored, err := localBundle(read, localLimits)
+	local, ignored, err := localBundle(read, localLimits, nil)
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("%s: %w", file, err)
 	}
