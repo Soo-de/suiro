@@ -33,7 +33,20 @@ type Server struct {
 // GitCollector configures the service that reads repositories.
 type GitCollector struct {
 	Common
-	GRPCAddr string
+	Limits
+	GRPCAddr         string
+	RendererAddr     string
+	GitHubAppID      string // client ID or numeric app ID
+	GitHubAppKeyFile string // path of the mounted PEM key; the key never passes through the environment
+	GitHubAPIURL     string // "" = https://api.github.com
+	GitHubHost       string // "" = github.com
+	FileLimit        int64  // bytes
+	ArchiveLimit     int64  // bytes
+	// ReadTimeout is under 5m: a cached token is reused only while more than 5m are left.
+	ReadTimeout  time.Duration
+	PollInterval time.Duration
+	Heartbeat    time.Duration
+	ReadWorkers  int
 }
 
 // Renderer configures the service that renders Helm, Kustomize and plain YAML.
