@@ -28,10 +28,28 @@ const (
 	localFileMax           = 1 << 20 // a registrations or profile file
 )
 
+// loadProfile reads the --profile file and picks the table's "local mode"
+// row; the profile is nil without one.
+func loadProfile(file string) (*model.ClusterProfile, string, error) {
+	if file == "" {
+		return nil, localNote, nil
+	}
+	data, err := readLocalFile(file)
+	if err != nil {
+		return nil, "", err
+	}
+	p, err := inputs.LoadProfile(data)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: %w", file, err)
+	}
+	return &p, localProfileNote, nil
+}
+
 // loadFolder builds the baseline Bundle of one environment of the
-// registrations file, with its applications rendered from the folder, and
-// says on stderr which of the environment's sources it leaves out.
-func loadFolder(ctx context.Context, flags analyzeFlags, stderr io.Writer) (model.Bundle, error) {
+// registrations file, with its applications rendered from the folder under
+// profile (none when nil), and says on stderr which of the environment's
+// sources it leaves out.
+func loadFolder(ctx context.Context, flags analyzeFlags, profile *model.ClusterProfile, stderr io.Writer) (model.Bundle, error) {
 	data, err := readLocalFile(flags.registrations)
 	if err != nil {
 		return model.Bundle{}, err
@@ -44,8 +62,11 @@ func loadFolder(ctx context.Context, flags analyzeFlags, stderr io.Writer) (mode
 	if err != nil {
 		return model.Bundle{}, err
 	}
-	var profile model.ClusterProfile
-	sources, err := regs.Sources(environment, profile)
+	var assumed model.ClusterProfile
+	if profile != nil {
+		assumed = *profile
+	}
+	sources, err := regs.Sources(environment, assumed)
 	if err != nil {
 		return model.Bundle{}, err
 	}
@@ -67,7 +88,7 @@ func loadFolder(ctx context.Context, flags analyzeFlags, stderr io.Writer) (mode
 		Sources:     applications,
 		Snapshots:   snapshots,
 		Problems:    regs.Problems(environment),
-		Profile:     profile,
+		Profile:     assumed,
 	}, localLimits)
 }
 

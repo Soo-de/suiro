@@ -93,8 +93,11 @@ Commands:
 	return err
 }
 
-// localNote is the table's "local mode" row without a --profile.
-const localNote = "no cluster profile, rule set or before side (see suiro analyze -h)"
+// The table's "local mode" row, without and with --profile.
+const (
+	localNote        = "no cluster profile, rule set or before side (see suiro analyze -h)"
+	localProfileNote = "cluster profile from --profile; no rule set or before side (see suiro analyze -h)"
+)
 
 // The values of --format.
 const (
@@ -231,11 +234,16 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		_, _ = io.WriteString(stderr, analyzeHelp)
 		return failed
 	}
+	// Read before either input, so that a bad profile costs no render.
+	profile, note, err := loadProfile(flags.profile)
+	if err != nil {
+		return fail(stderr, err)
+	}
 	var b model.Bundle
 	if flags.dir != "" {
-		b, err = loadFolder(ctx, flags, stderr)
+		b, err = loadFolder(ctx, flags, profile, stderr)
 	} else {
-		b, err = loadBundle(flags.bundle, stderr)
+		b, err = loadBundle(flags.bundle, profile, stderr)
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -257,7 +265,7 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	if flags.format == formatJSON {
 		err = writeJSON(stdout, a)
 	} else {
-		err = writeAnalysisTable(stdout, a, localNote)
+		err = writeAnalysisTable(stdout, a, note)
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -282,9 +290,9 @@ func explain(ctx context.Context, analyzer core.Analyzer, b model.Bundle, key, f
 	return writeDetailTable(stdout, d)
 }
 
-// loadBundle reads file as local mode analyzes it, and says on stderr when
-// that leaves part of it out.
-func loadBundle(file string, stderr io.Writer) (model.Bundle, error) {
+// loadBundle reads file as local mode analyzes it, with profile in place of
+// the file's, and says on stderr when the file carries what is left out.
+func loadBundle(file string, profile *model.ClusterProfile, stderr io.Writer) (model.Bundle, error) {
 	data, err := os.ReadFile(file) //nolint:gosec // the user names the file to read
 	if err != nil {
 		return model.Bundle{}, err
@@ -293,7 +301,7 @@ func loadBundle(file string, stderr io.Writer) (model.Bundle, error) {
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("%s: %w", file, err)
 	}
-	local, ignored, err := localBundle(read, localLimits, nil)
+	local, ignored, err := localBundle(read, localLimits, profile)
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("%s: %w", file, err)
 	}
