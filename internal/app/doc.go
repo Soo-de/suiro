@@ -1,15 +1,21 @@
 // Package app wires each program from its config and runs it until the context
 // is canceled. Mains only load config and call one Run function, so the
 // all-in-one mode and end-to-end tests start the same code the services run.
-// The CLI's main only calls RunCLI.
+// The CLI's main only calls render.WorkerMain, for the renders of a folder,
+// and RunCLI.
 //
-// The CLI's local mode (suiro analyze --bundle) analyzes a bundle file in
-// process; it is a test and output tool, and asking the server is the real
-// path. It knows no cluster profile, rule set or before side and ignores those
-// the bundle carries: a NetworkPolicy step that would block is undetermined
-// (model.ReasonPolicyEnforcementUnknown), so no path is denied, no forbidden
-// or hygiene rule is checked and every finding is new. Sources of kind aws are
-// not read.
+// The CLI's local mode (suiro analyze) is a test and output tool; asking the
+// server is the real path. It analyzes in process either a bundle file
+// (--bundle) or a folder (--dir): the applications that a registrations file
+// lists for one environment, read from the folder by gitcollector.Folder,
+// rendered in process and put together by inputs.Assemble. The applications
+// must be on one repository. Sources of kind aws are not read, nor, with
+// --dir, the cluster source. Local mode knows no rule set or before side and
+// ignores those a bundle carries, so no forbidden or hygiene rule is checked
+// and every finding is new. It knows a cluster profile only from --profile,
+// which replaces any a bundle carries; without one a NetworkPolicy step that
+// would block is undetermined (model.ReasonPolicyEnforcementUnknown), so no
+// path is denied.
 //
 // The server's bundle mode (SUIRO_BUNDLE_DIR) analyzes every *.json bundle
 // file of one directory at startup and serves the API from the results; one

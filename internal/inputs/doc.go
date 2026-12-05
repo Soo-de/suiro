@@ -8,6 +8,10 @@
 // cloud-collector; it raises model.ReasonClusterReadStale once its last
 // complete read is older than the configured limit.
 //
+// LoadRegistrations and LoadProfile read the platform files, whole or not at
+// all. Assemble is the one Bundle builder, used by the server and by the
+// CLI's folder mode. None of the three does I/O or reads a clock.
+//
 // It recomputes the digest of every snapshot it fetches with
 // model.ComputeDigest and rejects one that does not match, keeping the
 // previous read (model.ReasonDigestMismatch). The check catches defects and
