@@ -13,30 +13,46 @@ import (
 	"github.com/Soo-de/suiro/internal/version"
 )
 
-const wantAnalyzeHelp = `Usage: suiro analyze --bundle <file> [--format table|json] [--explain <path key>]
+const wantAnalyzeHelp = `Usage: suiro analyze --bundle <file> [--profile <file>] [--format table|json]
+                     [--explain <path key>]
+       suiro analyze --dir <folder> --registrations <file> [--environment <name>]
+                     [--profile <file>] [--format table|json] [--explain <path key>]
 
-Analyzes a bundle file (the JSON of one model.Bundle) in process with the
-Kubernetes adapters and prints the analysis. Local mode is a test and output
-tool; asking the server is the real path. From a source checkout,
-"make bundles" writes one bundle per conformance scenario into bin/bundles/.
+Analyzes a bundle file (the JSON of one model.Bundle), or the applications
+of a registrations file read from a folder, in process with the Kubernetes
+adapters and prints the analysis. Local mode is a test and output tool;
+asking the server is the real path. From a source checkout, "make bundles"
+writes one bundle per conformance scenario into bin/bundles/.
 
-Local mode knows no cluster profile, rule set or before side and ignores
-those the bundle carries: a NetworkPolicy step that would block is
-undetermined (policy-enforcement-unknown), so no path is denied, no
-forbidden or hygiene rule is checked and every finding is new. Sources of
-kind aws are not read.
+With --dir the folder is read as one repository's working tree, files git
+would ignore included, and every application the registrations file lists
+for the environment is rendered from it at its path, as git-collector
+renders it from git. The applications must be on one repository. Sources
+of kind aws are not read, nor, with --dir, the cluster source.
+
+Local mode knows no rule set or before side and ignores those a bundle
+carries: no forbidden or hygiene rule is checked and every finding is new.
+It knows a cluster profile only from --profile, which replaces any profile
+a bundle carries; without one a NetworkPolicy step that would block is
+undetermined (policy-enforcement-unknown), so no path is denied.
 
 Flags:
-  --bundle <file>       bundle to analyze (required)
-  --format table|json   output format (default table)
-  --explain <path key>  print one path's chains instead of the analysis:
-                        "<source> → <destination> : <protocol>/<ports>" from a
-                        row of the paths table ("->" is accepted for "→")
+  --bundle <file>         bundle to analyze
+  --dir <folder>          folder to read instead of a bundle
+  --registrations <file>  registrations file of the applications (with --dir)
+  --environment <name>    environment to analyze (with --dir; required when
+                          the file declares more than one)
+  --profile <file>        cluster profile: YAML with the fields of the
+                          server's cluster profile, as the Helm values hold it
+  --format table|json     output format (default table)
+  --explain <path key>    print one path's chains instead of the analysis:
+                          "<source> → <destination> : <protocol>/<ports>" from a
+                          row of the paths table ("->" is accepted for "→")
 
 Exit codes:
   0  the analysis is done and no finding stops a pull request
   1  a new finding of a block-mode rule is violated or unverifiable
-  2  usage error, or no result: the bundle cannot be read, is invalid or
+  2  usage error, or no result: the input cannot be read, is invalid or
      cannot be analyzed
   3  the analysis is partial: some input was unusable, so it is not clean
 `
@@ -87,7 +103,7 @@ func TestHelpListsCommands(t *testing.T) {
 			}
 			for _, want := range []string{
 				"Usage", "version", "help",
-				"analyze   analyze a bundle file in process (local mode); see suiro analyze -h",
+				"analyze   analyze a bundle file or a folder in process (local mode); see suiro analyze -h",
 			} {
 				if !strings.Contains(r.stdout, want) {
 					t.Errorf("usage on stdout lacks %q: %q", want, r.stdout)
@@ -152,7 +168,7 @@ func TestAnalyzeUsageErrors(t *testing.T) {
 		"only --format":            {"analyze", "--format", "json"},
 		"empty --bundle":           {"analyze", "--bundle", ""},
 		"--bundle without a value": {"analyze", "--bundle"},
-		"unknown flag":             {"analyze", "--bundle", valid, "--profile", "lab"},
+		"unknown flag":             {"analyze", "--bundle", valid, "--rules", "lab"},
 		"unknown flag alone":       {"analyze", "--nope"},
 		"positional after flags":   {"analyze", "--bundle", valid, "extra"},
 		"positional before flags":  {"analyze", "extra", "--bundle", valid},
