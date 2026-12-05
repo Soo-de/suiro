@@ -42,16 +42,13 @@ type ReaderConfig struct {
 // Reader reads git sources from GitHub. It is immutable after NewReader and
 // safe for concurrent use.
 type Reader struct {
+	renderStep
 	tokens       githubapp.TokenSource
-	renderer     rpc.Renderer
 	api          string // no trailing "/"
 	hc           *http.Client
-	messageLimit int
-	objectLimit  int
 	fileLimit    int64
 	archiveLimit int64
 	readTimeout  time.Duration
-	now          func() time.Time
 }
 
 // maxReadTimeout bounds ReadTimeout below the 5 minutes a cached token is
@@ -87,16 +84,18 @@ func NewReader(cfg ReaderConfig) (*Reader, error) {
 		now = time.Now
 	}
 	return &Reader{
+		renderStep: renderStep{
+			renderer:     cfg.Renderer,
+			objectLimit:  cfg.ObjectLimit,
+			messageLimit: cfg.MessageLimit,
+			now:          now,
+		},
 		tokens:       cfg.Tokens,
-		renderer:     cfg.Renderer,
 		api:          api,
 		hc:           hc,
-		messageLimit: cfg.MessageLimit,
-		objectLimit:  cfg.ObjectLimit,
 		fileLimit:    cfg.FileLimit,
 		archiveLimit: cfg.ArchiveLimit,
 		readTimeout:  cfg.ReadTimeout,
-		now:          now,
 	}, nil
 }
 
@@ -274,10 +273,20 @@ func (r *Reader) fetch(ctx context.Context, t target, src model.Source, sha stri
 	return outcome{files: files}, nil
 }
 
+// renderStep turns the files of a read into its snapshot. Every read goes
+// through it, whatever its tree comes from, so the same files give the same
+// objects, problems and digest.
+type renderStep struct {
+	renderer     rpc.Renderer
+	objectLimit  int
+	messageLimit int
+	now          func() time.Time
+}
+
 // finish renders the files of a read that found no input-level problem and
 // assembles the snapshot. A result over the object limit or the message
 // size limit is published as that problem alone.
-func (r *Reader) finish(ctx context.Context, src model.Source, sha string, started time.Time, files FileSet) (model.Snapshot, error) {
+func (r *renderStep) finish(ctx context.Context, src model.Source, sha string, started time.Time, files FileSet) (model.Snapshot, error) {
 	res, err := r.renderer.Render(ctx, rpc.RenderRequest{
 		Source:    src.ID,
 		Kind:      src.Git.Render,
@@ -311,7 +320,7 @@ func (r *Reader) finish(ctx context.Context, src model.Source, sha string, start
 // snapshot assembles the snapshot of a complete read: Objects sorted by key
 // (nil when none), Problems in canonical order (nil when none), times in UTC
 // with the finish never before the start.
-func (r *Reader) snapshot(src model.Source, sha string, started time.Time, objects []model.Object, problems []model.Problem) (model.Snapshot, error) {
+func (r *renderStep) snapshot(src model.Source, sha string, started time.Time, objects []model.Object, problems []model.Problem) (model.Snapshot, error) {
 	finished := r.now().UTC()
 	if finished.Before(started) {
 		finished = started
