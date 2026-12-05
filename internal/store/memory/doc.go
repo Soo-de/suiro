@@ -1,6 +1,7 @@
-// Package memory is an in-process store.AnalysisStore for bundle mode and
-// tests. Nothing survives a restart. Reads return copies that share no
-// memory with the store or with the saved value, and a Store is safe for
+// Package memory is an in-process store.AnalysisStore and store.ReadStore
+// for bundle mode and tests. Nothing survives a restart, and until then
+// every read and body is kept: there is no retention. Values returned share
+// no memory with the store or with the saved value, and a Store is safe for
 // concurrent use.
 //
 // Every method returns an error wrapping ctx.Err when the context is done,
