@@ -57,6 +57,7 @@
 // triggers that meet a queued or running read merge into it. GitHub access
 // errors are access-error with ReasonAccessDenied and everything else is
 // read-error; a rate limit pauses every source of the same account until its
-// RetryAfter. Earlier complete reads stay published in every error state,
-// and nothing is logged.
+// RetryAfter: no Resolve or ReadAt starts for the account before then, and a
+// ReadAt already running is left to finish. Earlier complete reads stay
+// published in every error state, and nothing is logged.
 package gitcollector

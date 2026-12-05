@@ -249,10 +249,11 @@ func (s *Service) stream(ctx context.Context, w *watcher, emit func(model.Source
 		case <-beat:
 			batch = s.takeAll(w)
 			stopBeat()
-			// One round however many beats were missed.
+			// One round however many beats were missed; rounds stay whole
+			// Heartbeats from the Watch's start.
 			next = next.Add(s.heartbeat)
-			if now := s.clock.Now(); !next.After(now) {
-				next = now.Add(s.heartbeat)
+			if late := s.clock.Now().Sub(next); late >= 0 {
+				next = next.Add(late - late%s.heartbeat + s.heartbeat)
 			}
 			beat, stopBeat = s.clock.Timer(next)
 		}

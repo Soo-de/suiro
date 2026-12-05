@@ -138,18 +138,28 @@ func (s *Service) next() (*entry, context.Context, model.Source) {
 
 // attempt is one read of e: resolve the target revision, then read at it.
 // Reader calls run without s.mu. A result for a retired entry or after
-// Close is dropped.
+// Close is dropped, except that its rate limit still pauses the account.
+// No ReadAt starts while the account is paused.
 func (s *Service) attempt(ctx context.Context, e *entry, src model.Source) {
 	sha, err := s.reader.Resolve(ctx, src)
 
 	s.mu.Lock()
 	if s.stale(e) {
+		s.pause(e, err)
 		s.release(e)
 		s.mu.Unlock()
 		return
 	}
 	if err != nil {
 		s.fail(e, err)
+		s.mu.Unlock()
+		return
+	}
+	// Another source's rate limit arrived while this Resolve ran: the attempt
+	// ends with the status and an owed full read as they were.
+	if until, wait := s.rateLimited(e); wait {
+		s.release(e)
+		s.schedule(e, until)
 		s.mu.Unlock()
 		return
 	}
@@ -167,6 +177,7 @@ func (s *Service) attempt(ctx context.Context, e *entry, src model.Source) {
 	defer s.mu.Unlock()
 	switch {
 	case s.stale(e):
+		s.pause(e, err)
 		s.release(e)
 	case err != nil:
 		s.fail(e, err)
@@ -229,19 +240,26 @@ func (s *Service) fail(e *entry, err error) {
 func (s *Service) finish(e *entry, err error) {
 	s.release(e)
 	s.touch(e)
-	now := s.clock.Now()
-	due := now.Add(s.poll)
-	var limit *githubapp.RateLimitError
-	if errors.As(err, &limit) {
-		until := now.Add(limit.RetryAfter)
-		if e.account != "" && until.After(s.backoff[e.account]) {
-			s.backoff[e.account] = until
-		}
-		if until.After(due) {
-			due = until
-		}
+	due := s.clock.Now().Add(s.poll)
+	if until := s.pause(e, err); until.After(due) {
+		due = until
 	}
 	s.schedule(e, due)
+}
+
+// pause applies a rate limit in err to e's account, where the latest end of
+// overlapping limits holds, and returns this limit's end; it returns zero for
+// any other err. The caller holds s.mu.
+func (s *Service) pause(e *entry, err error) time.Time {
+	var limit *githubapp.RateLimitError
+	if !errors.As(err, &limit) {
+		return time.Time{}
+	}
+	until := s.clock.Now().Add(limit.RetryAfter)
+	if e.account != "" && until.After(s.backoff[e.account]) {
+		s.backoff[e.account] = until
+	}
+	return until
 }
 
 // rateLimited reports whether e's account must wait, and until when. A wait
