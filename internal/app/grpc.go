@@ -27,8 +27,8 @@ func newRendererServer(r rpc.Renderer, cfg config.Renderer) (*grpc.Server, error
 }
 
 // serveGRPC serves srv on ln until Serve fails or ctx is done, then stops it
-// (stopWithin). On every path it returns only after every handler has
-// returned: nil when serving ended because of the stop, else Serve's error.
+// (stopWithin). It returns nil when serving ended because of the stop, else
+// Serve's error, within twice the stop timeout even if a handler never ends.
 func serveGRPC(ctx context.Context, ln net.Listener, srv *grpc.Server, stopTimeout time.Duration, log *slog.Logger) error {
 	return serveGRPCWith(ctx, ln, srv, grpcStop{timeout: stopTimeout, cutOff: "stop cut off running renders"}, log)
 }
@@ -63,8 +63,8 @@ type grpcStop struct {
 
 // stopWithin stops srv gracefully, bounded by stop.timeout; past it, it stops
 // hard, which cancels running calls. stop.release runs once the graceful stop
-// has started. Either way it returns only once GracefulStop has, because only
-// GracefulStop waits for running handlers.
+// has started. After the hard stop it waits at most another stop.timeout for
+// handlers that respect their ctx, then returns.
 func stopWithin(ctx context.Context, srv *grpc.Server, stop grpcStop, log *slog.Logger) {
 	stopped := make(chan struct{})
 	go func() {
@@ -81,7 +81,14 @@ func stopWithin(ctx context.Context, srv *grpc.Server, stop grpcStop, log *slog.
 	case <-timer.C:
 		log.WarnContext(context.WithoutCancel(ctx), stop.cutOff)
 		srv.Stop()
-		<-stopped
+		// GracefulStop also waits for handlers that ignore their ctx, so
+		// the wait after the hard stop is bounded.
+		grace := time.NewTimer(stop.timeout)
+		defer grace.Stop()
+		select {
+		case <-stopped:
+		case <-grace.C:
+		}
 	}
 }
 
