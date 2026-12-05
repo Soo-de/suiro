@@ -174,7 +174,8 @@ func readArchive(body io.Reader, list treeListing, spec archiveSpec) ([]Entry, [
 // themselves, or those with CRLF turned back to LF when git's eol conversion
 // wrote them. git leaves a file that already holds a CR alone, so the
 // inverse is exact; any other difference (export-subst, ident) is not
-// recoverable. It may rewrite archived in place and the result shares it.
+// recoverable. It may rewrite archived in place; a converted result is a
+// copy of exactly its length, so the larger archived buffer is not kept.
 func committedContent(archived []byte, it treeItem) ([]byte, bool) {
 	if int64(len(archived)) == it.size && blobID(archived) == it.id {
 		return archived, true
@@ -184,7 +185,7 @@ func committedContent(archived []byte, it treeItem) ([]byte, bool) {
 	}
 	lf := undoCRLF(archived)
 	if int64(len(lf)) == it.size && blobID(lf) == it.id {
-		return lf, true
+		return bytes.Clone(lf), true
 	}
 	return nil, false
 }

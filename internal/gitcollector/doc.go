@@ -41,7 +41,8 @@
 // requests to the configured API; the archive host GitHub redirects to is
 // called without it, and no error holds a token, a request URL or a query.
 // Memory per read is about the tree answer (at most 64 MiB, transient) plus
-// the message limit plus twice the file limit. The read timeout covers the
+// the message limit plus three times the file limit at the peak of undoing a
+// CRLF conversion; kept content holds exactly its own length. The read timeout covers the
 // GitHub calls, not the render.
 //
 // Files is GitHub-neutral, so a local-folder mode can feed it its own tree.
