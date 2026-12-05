@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/Soo-de/suiro/internal/config"
+	"github.com/Soo-de/suiro/internal/gitcollector"
 	"github.com/Soo-de/suiro/internal/rpc"
 )
 
@@ -29,6 +30,11 @@ func newRendererServer(r rpc.Renderer, cfg config.Renderer) (*grpc.Server, error
 // (stopWithin). On every path it returns only after every handler has
 // returned: nil when serving ended because of the stop, else Serve's error.
 func serveGRPC(ctx context.Context, ln net.Listener, srv *grpc.Server, stopTimeout time.Duration, log *slog.Logger) error {
+	return serveGRPCWith(ctx, ln, srv, grpcStop{timeout: stopTimeout, cutOff: "stop cut off running renders"}, log)
+}
+
+// serveGRPCWith is serveGRPC with the stop described by stop.
+func serveGRPCWith(ctx context.Context, ln net.Listener, srv *grpc.Server, stop grpcStop, log *slog.Logger) error {
 	log.InfoContext(ctx, "serving", "addr", ln.Addr().String())
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
@@ -38,7 +44,7 @@ func serveGRPC(ctx context.Context, ln net.Listener, srv *grpc.Server, stopTimeo
 	case err = <-served:
 	case <-ctx.Done():
 	}
-	stopWithin(ctx, srv, stopTimeout, log)
+	stopWithin(ctx, srv, stop, log)
 	if err == nil {
 		err = <-served
 	}
@@ -48,22 +54,44 @@ func serveGRPC(ctx context.Context, ln net.Listener, srv *grpc.Server, stopTimeo
 	return nil
 }
 
-// stopWithin stops srv gracefully, bounded by timeout; past it, it stops hard,
-// which cancels running calls. Either way it returns only once GracefulStop
-// has, because only GracefulStop waits for running handlers.
-func stopWithin(ctx context.Context, srv *grpc.Server, timeout time.Duration, log *slog.Logger) {
+// grpcStop says how a program's gRPC server stops.
+type grpcStop struct {
+	timeout time.Duration // running calls get this long, then are cut off
+	release func()        // ends calls that never end by themselves; nil = none
+	cutOff  string        // WARN text logged when calls are cut off
+}
+
+// stopWithin stops srv gracefully, bounded by stop.timeout; past it, it stops
+// hard, which cancels running calls. stop.release runs once the graceful stop
+// has started. Either way it returns only once GracefulStop has, because only
+// GracefulStop waits for running handlers.
+func stopWithin(ctx context.Context, srv *grpc.Server, stop grpcStop, log *slog.Logger) {
 	stopped := make(chan struct{})
 	go func() {
 		srv.GracefulStop()
 		close(stopped)
 	}()
-	timer := time.NewTimer(timeout)
+	timer := time.NewTimer(stop.timeout)
 	defer timer.Stop()
+	if stop.release != nil {
+		stop.release()
+	}
 	select {
 	case <-stopped:
 	case <-timer.C:
-		log.WarnContext(context.WithoutCancel(ctx), "stop cut off running renders")
+		log.WarnContext(context.WithoutCancel(ctx), stop.cutOff)
 		srv.Stop()
 		<-stopped
 	}
+}
+
+var gitCollectorErrors = rpc.CollectorErrors{
+	InvalidSources: gitcollector.ErrInvalidSource,
+	WatchReplaced:  gitcollector.ErrWatchReplaced,
+	Closed:         gitcollector.ErrClosed,
+}
+
+// newGitCollectorServer serves c with git-collector's error mapping.
+func newGitCollectorServer(c rpc.Collector, messageLimit int) (*grpc.Server, error) {
+	return rpc.NewCollectorServer(c, gitCollectorErrors, messageLimit)
 }
