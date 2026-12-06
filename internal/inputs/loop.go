@@ -15,8 +15,8 @@ const QuietPeriod = 10 * time.Second
 // connecting sources.
 const FirstBaselineWait = 5 * time.Minute
 
-// worker is the baseline loop of one environment. Its fields other than sig,
-// cancel and done belong to its own goroutine.
+// worker is the baseline loop of one environment; it keeps no state between
+// runs, so a Bundle depends only on what the stores and Reads hold.
 type worker struct {
 	env    string
 	sig    chan struct{} // cap 1; the environment's View may have changed
