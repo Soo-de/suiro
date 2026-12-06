@@ -66,6 +66,9 @@ type AnalysisStore interface {
 	// LatestBaseline returns the environment's newest baseline whose status
 	// is AnalysisDone or AnalysisPartial.
 	LatestBaseline(ctx context.Context, environment string) (model.Analysis, error)
+	// LatestBaselineAttempt returns the environment's newest baseline analysis,
+	// whatever its status, so one that did not succeed can be shown.
+	LatestBaselineAttempt(ctx context.Context, environment string) (model.Analysis, error)
 	// LatestPullRequest returns the newest analysis of one pull request in
 	// environment, whatever its status. One pull request can feed several
 	// environments, because registrations in several environments can read
