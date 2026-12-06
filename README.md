@@ -16,3 +16,22 @@ make build      # all programs into bin/
 make test
 make help       # every target
 ```
+
+## Run
+
+`make serve` runs the server in bundle mode on sample bundles and needs no credentials.
+
+Live mode reads a registrations file and watches real repositories. It needs three processes; the programs do not
+read `.env` themselves, so export the settings first (every key is listed in `.env.example`):
+
+```sh
+SUIRO_GRPC_ADDR=:9091 bin/renderer
+SUIRO_GRPC_ADDR=:9090 SUIRO_RENDERER_ADDR=localhost:9091 \
+  SUIRO_GITHUB_APP_ID=... SUIRO_GITHUB_APP_KEY_FILE=... bin/git-collector
+SUIRO_REGISTRATIONS_FILE=... SUIRO_GIT_COLLECTOR_ADDR=localhost:9090 bin/server
+```
+
+The git-collector needs a GitHub App installed on the registered repositories (its app ID and key file). The server
+also takes an optional `SUIRO_CLUSTER_PROFILE_FILE`, and `SUIRO_MESSAGE_LIMIT_MIB` and `SUIRO_COLLECTOR_HEARTBEAT`
+must match the collector's. Environments must not set `cluster` or `aws` yet, since no collector reads them.
+Nothing persists across a restart. Try `curl localhost:8080/api/v1/environments`.
