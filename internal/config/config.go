@@ -5,12 +5,15 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Soo-de/suiro/internal/model"
 )
 
 // Lookup returns a setting's value and whether it was set; os.LookupEnv fits.
@@ -28,6 +31,20 @@ type Server struct {
 	// BundleDir, when set, makes the server analyze the bundle files in this
 	// directory at startup and serve the API from them (bundle mode).
 	BundleDir string
+	// Live is set in live mode, when SUIRO_REGISTRATIONS_FILE is; nil otherwise.
+	Live *LiveMode
+}
+
+// LiveMode configures the server's live mode: it watches the collectors and
+// analyzes what they read.
+type LiveMode struct {
+	RegistrationsFile  string        // path of the mounted registrations file
+	GitCollectorAddr   string        // host:port
+	ClusterProfileFile string        // path of the mounted cluster profile; "" = none
+	MessageLimit       int           // bytes; must match the collectors'
+	Heartbeat          time.Duration // must match the collectors'
+	AnalysisTimeout    time.Duration
+	AnalysisLimits     model.Limits
 }
 
 // GitCollector configures the service that reads repositories.
@@ -110,6 +127,13 @@ const (
 	defaultHeartbeat       = time.Minute
 	defaultGitReadWorkers  = 2
 
+	defaultAnalysisTimeout = 30 * time.Second
+	defaultEndpointLimit   = 300
+	defaultRuleLimit       = 2000
+	defaultPrefixLimit     = 64
+	defaultPortRangeLimit  = 64
+	defaultEvaluationLimit = 5000000
+
 	// These repeat the bounds gitcollector enforces (service.go, reader.go),
 	// so a bad value is a config error with exit status 2, not a start error.
 	minGitPollInterval = 30 * time.Second
@@ -129,17 +153,69 @@ func LoadCommon(env Lookup) (Common, error) {
 	return Common{LogLevel: level}, nil
 }
 
-// LoadServer reads the server's settings.
+// LoadServer reads the server's settings. Exactly one mode key may be set;
+// neither loads, and RunServer refuses it. The live-mode keys are read and
+// checked only in live mode.
 func LoadServer(env Lookup) (Server, error) {
 	c, err := LoadCommon(env)
 	if err != nil {
 		return Server{}, err
 	}
-	return Server{
+	out := Server{
 		Common:    c,
 		HTTPAddr:  get(env, "SUIRO_HTTP_ADDR", defaultHTTPAddr),
 		BundleDir: get(env, "SUIRO_BUNDLE_DIR", ""),
-	}, nil
+	}
+	registrations := get(env, "SUIRO_REGISTRATIONS_FILE", "")
+	if registrations == "" {
+		return out, nil
+	}
+	if out.BundleDir != "" {
+		return Server{}, errors.New("SUIRO_BUNDLE_DIR and SUIRO_REGISTRATIONS_FILE: set one, not both")
+	}
+	if out.Live, err = loadLiveMode(env, registrations); err != nil {
+		return Server{}, err
+	}
+	return out, nil
+}
+
+// loadLiveMode reads the live-mode keys; registrations is the file already read.
+func loadLiveMode(env Lookup, registrations string) (*LiveMode, error) {
+	live := &LiveMode{
+		RegistrationsFile:  registrations,
+		ClusterProfileFile: get(env, "SUIRO_CLUSTER_PROFILE_FILE", ""),
+	}
+	var err error
+	if live.GitCollectorAddr, err = getRequired(env, "SUIRO_GIT_COLLECTOR_ADDR"); err != nil {
+		return nil, err
+	}
+	limits, err := LoadLimits(env)
+	if err != nil {
+		return nil, err
+	}
+	live.MessageLimit = limits.MessageLimit
+	if live.Heartbeat, err = getDurationAtLeast(env, "SUIRO_COLLECTOR_HEARTBEAT", defaultHeartbeat, minHeartbeat); err != nil {
+		return nil, err
+	}
+	if live.AnalysisTimeout, err = getDuration(env, "SUIRO_ANALYSIS_TIMEOUT", defaultAnalysisTimeout); err != nil {
+		return nil, err
+	}
+	for _, l := range []struct {
+		key      string
+		fallback int
+		into     *int
+	}{
+		{"SUIRO_ANALYSIS_ENDPOINT_LIMIT", defaultEndpointLimit, &live.AnalysisLimits.Endpoints},
+		{"SUIRO_ANALYSIS_RULE_LIMIT", defaultRuleLimit, &live.AnalysisLimits.Rules},
+		{"SUIRO_ANALYSIS_PREFIXES_PER_ENDPOINT_LIMIT", defaultPrefixLimit, &live.AnalysisLimits.PrefixesPerEndpoint},
+		{"SUIRO_ANALYSIS_PORT_RANGES_PER_PAIR_LIMIT", defaultPortRangeLimit, &live.AnalysisLimits.PortRangesPerPair},
+		{"SUIRO_ANALYSIS_EVALUATION_LIMIT", defaultEvaluationLimit, &live.AnalysisLimits.Evaluations},
+	} {
+		if *l.into, err = getInt(env, l.key, l.fallback, 1, math.MaxInt); err != nil {
+			return nil, err
+		}
+	}
+	return live, nil
 }
 
 // LoadGitCollector reads git-collector's settings. The renderer address and
