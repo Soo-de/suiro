@@ -1,0 +1,231 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/Soo-de/suiro/internal/api"
+	"github.com/Soo-de/suiro/internal/config"
+	"github.com/Soo-de/suiro/internal/core"
+	"github.com/Soo-de/suiro/internal/core/adapter/k8s"
+	"github.com/Soo-de/suiro/internal/core/sets"
+	"github.com/Soo-de/suiro/internal/inputs"
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/rpc"
+	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/memory"
+)
+
+// ErrServerMode is returned by RunServer unless exactly one of bundle mode
+// and live mode is set.
+var ErrServerMode = errors.New("server: set exactly one of SUIRO_BUNDLE_DIR (bundle mode) and SUIRO_REGISTRATIONS_FILE (live mode)")
+
+// registrationsReload is how often live mode reads the registrations file again.
+const registrationsReload = 10 * time.Second
+
+// serveLive builds live mode over git, then listens on cfg.HTTPAddr and runs
+// the inputs Service beside the API until ctx is done. A nil clock is the
+// system clock. It errors before listening unless every part built, and
+// returns only after the Service's goroutines have returned.
+func serveLive(ctx context.Context, cfg config.Server, git rpc.Collector, clock inputs.Clock, log *slog.Logger) error {
+	parts, err := buildLive(ctx, *cfg.Live, git, clock, log)
+	if err != nil {
+		return err
+	}
+	return runLive(ctx, cfg.HTTPAddr, parts, log)
+}
+
+// liveParts is what runLive needs: the Service to run and the API to serve.
+type liveParts struct {
+	svc     *inputs.Service
+	handler http.Handler
+}
+
+// buildLive makes the analyzer, profiles, store, Service and handler, in that
+// order, and binds nothing; the first failing step ends it.
+func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clock inputs.Clock, log *slog.Logger) (liveParts, error) {
+	analyzer, err := core.NewAnalyzer([]core.Adapter{k8s.New(), k8s.NewCluster()}, sets.NewIntervalSpace,
+		core.Options{Limits: live.AnalysisLimits})
+	if err != nil {
+		return liveParts{}, fmt.Errorf("analyzer: %w", err)
+	}
+	profiles, err := liveProfiles(live)
+	if err != nil {
+		return liveParts{}, err
+	}
+	if profiles == nil {
+		log.WarnContext(ctx, "no cluster profile file; every analysis assumes an unknown profile")
+	} else {
+		log.InfoContext(ctx, "cluster profile loaded", "file", live.ClusterProfileFile,
+			"environments", slices.Sorted(maps.Keys(profiles)))
+	}
+	st := memory.New(time.Now)
+	svc, err := inputs.New(ctx, inputs.Config{
+		RegistrationsFile: live.RegistrationsFile,
+		ReloadInterval:    registrationsReload,
+		Git:               git,
+		Heartbeat:         live.Heartbeat,
+		ReadStore:         st,
+		AnalysisStore:     st,
+		Profiles:          profiles,
+		Analyzer:          analyzer,
+		Limits:            live.AnalysisLimits,
+		AnalysisTimeout:   live.AnalysisTimeout,
+		Log:               log.With("component", "inputs"),
+		Clock:             clock,
+	})
+	if err != nil {
+		return liveParts{}, fmt.Errorf("registrations file %q: %w", live.RegistrationsFile, err)
+	}
+	set := liveSet{environments: svc.Environments, rebuild: svc.Rebuild, analyses: st, analyzer: analyzer}
+	h, err := api.NewHandler(api.Options{
+		Analyses:       st,
+		Environments:   set,
+		Explainer:      set,
+		ExplainTimeout: explainTimeout,
+		Log:            log,
+	})
+	if err != nil {
+		return liveParts{}, err
+	}
+	log.InfoContext(ctx, "live mode", "registrations_file", live.RegistrationsFile,
+		"git_collector", live.GitCollectorAddr, "cluster_profile_file", live.ClusterProfileFile,
+		"environments", svc.Environments())
+	return liveParts{svc: svc, handler: h}, nil
+}
+
+// runLive listens on addr and serves the handler beside the Service until ctx
+// is done, then stops the Service and waits for it before returning.
+func runLive(ctx context.Context, addr string, parts liveParts, log *slog.Logger) error {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	ran := make(chan struct{})
+	go func() {
+		defer close(ran)
+		if err := parts.svc.Run(runCtx); err != nil {
+			log.ErrorContext(runCtx, "inputs service stopped", "err", err)
+		}
+	}()
+	err = serve(runCtx, ln, parts.handler, log)
+	cancel()
+	<-ran
+	return err
+}
+
+// liveProfiles returns the cluster profile file's profile for every
+// environment the registrations file declares; nil without a profile file.
+// Both files are read once, so an environment a later reload adds has none.
+func liveProfiles(live config.LiveMode) (map[string]model.ClusterProfile, error) {
+	if live.ClusterProfileFile == "" {
+		return nil, nil
+	}
+	data, err := readLocalFile(live.ClusterProfileFile)
+	if err != nil {
+		return nil, fmt.Errorf("cluster profile file %q: %w", live.ClusterProfileFile, err)
+	}
+	profile, err := inputs.LoadProfile(data)
+	if err != nil {
+		return nil, fmt.Errorf("cluster profile file %q: %w", live.ClusterProfileFile, err)
+	}
+	data, err = readLocalFile(live.RegistrationsFile)
+	if err != nil {
+		return nil, fmt.Errorf("registrations file %q: %w", live.RegistrationsFile, err)
+	}
+	regs, err := inputs.LoadRegistrations(data)
+	if err != nil {
+		return nil, fmt.Errorf("registrations file %q: %w", live.RegistrationsFile, err)
+	}
+	out := map[string]model.ClusterProfile{}
+	for _, name := range regs.Environments() {
+		out[name] = profile
+	}
+	return out, nil
+}
+
+// liveSet is live mode's api.EnvironmentLister and api.Explainer; its
+// functions are inputs.Service's, and it is safe for concurrent use.
+type liveSet struct {
+	environments func() []string
+	rebuild      func(context.Context, model.Analysis) (model.Bundle, error)
+	analyses     store.AnalysisStore
+	analyzer     core.Analyzer
+}
+
+// Environments lists the environments the Service reports, each with the
+// baseline in force and, when a newer baseline attempt did not succeed, that
+// attempt. A store error other than store.ErrNotFound fails the list.
+func (s liveSet) Environments(ctx context.Context) ([]api.Environment, error) {
+	names := s.environments()
+	out := make([]api.Environment, 0, len(names))
+	for _, name := range names {
+		refs, err := s.refs(ctx, name)
+		if err != nil {
+			return nil, fmt.Errorf("environment %q: %w", name, err)
+		}
+		out = append(out, api.NewEnvironment(name, refs))
+	}
+	return out, nil
+}
+
+// refs returns the baseline in force and a newer attempt, oldest first.
+func (s liveSet) refs(ctx context.Context, name string) ([]api.AnalysisRef, error) {
+	base, haveBase, err := foundAnalysis(s.analyses.LatestBaseline(ctx, name))
+	if err != nil {
+		return nil, err
+	}
+	attempt, haveAttempt, err := foundAnalysis(s.analyses.LatestBaselineAttempt(ctx, name))
+	if err != nil {
+		return nil, err
+	}
+	var refs []api.AnalysisRef
+	if haveBase {
+		refs = append(refs, analysisRef(base))
+	}
+	// IDs increase, so an attempt that is not newer is the baseline itself or
+	// older, whichever order the two reads raced in.
+	if haveAttempt && (!haveBase || attempt.ID > base.ID) {
+		refs = append(refs, analysisRef(attempt))
+	}
+	return refs, nil
+}
+
+// foundAnalysis reports store.ErrNotFound as found == false with no error and
+// passes any other error on.
+func foundAnalysis(a model.Analysis, err error) (_ model.Analysis, found bool, _ error) {
+	if errors.Is(err, store.ErrNotFound) {
+		return model.Analysis{}, false, nil
+	}
+	return a, err == nil, err
+}
+
+func analysisRef(a model.Analysis) api.AnalysisRef {
+	return api.AnalysisRef{ID: a.ID, Status: a.Status, CreatedAt: a.CreatedAt}
+}
+
+// Explain rebuilds a's Bundle and explains the path on it. An analysis that
+// can no longer be rebuilt or explained wraps api.ErrExplainUnavailable.
+func (s liveSet) Explain(ctx context.Context, a model.Analysis, k model.PathKey) (model.PathDetail, error) {
+	b, err := s.rebuild(ctx, a)
+	if err != nil {
+		if errors.Is(err, inputs.ErrNotRebuildable) {
+			return model.PathDetail{}, fmt.Errorf("%w: %w", api.ErrExplainUnavailable, err)
+		}
+		return model.PathDetail{}, err
+	}
+	d, err := s.analyzer.Explain(ctx, b, k)
+	if errors.Is(err, core.ErrVersion) {
+		return model.PathDetail{}, fmt.Errorf("%w: %w", api.ErrExplainUnavailable, err)
+	}
+	return d, err
+}
