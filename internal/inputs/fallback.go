@@ -30,12 +30,13 @@ func usableNamespaces(s model.Snapshot) ([]string, bool, error) {
 }
 
 // fallbackNamespaces finds, for each source in need, the namespaces of its
-// newest usable input along the Base chain from first (the analysis the
+// newest usable input along the Before links (beforeID: Base, else the
+// analysis a before-outdated problem names) from first (the analysis the
 // current Bundle is compared with). A source counts as resolved by a usable
 // input even when that has no namespaced object. The result holds only
-// resolved sources; the walk stops when need is empty, at a Base of 0, after
-// maxFallbackHops analyses, or at a missing analysis. Cost: one Analysis read
-// per hop and one Snapshot read per needed input of it.
+// resolved sources; the walk stops when need is empty, at an analysis with no
+// Before, after maxFallbackHops analyses, or at a missing analysis. Cost: one
+// Analysis read per hop and one Snapshot read per needed input of it.
 func (s *Service) fallbackNamespaces(ctx context.Context, first model.Analysis, need []model.SourceID) (map[model.SourceID][]string, error) {
 	want := make(map[model.SourceID]bool, len(need))
 	for _, id := range need {
@@ -65,10 +66,11 @@ func (s *Service) fallbackNamespaces(ctx context.Context, first model.Analysis, 
 				delete(want, id)
 			}
 		}
-		if len(want) == 0 || a.Base == 0 || hop >= maxFallbackHops {
+		before := beforeID(a)
+		if len(want) == 0 || before == 0 || hop >= maxFallbackHops {
 			break
 		}
-		next, err := s.analyses.Analysis(ctx, a.Base)
+		next, err := s.analyses.Analysis(ctx, before)
 		if errors.Is(err, store.ErrNotFound) {
 			break
 		}
