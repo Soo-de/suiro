@@ -53,7 +53,11 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 		return false
 	}
 	if err != nil {
-		s.log.Error("baseline failed", "environment", env, "err", err)
+		s.saveFailed(ctx, b, err)
+		return false
+	}
+	if a.Limits != s.limits {
+		s.log.Error("analyzer limits differ from Config.Limits", "environment", env)
 		return false
 	}
 	id, err := s.analyses.SaveAnalysis(ctx, a)
