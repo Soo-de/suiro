@@ -23,8 +23,10 @@ type Store struct {
 	mu sync.RWMutex
 	// records holds the analysis with ID i+1 at index i.
 	records []*record
-	// baselines and pullRequests name the ID each Latest method returns.
+	// baselines, attempts and pullRequests name the ID each Latest method
+	// returns; attempts covers baselines of every status.
 	baselines    map[string]model.AnalysisID
+	attempts     map[string]model.AnalysisID
 	pullRequests map[pullRequestKey]model.AnalysisID
 	// reads holds each key's reads in the order saved, never an empty list;
 	// bodies holds what they share by digest.
@@ -63,6 +65,7 @@ func New(clock func() time.Time) *Store {
 	return &Store{
 		clock:        clock,
 		baselines:    map[string]model.AnalysisID{},
+		attempts:     map[string]model.AnalysisID{},
 		pullRequests: map[pullRequestKey]model.AnalysisID{},
 		reads:        map[model.ReadKey][]*readEntry{},
 		bodies:       map[model.Digest]readBody{},
@@ -127,10 +130,16 @@ func endsOf(endpoints []model.Endpoint) map[model.EndpointKey]end {
 
 // index makes id the latest of whatever a counts for; s.mu is held.
 func (s *Store) index(id model.AnalysisID, a model.Analysis) {
-	switch {
-	case a.Kind == model.AnalysisBaseline && (a.Status == model.AnalysisDone || a.Status == model.AnalysisPartial):
-		s.baselines[a.Environment] = id
-	case a.Kind == model.AnalysisPullRequest && a.PullRequest != nil:
+	switch a.Kind {
+	case model.AnalysisBaseline:
+		s.attempts[a.Environment] = id
+		if a.Status == model.AnalysisDone || a.Status == model.AnalysisPartial {
+			s.baselines[a.Environment] = id
+		}
+	case model.AnalysisPullRequest:
+		if a.PullRequest == nil {
+			return
+		}
 		s.pullRequests[pullRequestKey{a.Environment, a.PullRequest.RepoURL, a.PullRequest.Number}] = id
 	}
 }
@@ -158,6 +167,21 @@ func (s *Store) LatestBaseline(ctx context.Context, environment string) (model.A
 	s.mu.RUnlock()
 	if !ok {
 		return model.Analysis{}, fmt.Errorf("memory: no baseline of %q: %w", environment, store.ErrNotFound)
+	}
+	return s.Analysis(ctx, id)
+}
+
+// LatestBaselineAttempt returns the environment's newest baseline analysis,
+// whatever its status, or store.ErrNotFound.
+func (s *Store) LatestBaselineAttempt(ctx context.Context, environment string) (model.Analysis, error) {
+	if err := done(ctx); err != nil {
+		return model.Analysis{}, err
+	}
+	s.mu.RLock()
+	id, ok := s.attempts[environment]
+	s.mu.RUnlock()
+	if !ok {
+		return model.Analysis{}, fmt.Errorf("memory: no baseline analysis of %q: %w", environment, store.ErrNotFound)
 	}
 	return s.Analysis(ctx, id)
 }
