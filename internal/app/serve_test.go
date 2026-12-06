@@ -163,11 +163,29 @@ func TestServeClosedListenerIsAnError(t *testing.T) {
 	}
 }
 
-func TestRunServerWithoutBundleDir(t *testing.T) {
-	cfg := config.Server{HTTPAddr: testServeFreeAddr(t)}
-	err := RunServer(context.Background(), cfg, (&testServerLog{}).logger())
-	if !errors.Is(err, ErrNotImplemented) {
-		t.Errorf("error %v, want ErrNotImplemented", err)
+func TestRunServerNeedsOneMode(t *testing.T) {
+	live := &config.LiveMode{RegistrationsFile: "/does/not/matter.yaml", GitCollectorAddr: "x:1"}
+	cases := []struct {
+		name string
+		cfg  config.Server
+	}{
+		{"neither", config.Server{}},
+		{"both", config.Server{BundleDir: t.TempDir(), Live: live}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// The address is held while RunServer runs: binding it would
+			// report that instead of the mode error.
+			taken := testServeListen(t, "127.0.0.1:0")
+			c.cfg.HTTPAddr = taken.Addr().String()
+			err := RunServer(t.Context(), c.cfg, (&testServerLog{}).logger())
+			if !errors.Is(err, ErrServerMode) {
+				t.Errorf("error %v, want ErrServerMode", err)
+			}
+			if err := taken.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

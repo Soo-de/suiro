@@ -19,15 +19,22 @@ import (
 var ErrNotImplemented = errors.New("not implemented yet")
 
 // RunServer runs the user-facing server: HTTP/JSON API, embedded UI, analysis.
-// Only bundle mode (cfg.BundleDir) is built; without it RunServer returns
-// ErrNotImplemented. It listens only after every bundle is analyzed, and
-// returns nil once ctx is done.
+// In bundle mode it listens only after every bundle is analyzed; in live mode
+// once the registrations file is loaded, and it runs the inputs Service beside
+// the HTTP API. It returns ErrServerMode unless exactly one mode is set,
+// errors before listening when a mode cannot be built, and returns nil once
+// ctx is done.
 func RunServer(ctx context.Context, cfg config.Server, log *slog.Logger) error {
 	log.InfoContext(ctx, "starting", "http_addr", cfg.HTTPAddr)
-	if cfg.BundleDir == "" {
-		return ErrNotImplemented
+	if (cfg.BundleDir != "") == (cfg.Live != nil) {
+		return ErrServerMode
 	}
-	err := runBundleServer(ctx, cfg, log)
+	var err error
+	if cfg.Live != nil {
+		err = runLiveServer(ctx, cfg, log)
+	} else {
+		err = runBundleServer(ctx, cfg, log)
+	}
 	// A start that ctx interrupted is not a failure.
 	if ctx.Err() != nil {
 		return nil
@@ -46,6 +53,15 @@ func runBundleServer(ctx context.Context, cfg config.Server, log *slog.Logger) e
 		return err
 	}
 	return serve(ctx, ln, h, log)
+}
+
+func runLiveServer(ctx context.Context, cfg config.Server, log *slog.Logger) error {
+	git, err := rpc.NewCollectorClient(cfg.Live.GitCollectorAddr, cfg.Live.MessageLimit)
+	if err != nil {
+		return fmt.Errorf("git collector client: %w", err)
+	}
+	defer git.Close() //nolint:errcheck // nothing to do about a failed close at exit
+	return serveLive(ctx, cfg, git, nil, log)
 }
 
 // RunGitCollector runs the service that reads repositories for the server. It
