@@ -1,0 +1,213 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Soo-de/suiro/internal/model"
+)
+
+func testLiveBase(extra map[string]string) map[string]string {
+	m := map[string]string{
+		"SUIRO_REGISTRATIONS_FILE": "/etc/suiro/registrations.yaml",
+		"SUIRO_GIT_COLLECTOR_ADDR": "git-collector:9090",
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
+}
+
+func TestLoadServerLiveNoMode(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+	}{
+		{"unset", nil},
+		{"empty", map[string]string{"SUIRO_REGISTRATIONS_FILE": ""}},
+		{"blank", map[string]string{"SUIRO_REGISTRATIONS_FILE": " \t "}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := LoadServer(envOf(c.env))
+			if err != nil {
+				t.Fatalf("LoadServer: %v", err)
+			}
+			if got.Live != nil || got.BundleDir != "" {
+				t.Errorf("Live = %v, BundleDir = %q, want nil and empty", got.Live, got.BundleDir)
+			}
+		})
+	}
+}
+
+func TestLoadServerLiveDefaults(t *testing.T) {
+	got, err := LoadServer(envOf(map[string]string{
+		"SUIRO_REGISTRATIONS_FILE": "  /etc/suiro/registrations.yaml ",
+		"SUIRO_GIT_COLLECTOR_ADDR": " git-collector:9090 ",
+	}))
+	if err != nil {
+		t.Fatalf("LoadServer: %v", err)
+	}
+	if got.Live == nil {
+		t.Fatal("Live is nil")
+	}
+	want := LiveMode{
+		RegistrationsFile:  "/etc/suiro/registrations.yaml",
+		GitCollectorAddr:   "git-collector:9090",
+		ClusterProfileFile: "",
+		MessageLimit:       64 << 20,
+		Heartbeat:          time.Minute,
+		AnalysisTimeout:    30 * time.Second,
+		AnalysisLimits:     model.Limits{Endpoints: 300, Rules: 2000, PrefixesPerEndpoint: 64, PortRangesPerPair: 64, Evaluations: 5000000},
+	}
+	if *got.Live != want {
+		t.Errorf("Live = %+v, want %+v", *got.Live, want)
+	}
+	if got.BundleDir != "" {
+		t.Errorf("BundleDir = %q, want empty", got.BundleDir)
+	}
+}
+
+func TestLoadServerLiveKeys(t *testing.T) {
+	got, err := LoadServer(envOf(testLiveBase(map[string]string{
+		"SUIRO_CLUSTER_PROFILE_FILE":                 "/etc/suiro/profile.yaml",
+		"SUIRO_ANALYSIS_TIMEOUT":                     "45s",
+		"SUIRO_COLLECTOR_HEARTBEAT":                  "5s",
+		"SUIRO_MESSAGE_LIMIT_MIB":                    "8",
+		"SUIRO_ANALYSIS_ENDPOINT_LIMIT":              "11",
+		"SUIRO_ANALYSIS_RULE_LIMIT":                  "12",
+		"SUIRO_ANALYSIS_PREFIXES_PER_ENDPOINT_LIMIT": "13",
+		"SUIRO_ANALYSIS_PORT_RANGES_PER_PAIR_LIMIT":  "14",
+		"SUIRO_ANALYSIS_EVALUATION_LIMIT":            "15",
+	})))
+	if err != nil {
+		t.Fatalf("LoadServer: %v", err)
+	}
+	want := LiveMode{
+		RegistrationsFile:  "/etc/suiro/registrations.yaml",
+		GitCollectorAddr:   "git-collector:9090",
+		ClusterProfileFile: "/etc/suiro/profile.yaml",
+		MessageLimit:       8 << 20,
+		Heartbeat:          5 * time.Second,
+		AnalysisTimeout:    45 * time.Second,
+		AnalysisLimits:     model.Limits{Endpoints: 11, Rules: 12, PrefixesPerEndpoint: 13, PortRangesPerPair: 14, Evaluations: 15},
+	}
+	if got.Live == nil || *got.Live != want {
+		t.Errorf("Live = %+v, want %+v", got.Live, want)
+	}
+}
+
+func TestLoadServerLiveLimitsAtOne(t *testing.T) {
+	got, err := LoadServer(envOf(testLiveBase(map[string]string{
+		"SUIRO_ANALYSIS_ENDPOINT_LIMIT":              "1",
+		"SUIRO_ANALYSIS_RULE_LIMIT":                  "1",
+		"SUIRO_ANALYSIS_PREFIXES_PER_ENDPOINT_LIMIT": "1",
+		"SUIRO_ANALYSIS_PORT_RANGES_PER_PAIR_LIMIT":  "1",
+		"SUIRO_ANALYSIS_EVALUATION_LIMIT":            "1",
+		"SUIRO_MESSAGE_LIMIT_MIB":                    "1",
+		"SUIRO_COLLECTOR_HEARTBEAT":                  "1s",
+	})))
+	if err != nil {
+		t.Fatalf("LoadServer: %v", err)
+	}
+	if got.Live == nil {
+		t.Fatal("Live is nil")
+	}
+	if got.Live.AnalysisLimits != (model.Limits{Endpoints: 1, Rules: 1, PrefixesPerEndpoint: 1, PortRangesPerPair: 1, Evaluations: 1}) {
+		t.Errorf("Live = %+v", got.Live)
+	}
+	if got.Live.MessageLimit != 1<<20 || got.Live.Heartbeat != time.Second {
+		t.Errorf("MessageLimit = %d, Heartbeat = %s", got.Live.MessageLimit, got.Live.Heartbeat)
+	}
+}
+
+func TestLoadServerLiveErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		keys []string
+	}{
+		{"git addr unset", map[string]string{"SUIRO_REGISTRATIONS_FILE": "/r.yaml"}, []string{"SUIRO_GIT_COLLECTOR_ADDR"}},
+		{"git addr blank", map[string]string{"SUIRO_REGISTRATIONS_FILE": "/r.yaml", "SUIRO_GIT_COLLECTOR_ADDR": "  "}, []string{"SUIRO_GIT_COLLECTOR_ADDR"}},
+		{"both modes", testLiveBase(map[string]string{"SUIRO_BUNDLE_DIR": "/b"}), []string{"SUIRO_BUNDLE_DIR", "SUIRO_REGISTRATIONS_FILE"}},
+	}
+	for _, key := range []string{
+		"SUIRO_ANALYSIS_ENDPOINT_LIMIT", "SUIRO_ANALYSIS_RULE_LIMIT",
+		"SUIRO_ANALYSIS_PREFIXES_PER_ENDPOINT_LIMIT", "SUIRO_ANALYSIS_PORT_RANGES_PER_PAIR_LIMIT",
+		"SUIRO_ANALYSIS_EVALUATION_LIMIT",
+	} {
+		for _, v := range []string{"0", "x"} {
+			cases = append(cases, struct {
+				name string
+				env  map[string]string
+				keys []string
+			}{key + "=" + v, testLiveBase(map[string]string{key: v}), []string{key}})
+		}
+	}
+	for _, v := range []string{"0s", "-1s", "abc"} {
+		cases = append(cases, struct {
+			name string
+			env  map[string]string
+			keys []string
+		}{"timeout " + v, testLiveBase(map[string]string{"SUIRO_ANALYSIS_TIMEOUT": v}), []string{"SUIRO_ANALYSIS_TIMEOUT"}})
+	}
+	cases = append(cases, struct {
+		name string
+		env  map[string]string
+		keys []string
+	}{"heartbeat 500ms", testLiveBase(map[string]string{"SUIRO_COLLECTOR_HEARTBEAT": "500ms"}), []string{"SUIRO_COLLECTOR_HEARTBEAT"}}, struct {
+		name string
+		env  map[string]string
+		keys []string
+	}{"message limit 0", testLiveBase(map[string]string{"SUIRO_MESSAGE_LIMIT_MIB": "0"}), []string{"SUIRO_MESSAGE_LIMIT_MIB"}})
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := LoadServer(envOf(c.env))
+			if err == nil {
+				t.Fatal("LoadServer: want an error")
+			}
+			for _, k := range c.keys {
+				if !strings.Contains(err.Error(), k) {
+					t.Errorf("error %q does not name %s", err, k)
+				}
+			}
+		})
+	}
+}
+
+func TestLoadServerLiveKeysIgnoredInBundleMode(t *testing.T) {
+	got, err := LoadServer(envOf(map[string]string{
+		"SUIRO_BUNDLE_DIR":       "/b",
+		"SUIRO_ANALYSIS_TIMEOUT": "abc",
+	}))
+	if err != nil {
+		t.Fatalf("LoadServer: %v", err)
+	}
+	if got.Live != nil || got.BundleDir != "/b" {
+		t.Errorf("Live = %v, BundleDir = %q", got.Live, got.BundleDir)
+	}
+}
+
+func TestLoadServerLiveOnlyKeysValidInBundleMode(t *testing.T) {
+	got, err := LoadServer(envOf(map[string]string{
+		"SUIRO_BUNDLE_DIR":                           "/b",
+		"SUIRO_GIT_COLLECTOR_ADDR":                   "git-collector:9090",
+		"SUIRO_CLUSTER_PROFILE_FILE":                 "/etc/suiro/profile.yaml",
+		"SUIRO_ANALYSIS_TIMEOUT":                     "45s",
+		"SUIRO_COLLECTOR_HEARTBEAT":                  "2m",
+		"SUIRO_MESSAGE_LIMIT_MIB":                    "8",
+		"SUIRO_ANALYSIS_ENDPOINT_LIMIT":              "10",
+		"SUIRO_ANALYSIS_RULE_LIMIT":                  "20",
+		"SUIRO_ANALYSIS_PREFIXES_PER_ENDPOINT_LIMIT": "30",
+		"SUIRO_ANALYSIS_PORT_RANGES_PER_PAIR_LIMIT":  "40",
+		"SUIRO_ANALYSIS_EVALUATION_LIMIT":            "50",
+	}))
+	if err != nil {
+		t.Fatalf("LoadServer: %v", err)
+	}
+	if got.Live != nil || got.BundleDir != "/b" {
+		t.Errorf("Live = %v, BundleDir = %q, want nil and /b", got.Live, got.BundleDir)
+	}
+}
