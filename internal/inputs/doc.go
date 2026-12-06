@@ -35,6 +35,31 @@
 // analysis's; a missing body, a changed registration or limits, or any other
 // difference is ErrNotRebuildable.
 //
+// Service.Run keeps one baseline loop per environment of the file in force.
+// A loop runs a baseline once the environment's inputs have stayed unchanged
+// for QuietPeriod; the first one also waits for sources that are still
+// connecting, for at most FirstBaselineWait. It builds the Bundle from what
+// Reads holds, skips it as below, and analyzes it under a deadline of
+// Config.AnalysisTimeout. The whole Service analyzes one Bundle at a time,
+// because the analyzer already uses every core. A change during a run causes
+// one more run, and a failed analysis is tried again only at the next change.
+// Nothing is saved once Run's context is done.
+//
+// The loop builds the Bundle as Rebuild does, so every baseline it saves can
+// be rebuilt: the profile through the admin part, and the namespaces of a git
+// source without a usable read from one walk along the Base chain from the
+// Bundle's Before, with no memory kept between runs. A stored baseline of
+// another schema or algorithm is analyzed again, under its own limits and with
+// no Before, before it is compared with; one whose Bundle takes namespaces from
+// an earlier baseline is not, because that re-analysis could not be rebuilt,
+// and the Bundle then carries model.ReasonBeforeOutdated.
+//
+// An analysis that fails is stored as a failed record, which is never the
+// baseline in force and never causes a skip. It holds the Bundle's header
+// fields, its Inputs and its profile, the analyzer's limits, empty endpoint,
+// path and unexamined lists, and the Bundle's problems, plus
+// model.ReasonAnalysisTimeout when the time ran out.
+//
 // It recomputes the digest of every snapshot it fetches with
 // model.ComputeDigest and rejects one that does not match, keeping the
 // previous read (model.ReasonDigestMismatch). The check catches defects and
