@@ -31,9 +31,10 @@
 // inputs raises), the admin part of the profile from the values the analysis
 // took from the admin, the rule set from the rule store by version, and the
 // namespaces of an unusable git read from the newest usable one along the
-// Base chain. It returns the Bundle only when its fingerprint is the
-// analysis's; a missing body, a changed registration or limits, or any other
-// difference is ErrNotRebuildable.
+// chain of Before links (each analysis's Base, else the analysis its
+// before-outdated problem names). It returns the Bundle only when its
+// fingerprint is the analysis's; a missing body, a changed registration or
+// limits, or any other difference is ErrNotRebuildable.
 //
 // Service.Run keeps one baseline loop per environment of the file in force.
 // A loop runs a baseline once the environment's inputs have stayed unchanged
@@ -47,7 +48,7 @@
 //
 // The loop builds the Bundle as Rebuild does, so every baseline it saves can
 // be rebuilt: the profile through the admin part, and the namespaces of a git
-// source without a usable read from one walk along the Base chain from the
+// source without a usable read from one walk along the Before links from the
 // Bundle's Before, with no memory kept between runs. A stored baseline of
 // another schema or algorithm is analyzed again, under its own limits and with
 // no Before, before it is compared with; one whose Bundle takes namespaces from
