@@ -6,6 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/core"
@@ -50,6 +53,16 @@ type Service struct {
 	timeout      time.Duration
 	log          *slog.Logger
 	clock        Clock
+
+	running atomic.Bool
+	// slot holds one token while an Analyze call runs; the whole Service
+	// analyzes one Bundle at a time.
+	slot chan struct{}
+	wake chan struct{} // cap 1; tells the supervisor that pending changed
+
+	// mu guards pending only and is never held across a call out.
+	mu      sync.Mutex
+	pending map[string]bool // environments Changed named since the supervisor last looked
 }
 
 // New checks c and builds a Reads over its registrations file, starting
@@ -68,26 +81,11 @@ func New(ctx context.Context, c Config) (*Service, error) {
 	}
 	log := cmp.Or(c.Log, slog.New(slog.DiscardHandler))
 	profiles := maps.Clone(c.Profiles)
-	reads, err := NewReads(ctx, ReadsConfig{
-		RegistrationsFile: c.RegistrationsFile,
-		ReloadInterval:    c.ReloadInterval,
-		Git:               c.Git,
-		Cloud:             c.Cloud,
-		Heartbeat:         c.Heartbeat,
-		Store:             c.ReadStore,
-		Profiles:          profiles,
-		Log:               log,
-		Clock:             c.Clock,
-	})
-	if err != nil {
-		return nil, err
-	}
 	clock := c.Clock
 	if clock == nil {
 		clock = systemClock{}
 	}
-	return &Service{
-		reads:        reads,
+	s := &Service{
 		readStore:    c.ReadStore,
 		analyses:     c.AnalysisStore,
 		profiles:     profiles,
@@ -98,7 +96,27 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		timeout:      c.AnalysisTimeout,
 		log:          log,
 		clock:        clock,
-	}, nil
+		slot:         make(chan struct{}, 1),
+		wake:         make(chan struct{}, 1),
+		pending:      make(map[string]bool),
+	}
+	reads, err := NewReads(ctx, ReadsConfig{
+		RegistrationsFile: c.RegistrationsFile,
+		ReloadInterval:    c.ReloadInterval,
+		Git:               c.Git,
+		Cloud:             c.Cloud,
+		Heartbeat:         c.Heartbeat,
+		Store:             c.ReadStore,
+		Profiles:          profiles,
+		Changed:           s.changed,
+		Log:               log,
+		Clock:             c.Clock,
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.reads = reads
+	return s, nil
 }
 
 func positiveLimits(l model.Limits) bool {
@@ -107,3 +125,91 @@ func positiveLimits(l model.Limits) bool {
 
 // Environments returns the environments of the file in force, sorted.
 func (s *Service) Environments() []string { return s.reads.Environments() }
+
+// Run runs one baseline loop per environment of the registrations file in
+// force, and Reads, until ctx is done. It returns nil once every goroutine it
+// started has returned; a second call returns an error.
+func (s *Service) Run(ctx context.Context) error {
+	if !s.running.CompareAndSwap(false, true) {
+		return errors.New("inputs: Service.Run called twice")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := s.reads.Run(ctx); err != nil {
+			s.log.Error("reads stopped", "err", err)
+		}
+	})
+	s.supervise(ctx, &wg)
+	cancel()
+	wg.Wait()
+	return nil
+}
+
+// changed marks environment pending and wakes the supervisor.
+func (s *Service) changed(environment string) {
+	s.mu.Lock()
+	s.pending[environment] = true
+	s.mu.Unlock()
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// supervise keeps one worker per environment of the file in force and signals
+// the ones whose environment changed, until ctx is done. It is the only
+// goroutine that touches the worker maps.
+func (s *Service) supervise(ctx context.Context, wg *sync.WaitGroup) {
+	workers := make(map[string]*worker)
+	// retired holds the end of a removed worker, so that a worker later
+	// started for the same environment starts after it.
+	retired := make(map[string]<-chan struct{})
+	reconcile := func() {
+		s.mu.Lock()
+		pending := s.pending
+		s.pending = make(map[string]bool, len(pending))
+		s.mu.Unlock()
+		declared := s.reads.Environments()
+		for env, w := range workers {
+			if !slices.Contains(declared, env) {
+				w.cancel()
+				retired[env] = w.done
+				delete(workers, env)
+			}
+		}
+		for _, env := range declared {
+			if w, ok := workers[env]; ok {
+				if pending[env] {
+					w.signal()
+				}
+				continue
+			}
+			wctx, cancel := context.WithCancel(ctx)
+			w := &worker{env: env, sig: make(chan struct{}, 1), cancel: cancel, done: make(chan struct{})}
+			prior := retired[env]
+			delete(retired, env)
+			workers[env] = w
+			wg.Go(func() {
+				defer close(w.done)
+				if prior != nil {
+					select {
+					case <-prior:
+					case <-wctx.Done():
+						return
+					}
+				}
+				s.work(wctx, w)
+			})
+		}
+	}
+	reconcile()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.wake:
+			reconcile()
+		}
+	}
+}
