@@ -3,10 +3,13 @@ package inputs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/version"
 )
 
 // runBaseline builds the environment's Bundle from what Reads holds and, when
@@ -31,14 +34,30 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 		return s.postpone(ctx, env, err)
 	}
 	var before *model.Analysis
+	var outdated []model.Problem
 	compare := false
-	if found && current(latest) {
+	switch {
+	case !found:
+	case current(latest):
 		before, compare = &latest, true
+	default:
+		again, err := s.reanalyze(ctx, latest)
+		if ctx.Err() != nil {
+			return false
+		}
+		if err != nil {
+			s.log.Warn("before is outdated", "environment", env, "before", latest.ID, "err", err)
+			before, outdated = &latest, []model.Problem{outdatedProblem(latest)}
+			break
+		}
+		s.log.Info("before analyzed again", "environment", env, "before", latest.ID, "analysis", again.ID)
+		before, compare = &again, true
 	}
 	in, err := s.baselineInput(ctx, w, view, before)
 	if err != nil {
 		return s.postpone(ctx, env, err)
 	}
+	in.Problems = append(in.Problems, outdated...)
 	b, err := Assemble(in, s.limits)
 	if err != nil {
 		s.log.Error("assembling the baseline failed", "environment", env, "err", err)
@@ -70,6 +89,33 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	}
 	s.log.Info("baseline saved", "environment", env, "analysis", id, "status", a.Status, "base", a.Base)
 	return false
+}
+
+// reanalyze analyzes the inputs of the stored baseline before again with this
+// build, with no Before, and saves the result so that it can be compared with.
+// It errors when before can no longer be rebuilt or the analysis or the save
+// fails; it never stores a failed record.
+func (s *Service) reanalyze(ctx context.Context, before model.Analysis) (model.Analysis, error) {
+	b, err := s.rebuild(ctx, before, before.Limits)
+	if err != nil {
+		return model.Analysis{}, err
+	}
+	b.ToolVersion, b.SchemaVersion, b.AlgorithmVersion = version.Version, model.SchemaVersion, model.AlgorithmVersion
+	b.Before = nil
+	if b.Fingerprint, err = model.ComputeFingerprint(b, s.limits); err != nil {
+		return model.Analysis{}, err
+	}
+	a, err := s.analyze(ctx, b)
+	if err != nil {
+		return model.Analysis{}, err
+	}
+	if a.Limits != s.limits {
+		return model.Analysis{}, errors.New("inputs: analyzer limits differ from Config.Limits")
+	}
+	if a.ID, err = s.analyses.SaveAnalysis(ctx, a); err != nil {
+		return model.Analysis{}, err
+	}
+	return a, nil
 }
 
 // postpone logs a failed store read and asks for a retry, unless ctx is done.
@@ -153,6 +199,16 @@ func cloneProblems(ps []model.Problem) []model.Problem {
 // is valid, so that it can be compared with.
 func current(a model.Analysis) bool {
 	return a.SchemaVersion == model.SchemaVersion && a.AlgorithmVersion == model.AlgorithmVersion && a.Validate() == nil
+}
+
+// outdatedProblem marks a as a Before that this build could not analyze
+// again.
+func outdatedProblem(a model.Analysis) model.Problem {
+	return model.Problem{
+		Reason:  model.ReasonBeforeOutdated,
+		Subject: strconv.FormatInt(int64(a.ID), 10),
+		Message: fmt.Sprintf("baseline %d (schema %d, algorithm %d) could not be analyzed again with this build", a.ID, a.SchemaVersion, a.AlgorithmVersion),
+	}
 }
 
 // skip reports whether latest already holds b's inputs: the same fingerprint
