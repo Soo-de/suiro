@@ -24,6 +24,18 @@
 // its before side is dropped, so every finding is new. Nothing is persisted:
 // the analyses live in memory.
 //
+// The server's live mode (SUIRO_REGISTRATIONS_FILE) runs inputs.Service
+// beside the API over one in-memory store. It watches the git-collector at
+// SUIRO_GIT_COLLECTOR_ADDR, analyzes each environment's baselines under the
+// configured limits and serves what is saved. aws and cluster sources have no
+// collector yet, so a file that registers one stops the start. The cluster
+// profile file is read once at start and is the admin profile of every
+// environment the registrations file declares then; an environment a later
+// reload adds has none until a restart. A path's detail is computed again
+// from the rebuilt Bundle, and one that can no longer be rebuilt is gone.
+// Nothing is persisted. On shutdown the HTTP server and the Service stop
+// together, and the collector client closes after both.
+//
 // The renderer program serves rpc.Renderer over plaintext gRPC, plus the
 // standard health service, on SUIRO_GRPC_ADDR. On shutdown it lets running
 // renders finish for up to shutdownTimeout, then cancels them and returns nil.
