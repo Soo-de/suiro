@@ -17,6 +17,10 @@ make test
 make help       # every target
 ```
 
+The PostgreSQL tests run when `SUIRO_TEST_DATABASE_URL` names a `postgres://` database they may create schemas in
+(for example `postgres://suiro@127.0.0.1:55432/suiro_test?sslmode=disable`); otherwise they are skipped, and in CI
+they fail instead.
+
 ## Run
 
 `make serve` runs the server in bundle mode on sample bundles and needs no credentials.

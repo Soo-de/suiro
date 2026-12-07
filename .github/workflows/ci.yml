@@ -11,6 +11,25 @@ permissions:
 jobs:
   go:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        # The SQL keeps to what PostgreSQL 14 understands.
+        image: postgres:18
+        env:
+          POSTGRES_USER: suiro
+          POSTGRES_DB: suiro_test
+          # Password-free on purpose: the database lives only for this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U suiro -d suiro_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # With CI set, the PostgreSQL tests fail rather than skip when this is missing.
+      SUIRO_TEST_DATABASE_URL: postgres://suiro@localhost:5432/suiro_test?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
