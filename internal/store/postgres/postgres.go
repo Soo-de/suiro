@@ -10,7 +10,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Soo-de/suiro/db/migrations"
+	"github.com/Soo-de/suiro/internal/store"
 )
+
+var _ store.AnalysisStore = (*Store)(nil)
 
 // connectTimeout bounds Open's check of the connection.
 const connectTimeout = 15 * time.Second
