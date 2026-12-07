@@ -14,6 +14,8 @@ var ErrNotFound = errors.New("store: not found")
 
 // Store is everything the server persists. The PostgreSQL implementation
 // is the product; an in-memory one serves tests.
+// Every method returns an error wrapping ctx.Err() once ctx is done, never
+// ErrNotFound, and a save called with a done ctx stores nothing.
 type Store interface {
 	ReadStore
 	AnalysisStore
@@ -29,6 +31,7 @@ type Store interface {
 // request rests on is never removed, so core.Analyzer.Explain can rebuild
 // that analysis's Bundle; once retention removes an older body, Snapshot
 // returns ErrNotFound and that analysis's detail is no longer available.
+// The latest read of a key is the last one saved, whatever its read times.
 type ReadStore interface {
 	// SaveRead records a complete read. When the latest read of the same key
 	// has the same digest, only its LastCompleteReadAt moves.
@@ -59,8 +62,13 @@ type ReadRecord struct {
 // analysis is stored once it has finished, failed ones included. inputs
 // decides whether to skip an analysis from LatestBaseline and
 // LatestPullRequest (see package inputs).
+// Newest means the largest ID.
 type AnalysisStore interface {
-	// SaveAnalysis stores a and returns its new ID.
+	// SaveAnalysis stores a and returns its new ID, larger than every
+	// earlier one. a's ID and CreatedAt are ignored: the store sets
+	// CreatedAt from its clock as it allocates the ID, in UTC to the
+	// microsecond, so CreatedAt follows ID order while the clock does not
+	// go back.
 	SaveAnalysis(ctx context.Context, a model.Analysis) (model.AnalysisID, error)
 	Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error)
 	// LatestBaseline returns the environment's newest baseline whose status
