@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/testutil"
 )
@@ -25,7 +26,7 @@ type testCLIResult struct {
 func testRunCLI(t *testing.T, args ...string) testCLIResult {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	err := RunCLI(context.Background(), args, &out, &errOut)
+	err := RunCLI(context.Background(), config.CLI{}, args, &out, &errOut)
 	var status *StatusError
 	if err != nil && !errors.As(err, &status) {
 		t.Fatalf("RunCLI(%q) returned %T %v, want nil or *StatusError", args, err, err)

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/app"
+	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/model"
 )
 
@@ -27,7 +28,7 @@ func localRun(t *testing.T, s Scenario) (model.Analysis, int) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	runErr := app.RunCLI(context.Background(), []string{"analyze", "--bundle", file, "--format", "json"}, &stdout, &stderr)
+	runErr := app.RunCLI(context.Background(), config.CLI{}, []string{"analyze", "--bundle", file, "--format", "json"}, &stdout, &stderr)
 	code := app.ExitCode(runErr)
 	if code == app.ExitNoResult {
 		t.Fatalf("exit %d: %s", code, stderr.String())
