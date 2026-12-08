@@ -1,7 +1,10 @@
 // Package config is the only place that reads the process environment. Each
 // program loads its typed settings here and passes them down; no other package
 // calls os.Getenv, so every setting is listed in this package and, without a
-// value, in .env.example.
+// value, in .env.example. The PostgreSQL driver also takes libpq's PG*
+// variables as defaults for what SUIRO_DATABASE_URL leaves out, and the test
+// helper internal/store/postgres/pgtest reads SUIRO_TEST_DATABASE_URL and CI;
+// neither is a Suiro setting.
 package config
 
 import (
@@ -45,6 +48,9 @@ type LiveMode struct {
 	Heartbeat          time.Duration // must match the collectors'
 	AnalysisTimeout    time.Duration
 	AnalysisLimits     model.Limits
+	// DatabaseURL is the PostgreSQL connection string (URL or key=value) with
+	// its password; never logged. "" keeps results in memory.
+	DatabaseURL string
 }
 
 // GitCollector configures the service that reads repositories.
@@ -184,6 +190,7 @@ func loadLiveMode(env Lookup, registrations string) (*LiveMode, error) {
 	live := &LiveMode{
 		RegistrationsFile:  registrations,
 		ClusterProfileFile: get(env, "SUIRO_CLUSTER_PROFILE_FILE", ""),
+		DatabaseURL:        get(env, "SUIRO_DATABASE_URL", ""),
 	}
 	var err error
 	if live.GitCollectorAddr, err = getRequired(env, "SUIRO_GIT_COLLECTOR_ADDR"); err != nil {
