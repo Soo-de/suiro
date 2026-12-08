@@ -17,8 +17,8 @@
 // would block is undetermined (model.ReasonPolicyEnforcementUnknown), so no
 // path is denied.
 //
-// The CLI's server commands (environments, summary) read the HTTP/JSON API of
-// the server at --server, else SUIRO_SERVER_URL (default
+// The CLI's server commands (environments, summary, paths, explain) read the
+// HTTP/JSON API of the server at --server, else SUIRO_SERVER_URL (default
 // http://localhost:8080), with GET requests only and no credentials until login
 // exists. They print tables built from local mode's renderers or, with --format
 // json, the answer's body as the server wrote it, indented. --environment names

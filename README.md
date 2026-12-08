@@ -50,6 +50,8 @@ cluster the server is not exposed: port-forward it to 8080 first. No credentials
 ```sh
 bin/suiro environments
 bin/suiro summary --environment lab
+bin/suiro paths --environment lab --namespace payments
+bin/suiro explain --environment lab --path "<a row's key from suiro paths>"
 ```
 
 Local mode analyzes in process: `bin/suiro analyze --bundle bin/bundles/<scenario>.json` (`make bundles` writes the
