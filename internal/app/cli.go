@@ -20,15 +20,19 @@ import (
 
 // Exit codes of the suiro CLI.
 const (
-	// ExitOK: the analysis is done and no finding stops a pull request.
+	// ExitOK: the analysis is done and no finding stops a pull request; a
+	// command that prints no analysis printed its answer.
 	ExitOK = 0
 	// ExitBlocked: a new finding of a block-mode rule is violated or unverifiable.
 	ExitBlocked = 1
-	// ExitNoResult: a usage error, or nothing analyzed.
+	// ExitNoResult: a usage error, or nothing to show: the input cannot be
+	// analyzed, or the server cannot be reached or answers with an error.
 	ExitNoResult = 2
-	// ExitPartial: the analysis is not done, so it is not a clean result.
+	// ExitPartial: the analysis is not done (partial or failed), or a newer
+	// baseline attempt did not succeed, so it is not a clean result.
 	ExitPartial = 3
-	// ExitPending is reserved for the server path; local mode never returns it.
+	// ExitPending: the server has no analysis yet for what was asked, so it is
+	// not a clean result; local mode never returns it.
 	ExitPending = 4
 )
 
@@ -62,6 +66,10 @@ func RunCLI(ctx context.Context, cfg config.CLI, args []string, stdout, stderr i
 	switch args[0] {
 	case "analyze":
 		return analyze(ctx, args[1:], stdout, stderr)
+	case "environments":
+		return runRemote(ctx, cfg, environmentsCommand, args[1:], stdout, stderr)
+	case "summary":
+		return runRemote(ctx, cfg, summaryCommand, args[1:], stdout, stderr)
 	case "version":
 		if _, err := fmt.Fprintln(stdout, version.Version); err != nil {
 			return fail(stderr, err)
@@ -91,6 +99,10 @@ Commands:
   analyze   analyze a bundle file or a folder in process (local mode); see suiro analyze -h
   version   print the build version
   help      show this help
+
+Commands that read a running server's results (see suiro <command> -h):
+  environments  list the environments and their analyses
+  summary       print an analysis: status, path counts, findings, problems
 `)
 	return err
 }
@@ -187,10 +199,28 @@ func parseAnalyzeFlags(args []string) (analyzeFlags, error) {
 	if err := checkInputFlags(set, f); err != nil {
 		return f, err
 	}
-	if f.format != formatTable && f.format != formatJSON {
-		return f, fmt.Errorf("--format %q is neither %s nor %s", f.format, formatTable, formatJSON)
+	return f, checkFormat(f.format)
+}
+
+func checkFormat(format string) error {
+	if format != formatTable && format != formatJSON {
+		return fmt.Errorf("--format %q is neither %s nor %s", format, formatTable, formatJSON)
 	}
-	return f, nil
+	return nil
+}
+
+// stopAtFlags ends a command whose flags did not parse, err saying why: for
+// flag.ErrHelp help goes to stdout, else the error and then help to stderr.
+func stopAtFlags(err error, help string, stdout, stderr io.Writer) error {
+	if errors.Is(err, flag.ErrHelp) {
+		if _, err := io.WriteString(stdout, help); err != nil {
+			return fail(stderr, err)
+		}
+		return nil
+	}
+	failed := fail(stderr, err)
+	_, _ = io.WriteString(stderr, help)
+	return failed
 }
 
 // checkInputFlags requires exactly one of --bundle and --dir with the flags
@@ -225,16 +255,8 @@ func checkInputFlags(set *flag.FlagSet, f analyzeFlags) error {
 
 func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags, err := parseAnalyzeFlags(args)
-	switch {
-	case errors.Is(err, flag.ErrHelp):
-		if _, err := io.WriteString(stdout, analyzeHelp); err != nil {
-			return fail(stderr, err)
-		}
-		return nil
-	case err != nil:
-		failed := fail(stderr, err)
-		_, _ = io.WriteString(stderr, analyzeHelp)
-		return failed
+	if err != nil {
+		return stopAtFlags(err, analyzeHelp, stdout, stderr)
 	}
 	// Read before either input, so that a bad profile costs no render.
 	profile, note, err := loadProfile(flags.profile)
@@ -328,17 +350,30 @@ func writeJSON(w io.Writer, v any) error {
 	return err
 }
 
+// Why an analysis's exit code is not ExitOK.
+const (
+	whyBlocked = "a new finding of a block-mode rule fails"
+	whyPartial = "the analysis is partial, so it is not a clean result; see its problems"
+)
+
 // finish returns the exit code of a printed analysis as RunCLI's result, and
 // says on stderr why it is not ExitOK.
 func finish(code int, stderr io.Writer) error {
 	var why string
 	switch code {
-	case ExitOK:
-		return nil
 	case ExitBlocked:
-		why = "a new finding of a block-mode rule fails"
+		why = whyBlocked
 	case ExitPartial:
-		why = "the analysis is partial, so it is not a clean result; see its problems"
+		why = whyPartial
+	}
+	return exitWith(code, why, stderr)
+}
+
+// exitWith returns nil for ExitOK, else says why on stderr and returns a
+// *StatusError.
+func exitWith(code int, why string, stderr io.Writer) error {
+	if code == ExitOK {
+		return nil
 	}
 	// The exit code is what the caller acts on; a failed write to stderr adds nothing.
 	_, _ = fmt.Fprintln(stderr, "suiro:", why)
