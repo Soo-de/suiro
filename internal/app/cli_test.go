@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/version"
 )
@@ -208,14 +209,14 @@ func wantWriteFailure(t *testing.T, success int, args ...string) {
 	t.Helper()
 	counter := &testFailingWriter{failAt: math.MaxInt}
 	var errOut bytes.Buffer
-	if code := ExitCode(RunCLI(context.Background(), args, counter, &errOut)); code != success || counter.calls == 0 {
+	if code := ExitCode(RunCLI(context.Background(), config.CLI{}, args, counter, &errOut)); code != success || counter.calls == 0 {
 		t.Fatalf("RunCLI(%q) with a working stdout: exit %d, want %d, %d writes; stderr %q",
 			args, code, success, counter.calls, errOut.String())
 	}
 	for _, once := range []bool{false, true} {
 		for failAt := range counter.calls {
 			var stderr bytes.Buffer
-			err := RunCLI(context.Background(), args, &testFailingWriter{failAt: failAt, once: once}, &stderr)
+			err := RunCLI(context.Background(), config.CLI{}, args, &testFailingWriter{failAt: failAt, once: once}, &stderr)
 			var status *StatusError
 			if !errors.As(err, &status) || status.Code != ExitNoResult || !testHasLine(stderr.String(), "suiro:") {
 				t.Fatalf("RunCLI(%q), write %d of %d fails (only that one: %t): error %v, stderr %q; want exit %d and a suiro: line",

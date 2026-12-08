@@ -114,9 +114,17 @@ type CloudCollector struct {
 	GRPCAddr string
 }
 
+// CLI configures the suiro CLI.
+type CLI struct {
+	// ServerURL is the server the server commands ask; --server replaces it.
+	// LoadCLI does not check it, so a bad value stops only those commands.
+	ServerURL string
+}
+
 const (
-	defaultHTTPAddr = ":8080"
-	defaultGRPCAddr = ":9090"
+	defaultHTTPAddr  = ":8080"
+	defaultGRPCAddr  = ":9090"
+	defaultServerURL = "http://localhost:8080"
 
 	defaultObjectLimit       = 10000
 	defaultMessageMiB        = 64
@@ -321,6 +329,11 @@ func LoadCloudCollector(env Lookup) (CloudCollector, error) {
 		return CloudCollector{}, err
 	}
 	return CloudCollector{Common: c, GRPCAddr: get(env, "SUIRO_GRPC_ADDR", defaultGRPCAddr)}, nil
+}
+
+// LoadCLI reads the suiro CLI's settings.
+func LoadCLI(env Lookup) CLI {
+	return CLI{ServerURL: get(env, "SUIRO_SERVER_URL", defaultServerURL)}
 }
 
 // get treats a blank value like an unset one, so an empty line in .env falls

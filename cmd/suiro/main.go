@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/Soo-de/suiro/internal/app"
+	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/render"
 )
 
@@ -20,5 +21,5 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
-	return app.RunCLI(context.Background(), args, stdout, stderr)
+	return app.RunCLI(context.Background(), config.LoadCLI(os.LookupEnv), args, stdout, stderr)
 }

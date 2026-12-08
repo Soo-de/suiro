@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/core"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/version"
@@ -51,7 +52,8 @@ func ExitCode(err error) int {
 
 // RunCLI runs one suiro command line. It returns nil or a *StatusError, having
 // already written every message; under ExitNoResult stdout holds nothing.
-func RunCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+// cfg holds the CLI's settings (config.LoadCLI); local mode ignores them.
+func RunCLI(ctx context.Context, cfg config.CLI, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		// The exit code is what the caller acts on; a failed write to stderr adds nothing.
 		_ = usage(stderr)
