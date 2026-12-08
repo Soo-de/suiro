@@ -25,7 +25,9 @@
 // the analyses live in memory.
 //
 // The server's live mode (SUIRO_REGISTRATIONS_FILE) runs inputs.Service
-// beside the API over one in-memory store. It watches the git-collector at
+// beside the API over one store: PostgreSQL when SUIRO_DATABASE_URL is set,
+// migrated before the server listens; otherwise an in-memory store whose
+// results a restart loses (a warning says so). It watches the git-collector at
 // SUIRO_GIT_COLLECTOR_ADDR, analyzes each environment's baselines under the
 // configured limits and serves what is saved. aws and cluster sources have no
 // collector yet, so a file that registers one stops the start. The cluster
@@ -33,8 +35,8 @@
 // environment the registrations file declares then; an environment a later
 // reload adds has none until a restart. A path's detail is computed again
 // from the rebuilt Bundle, and one that can no longer be rebuilt is gone.
-// Nothing is persisted. On shutdown the HTTP server and the Service stop
-// together, and the collector client closes after both.
+// On shutdown the HTTP server and the Service stop together, then the store
+// closes, and the collector client closes last.
 //
 // The renderer program serves rpc.Renderer over plaintext gRPC, plus the
 // standard health service, on SUIRO_GRPC_ADDR. On shutdown it lets running

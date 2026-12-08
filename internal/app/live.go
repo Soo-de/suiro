@@ -20,7 +20,6 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/rpc"
 	"github.com/Soo-de/suiro/internal/store"
-	"github.com/Soo-de/suiro/internal/store/memory"
 )
 
 // ErrServerMode is returned by RunServer unless exactly one of bundle mode
@@ -33,23 +32,28 @@ const registrationsReload = 10 * time.Second
 // serveLive builds live mode over git, then listens on cfg.HTTPAddr and runs
 // the inputs Service beside the API until ctx is done. A nil clock is the
 // system clock. It errors before listening unless every part built, and
-// returns only after the Service's goroutines have returned.
+// returns only after the Service's goroutines have returned and the store is
+// closed.
 func serveLive(ctx context.Context, cfg config.Server, git rpc.Collector, clock inputs.Clock, log *slog.Logger) error {
 	parts, err := buildLive(ctx, *cfg.Live, git, clock, log)
 	if err != nil {
 		return err
 	}
+	defer parts.closeStore()
 	return runLive(ctx, cfg.HTTPAddr, parts, log)
 }
 
-// liveParts is what runLive needs: the Service to run and the API to serve.
+// liveParts is the Service to run, the API to serve and what closes the store
+// under both.
 type liveParts struct {
-	svc     *inputs.Service
-	handler http.Handler
+	svc        *inputs.Service
+	handler    http.Handler
+	closeStore func()
 }
 
 // buildLive makes the analyzer, profiles, store, Service and handler, in that
-// order, and binds nothing; the first failing step ends it.
+// order, and binds nothing; the first failing step ends it and leaves no store
+// open.
 func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clock inputs.Clock, log *slog.Logger) (liveParts, error) {
 	analyzer, err := core.NewAnalyzer([]core.Adapter{k8s.New(), k8s.NewCluster()}, sets.NewIntervalSpace,
 		core.Options{Limits: live.AnalysisLimits})
@@ -66,7 +70,16 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		log.InfoContext(ctx, "cluster profile loaded", "file", live.ClusterProfileFile,
 			"environments", slices.Sorted(maps.Keys(profiles)))
 	}
-	st := memory.New(time.Now)
+	st, closeStore, err := openLiveStore(ctx, live, log)
+	if err != nil {
+		return liveParts{}, err
+	}
+	built := false
+	defer func() {
+		if !built {
+			closeStore()
+		}
+	}()
 	svc, err := inputs.New(ctx, inputs.Config{
 		RegistrationsFile: live.RegistrationsFile,
 		ReloadInterval:    registrationsReload,
@@ -98,7 +111,8 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 	log.InfoContext(ctx, "live mode", "registrations_file", live.RegistrationsFile,
 		"git_collector", live.GitCollectorAddr, "cluster_profile_file", live.ClusterProfileFile,
 		"environments", svc.Environments())
-	return liveParts{svc: svc, handler: h}, nil
+	built = true
+	return liveParts{svc: svc, handler: h, closeStore: closeStore}, nil
 }
 
 // runLive listens on addr and serves the handler beside the Service until ctx
