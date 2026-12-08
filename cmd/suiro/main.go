@@ -1,6 +1,7 @@
-// Command suiro is the CLI. It analyzes a bundle file or a local manifest
-// folder in process (local mode, a test and output tool; see package app) and
-// prints JSON or a short table.
+// Command suiro is the CLI. Its server commands read a running server's
+// results; its local mode analyzes a bundle file or a manifest folder in
+// process, a test and output tool (see package app). It prints JSON or a short
+// table.
 package main
 
 import (

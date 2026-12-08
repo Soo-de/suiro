@@ -41,3 +41,22 @@ must match the collector's. Environments must not set `cluster` or `aws` yet, si
 With `SUIRO_DATABASE_URL` (a PostgreSQL 14 or later connection URL) results and reads persist in that database,
 whose schema the server migrates at start; without it nothing persists across a restart.
 Try `curl localhost:8080/api/v1/environments`.
+
+## CLI
+
+The server commands ask `http://localhost:8080` unless `--server` or `SUIRO_SERVER_URL` names another server. In a
+cluster the server is not exposed: port-forward it to 8080 first. No credentials are sent yet.
+
+```sh
+bin/suiro environments
+bin/suiro summary --environment lab
+```
+
+Local mode analyzes in process: `bin/suiro analyze --bundle bin/bundles/<scenario>.json` (`make bundles` writes the
+bundles) or `bin/suiro analyze --dir <folder> --registrations <file>`. It is a test and output tool that knows no rule
+set or before side, and a cluster profile only from `--profile`.
+
+Every command explains itself with `-h`; the commands that print results print JSON with `--format json`.
+
+Exit codes: 0 clean; 1 a new finding of a block-mode rule fails; 2 usage error or no result; 3 partial or failed,
+never clean; 4 pending (the environment has no analysis yet).
