@@ -38,4 +38,6 @@ SUIRO_REGISTRATIONS_FILE=... SUIRO_GIT_COLLECTOR_ADDR=localhost:9090 bin/server
 The git-collector needs a GitHub App installed on the registered repositories (its app ID and key file). The server
 also takes an optional `SUIRO_CLUSTER_PROFILE_FILE`, and `SUIRO_MESSAGE_LIMIT_MIB` and `SUIRO_COLLECTOR_HEARTBEAT`
 must match the collector's. Environments must not set `cluster` or `aws` yet, since no collector reads them.
-Nothing persists across a restart. Try `curl localhost:8080/api/v1/environments`.
+With `SUIRO_DATABASE_URL` (a PostgreSQL 14 or later connection URL) results and reads persist in that database,
+whose schema the server migrates at start; without it nothing persists across a restart.
+Try `curl localhost:8080/api/v1/environments`.
