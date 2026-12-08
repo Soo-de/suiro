@@ -1,8 +1,8 @@
 // Package app wires each program from its config and runs it until the context
 // is canceled. Mains only load config and call one Run function, so the
 // all-in-one mode and end-to-end tests start the same code the services run.
-// The CLI's main only calls render.WorkerMain, for the renders of a folder,
-// and RunCLI.
+// The CLI's main calls render.WorkerMain, for the renders of a folder, then
+// RunCLI with config.LoadCLI's settings.
 //
 // The CLI's local mode (suiro analyze) is a test and output tool; asking the
 // server is the real path. It analyzes in process either a bundle file
@@ -16,6 +16,18 @@
 // which replaces any a bundle carries; without one a NetworkPolicy step that
 // would block is undetermined (model.ReasonPolicyEnforcementUnknown), so no
 // path is denied.
+//
+// The CLI's server commands (environments, summary) read the HTTP/JSON API of
+// the server at --server, else SUIRO_SERVER_URL (default
+// http://localhost:8080), with GET requests only and no credentials until login
+// exists. They print tables built from local mode's renderers or, with --format
+// json, the answer's body as the server wrote it, indented. --environment names
+// the environment's baseline in force, else its newest attempt; an environment
+// with neither is pending (ExitPending), never clean, and a summary whose
+// environment has a newer unsuccessful attempt is not clean either. An
+// unreachable server or an error answer is ExitNoResult, except an answer that
+// the analysis failed, which is ExitPartial. Messages name the server by scheme
+// and host only.
 //
 // The server's bundle mode (SUIRO_BUNDLE_DIR) analyzes every *.json bundle
 // file of one directory at startup and serves the API from the results; one
