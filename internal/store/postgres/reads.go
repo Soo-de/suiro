@@ -1,0 +1,183 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
+)
+
+var _ store.ReadStore = (*Store)(nil)
+
+// readBody is what read_bodies holds once per digest, as JSON.
+type readBody struct {
+	Objects  []model.Object  `json:"objects"`
+	Problems []model.Problem `json:"problems"`
+}
+
+// encodedRead is what SaveRead encodes before its transaction.
+type encodedRead struct {
+	body []byte
+	// pullRequest is nil, stored as NULL, when the snapshot has none.
+	pullRequest []byte
+}
+
+// SaveRead records snap, with its times to the microsecond. When the key's
+// last saved read has the same digest, only that read's LastCompleteReadAt is
+// set, to snap.ReadFinishedAt; otherwise a read is added. The first body saved
+// under a digest is the one kept. It stores nothing and errors when an object
+// body is not valid JSON.
+func (s *Store) SaveRead(ctx context.Context, snap model.Snapshot) error {
+	if err := done(ctx); err != nil {
+		return err
+	}
+	encoded, err := encodeRead(snap)
+	if err != nil {
+		return fmt.Errorf("postgres: save read: %w", err)
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return saveRead(ctx, tx, snap, encoded)
+	})
+	if err != nil {
+		return fail(ctx, "save read", err)
+	}
+	return nil
+}
+
+func encodeRead(snap model.Snapshot) (encodedRead, error) {
+	var out encodedRead
+	var err error
+	if out.body, err = json.Marshal(readBody{snap.Objects, snap.Problems}); err != nil {
+		return encodedRead{}, err
+	}
+	if snap.PullRequest != nil {
+		if out.pullRequest, err = json.Marshal(snap.PullRequest); err != nil {
+			return encodedRead{}, err
+		}
+	}
+	return out, nil
+}
+
+// saveRead is SaveRead inside its transaction.
+func saveRead(ctx context.Context, tx pgx.Tx, snap model.Snapshot, encoded encodedRead) error {
+	source, number := []byte(snap.Key.Source), int64(snap.Key.PullRequest)
+	// One save per key at a time, so "the last read" holds until the commit.
+	// The hash takes text, so it hashes the source's hex form.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(encode($1, 'hex'), $2))`,
+		source, number); err != nil {
+		return err
+	}
+	var (
+		last   int64
+		digest []byte
+	)
+	err := tx.QueryRow(ctx, `SELECT id, digest FROM reads WHERE source = $1 AND pull_request = $2
+		ORDER BY id DESC LIMIT 1`, source, number).Scan(&last, &digest)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	finished := snap.ReadFinishedAt.Truncate(time.Microsecond)
+	if err == nil && string(digest) == string(snap.Digest) {
+		_, err = tx.Exec(ctx, `UPDATE reads SET last_complete_at = $2 WHERE id = $1`, last, finished)
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO read_bodies (digest, body) VALUES ($1, $2)
+		ON CONFLICT (digest) DO NOTHING`, []byte(snap.Digest), encoded.body); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO reads (source, pull_request, pull_request_info, revision, digest,
+		contract_version, read_started_at, read_finished_at, last_complete_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
+		source, number, encoded.pullRequest, []byte(snap.Revision), []byte(snap.Digest),
+		snap.ContractVersion, snap.ReadStartedAt.Truncate(time.Microsecond), finished)
+	return err
+}
+
+// LatestReads returns the last saved read of every key, sorted by Key.Source
+// then Key.PullRequest; nil when nothing is saved. ReadAt is that read's
+// ReadFinishedAt. It costs one pass over the stored reads, their history
+// included.
+func (s *Store) LatestReads(ctx context.Context) ([]store.ReadRecord, error) {
+	if err := done(ctx); err != nil {
+		return nil, err
+	}
+	// A failed query reports its error through the rows.
+	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (source, pull_request) source, pull_request,
+		pull_request_info, revision, digest, contract_version, read_finished_at, last_complete_at
+		FROM reads ORDER BY source, pull_request, id DESC`)
+	records, err := pgx.AppendRows([]store.ReadRecord(nil), rows, scanRecord)
+	if err != nil {
+		return nil, fail(ctx, "latest reads", err)
+	}
+	return records, nil
+}
+
+func scanRecord(row pgx.CollectableRow) (store.ReadRecord, error) {
+	var (
+		r                                     store.ReadRecord
+		source, revision, digest, pullRequest []byte
+	)
+	err := row.Scan(&source, &r.Key.PullRequest, &pullRequest, &revision, &digest,
+		&r.ContractVersion, &r.ReadAt, &r.LastCompleteReadAt)
+	if err != nil {
+		return store.ReadRecord{}, err
+	}
+	r.Key.Source, r.Revision, r.Digest = model.SourceID(source), string(revision), model.Digest(digest)
+	r.ReadAt, r.LastCompleteReadAt = r.ReadAt.UTC(), r.LastCompleteReadAt.UTC()
+	r.PullRequest, err = decodePullRequest(pullRequest)
+	return r, err
+}
+
+// decodePullRequest returns nil for a NULL column.
+func decodePullRequest(data []byte) (*model.PullRequest, error) {
+	if data == nil {
+		return nil, nil
+	}
+	var pr model.PullRequest
+	if err := json.Unmarshal(data, &pr); err != nil {
+		return nil, err
+	}
+	return &pr, nil
+}
+
+// Snapshot returns the last saved read of key whose digest is d, with Objects
+// and Problems from the body kept for d; bodies are equal as JSON values, not
+// byte for byte. It wraps store.ErrNotFound when key has no read with digest d.
+// It costs one indexed row plus the size of the body.
+func (s *Store) Snapshot(ctx context.Context, key model.ReadKey, d model.Digest) (model.Snapshot, error) {
+	if err := done(ctx); err != nil {
+		return model.Snapshot{}, err
+	}
+	snap := model.Snapshot{Key: key, Digest: d}
+	var pullRequest, revision, body []byte
+	err := s.pool.QueryRow(ctx, `SELECT r.pull_request_info, r.revision, r.contract_version,
+		r.read_started_at, r.read_finished_at, b.body
+		FROM reads r JOIN read_bodies b ON b.digest = r.digest
+		WHERE r.source = $1 AND r.pull_request = $2 AND r.digest = $3
+		ORDER BY r.id DESC LIMIT 1`, []byte(key.Source), int64(key.PullRequest), []byte(d)).
+		Scan(&pullRequest, &revision, &snap.ContractVersion, &snap.ReadStartedAt, &snap.ReadFinishedAt, &body)
+	if errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
+		return model.Snapshot{}, fmt.Errorf("postgres: no read of %q (pull request %d) with digest %s: %w",
+			key.Source, key.PullRequest, d, store.ErrNotFound)
+	}
+	if err != nil {
+		return model.Snapshot{}, fail(ctx, "snapshot", err)
+	}
+	snap.Revision = string(revision)
+	snap.ReadStartedAt, snap.ReadFinishedAt = snap.ReadStartedAt.UTC(), snap.ReadFinishedAt.UTC()
+	if snap.PullRequest, err = decodePullRequest(pullRequest); err != nil {
+		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: %w", err)
+	}
+	var content readBody
+	if err := json.Unmarshal(body, &content); err != nil {
+		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: body of %s: %w", d, err)
+	}
+	snap.Objects, snap.Problems = content.Objects, content.Problems
+	return snap, nil
+}
