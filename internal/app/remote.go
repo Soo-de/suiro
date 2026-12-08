@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/config"
@@ -63,10 +65,87 @@ Exit codes:
   4  pending: the environment has no analysis yet, so it is not clean
 `
 
+const pathsHelp = `Usage: suiro paths (--environment <name> | --analysis <id>) <scope> [<filters>]
+                   [--limit <n>] [--cursor <next>] [--server <url>]
+                   [--format table|json]
+
+Lists one page of the paths of an analysis a running server has stored, in
+the order and with the columns of the paths table of suiro analyze. The
+scope is one or more of --namespace, --endpoint, --source and
+--destination; --ports and --verdict filter it further, and every flag
+given must hold. When more paths follow, stderr says how to read the next
+page.
+
+--environment reads the environment's baseline in force, or its newest
+attempt when it has no baseline yet. When a newer attempt did not succeed,
+stderr names it.
+
+Flags:
+` + remoteSelectFlags + `  --namespace <name>      a workload end of the path is in this namespace;
+                          may be given more than once
+  --endpoint <key>        either end of the path is this endpoint
+  --source <key>          the source is this endpoint
+  --destination <key>     the destination is this endpoint
+  --ports <ports>         the path's ports overlap these: tcp/5432, udp/53
+                          or tcp/30000-32767
+  --verdict <verdict>     allow, deny, placement or unknown; may be given
+                          more than once
+  --limit <n>             paths per page, 1 to 1000 (default 200)
+  --cursor <next>         the next page, as stderr gave it; the other flags
+                          must stay the same
+` + remoteServerFlags + `
+Exit codes:
+  0  the page is printed
+  2  usage error, or no result: the server cannot be reached, answers with
+     an error, or has no such environment, analysis or endpoint
+  3  the analysis failed, so it has no paths and is not clean
+  4  pending: the environment has no analysis yet, so it is not clean
+`
+
+const explainHelp = `Usage: suiro explain (--environment <name> | --analysis <id>) --path <path key>
+                     [--server <url>] [--format table|json]
+
+Prints one path's chains as a running server computes them from the inputs
+of its analysis, as suiro analyze --explain prints them in local mode.
+
+--environment reads the environment's baseline in force, or its newest
+attempt when it has no baseline yet. When a newer attempt did not succeed,
+stderr names it.
+
+Flags:
+` + remoteSelectFlags + `  --path <path key>       "<source> → <destination> : <protocol>/<ports>"
+                          from a row of suiro paths ("->" is accepted for "→")
+` + remoteServerFlags + `
+Exit codes:
+  0  the path is printed
+  2  usage error, or no result: the server cannot be reached, answers with
+     an error (no such path, or its detail cannot be computed now), or has
+     no such environment or analysis
+  3  the analysis failed, so it has no paths and is not clean
+  4  pending: the environment has no analysis yet, so it is not clean
+`
+
 type remoteFlags struct {
 	server, format        string
 	environment, analysis string           // as given
 	id                    model.AnalysisID // --analysis parsed; 0 with --environment
+
+	// The scope, filters and page of paths, as given.
+	namespaces, verdicts                                stringsFlag
+	endpoint, source, destination, ports, limit, cursor string
+
+	path string        // explain's --path as given
+	key  model.PathKey // path parsed
+}
+
+// stringsFlag is a flag that may be given more than once.
+type stringsFlag []string
+
+func (s *stringsFlag) String() string { return strings.Join(*s, ",") }
+
+func (s *stringsFlag) Set(value string) error {
+	*s = append(*s, value)
+	return nil
 }
 
 // parseRemoteFlags parses server command name's flags; more registers the
@@ -107,7 +186,8 @@ func parseRemoteFlags(name string, args []string, selects bool, more func(*flag.
 func checkValues(set *flag.FlagSet) error {
 	var empty error
 	set.Visit(func(given *flag.Flag) {
-		if given.Name != "format" && given.Value.String() == "" {
+		list, repeated := given.Value.(*stringsFlag)
+		if given.Name != "format" && (given.Value.String() == "" || repeated && slices.Contains(*list, "")) {
 			empty = fmt.Errorf("--%s needs a value", given.Name)
 		}
 	})
@@ -154,6 +234,56 @@ var summaryCommand = remoteCommand{
 		return parseRemoteFlags("summary", args, true, nil)
 	},
 	run: runSummary,
+}
+
+var pathsCommand = remoteCommand{
+	help:  pathsHelp,
+	parse: parsePathsFlags,
+	run:   runPaths,
+}
+
+var explainCommand = remoteCommand{
+	help:  explainHelp,
+	parse: parseExplainFlags,
+	run:   runExplain,
+}
+
+// parsePathsFlags requires a scope. The server checks the values of the
+// filters and the page, and its answer says what is wrong with them.
+func parsePathsFlags(args []string) (remoteFlags, error) {
+	f, err := parseRemoteFlags("paths", args, true, func(set *flag.FlagSet, f *remoteFlags) {
+		set.Var(&f.namespaces, "namespace", "")
+		set.Var(&f.verdicts, "verdict", "")
+		set.StringVar(&f.endpoint, "endpoint", "", "")
+		set.StringVar(&f.source, "source", "", "")
+		set.StringVar(&f.destination, "destination", "", "")
+		set.StringVar(&f.ports, "ports", "", "")
+		set.StringVar(&f.limit, "limit", "", "")
+		set.StringVar(&f.cursor, "cursor", "", "")
+	})
+	if err != nil {
+		return f, err
+	}
+	if len(f.namespaces) == 0 && f.endpoint == "" && f.source == "" && f.destination == "" {
+		return f, errors.New("paths needs a scope: --namespace, --endpoint, --source or --destination")
+	}
+	return f, nil
+}
+
+func parseExplainFlags(args []string) (remoteFlags, error) {
+	f, err := parseRemoteFlags("explain", args, true, func(set *flag.FlagSet, f *remoteFlags) {
+		set.StringVar(&f.path, "path", "", "")
+	})
+	if err != nil {
+		return f, err
+	}
+	if f.path == "" {
+		return f, errors.New("--path is required")
+	}
+	if f.key, err = parsePathKey(f.path); err != nil {
+		return f, fmt.Errorf("--path: %w", err)
+	}
+	return f, nil
 }
 
 // runRemote runs cmd. No request is sent unless the flags and the server
@@ -279,6 +409,68 @@ func runSummary(ctx context.Context, c *serverClient, f remoteFlags, stdout, std
 	}
 	code, why := summaryExit(s, newer)
 	return exitWith(code, why, stderr)
+}
+
+// pathsQuery is f's scope, filters and page as listPaths takes them.
+func pathsQuery(f remoteFlags) url.Values {
+	q := url.Values{}
+	for _, namespace := range f.namespaces {
+		q.Add("namespace", namespace)
+	}
+	for _, verdict := range f.verdicts {
+		q.Add("verdict", verdict)
+	}
+	for name, value := range map[string]string{
+		"endpoint": f.endpoint, "source": f.source, "destination": f.destination,
+		"ports": f.ports, "limit": f.limit, "cursor": f.cursor,
+	} {
+		if value != "" {
+			q.Set(name, value)
+		}
+	}
+	return q
+}
+
+func runPaths(ctx context.Context, c *serverClient, f remoteFlags, stdout, stderr io.Writer) error {
+	id, _, err := resolveAnalysis(ctx, c, f, stderr)
+	if err != nil {
+		return serverFail(stderr, err)
+	}
+	list, body, err := fetch[api.PathList](ctx, c, pathsQuery(f), "analyses", analysisSegment(id), "paths")
+	if err != nil {
+		return serverFail(stderr, err)
+	}
+	err = writeAnswer(stdout, f.format, body, func(w io.Writer) error { return writePathTable(w, list.Items) })
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if list.Next != "" {
+		// By ID, so the next page reads this analysis even if the baseline moves on.
+		_, _ = fmt.Fprintf(stderr, "suiro: more paths follow; for the next page use --analysis %d --cursor %s with the same other flags\n",
+			id, plain(list.Next))
+	}
+	return nil
+}
+
+func runExplain(ctx context.Context, c *serverClient, f remoteFlags, stdout, stderr io.Writer) error {
+	id, _, err := resolveAnalysis(ctx, c, f, stderr)
+	if err != nil {
+		return serverFail(stderr, err)
+	}
+	query := url.Values{
+		"source":      {string(f.key.Source)},
+		"destination": {string(f.key.Destination)},
+		"ports":       {portsOf(f.key)},
+	}
+	d, body, err := fetch[model.PathDetail](ctx, c, query, "analyses", analysisSegment(id), "paths", "detail")
+	if err != nil {
+		return serverFail(stderr, err)
+	}
+	err = writeAnswer(stdout, f.format, body, func(w io.Writer) error { return writeDetailTable(w, d) })
+	if err != nil {
+		return fail(stderr, err)
+	}
+	return nil
 }
 
 func analysisSegment(id model.AnalysisID) string {
