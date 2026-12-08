@@ -8,8 +8,10 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 	"unicode"
 
+	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/model"
 )
 
@@ -77,20 +79,113 @@ func section(w io.Writer, header ...string) {
 	row(w, header...)
 }
 
+// writeSummaryTable writes a stored analysis as writeAnalysisTable writes one,
+// with the paths counted per group pair instead of listed.
+func writeSummaryTable(w io.Writer, s api.AnalysisSummary) error {
+	return writeTable(w, func(t io.Writer) {
+		id, created := "-", "-"
+		if s.ID != 0 {
+			id = fmt.Sprint(s.ID)
+		}
+		if !s.CreatedAt.IsZero() {
+			created = timeText(s.CreatedAt)
+		}
+		// Every path is counted in exactly one edge, so the sum is the number of paths.
+		c := sumEdges(s.Edges)
+		row(t, "analysis", id)
+		row(t, "status", string(s.Status))
+		row(t, "environment", s.Environment)
+		row(t, "kind", string(s.Kind))
+		row(t, "created", created)
+		row(t, "endpoints", fmt.Sprint(len(s.Endpoints)))
+		pathsRow(t, c.Allow+c.Deny+c.Placement+c.Unknown, c)
+		row(t, "not examined", joined(s.Unexamined, ", "))
+		edgeRows(t, s.Edges)
+		findingRows(t, s.Findings)
+		problemRows(t, s.Problems)
+	})
+}
+
+// writeEnvironmentTable writes one row per analysis an environment shows, and
+// one row of dashes for an environment with none.
+func writeEnvironmentTable(w io.Writer, envs []api.Environment) error {
+	return writeTable(w, func(t io.Writer) {
+		row(t, "ENVIRONMENT", "ANALYSIS", "ROLE", "STATUS", "CREATED")
+		ref := func(name, role string, r *api.AnalysisRef) {
+			if r != nil {
+				row(t, name, fmt.Sprint(r.ID), role, string(r.Status), timeText(r.CreatedAt))
+			}
+		}
+		for _, e := range envs {
+			ref(e.Name, "baseline", e.Baseline)
+			ref(e.Name, "latest attempt", e.LatestAttempt)
+			if e.Baseline == nil && e.LatestAttempt == nil {
+				row(t, e.Name, "-", "-", "-", "-")
+			}
+		}
+	})
+}
+
+func timeText(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
+
 func summaryRows(w io.Writer, a model.Analysis, note string) {
-	count := make(map[model.Verdict]int, 4)
+	var c api.VerdictCounts
 	for _, p := range a.Paths {
-		count[p.Verdict]++
+		switch p.Verdict {
+		case model.Allow:
+			c.Allow++
+		case model.Deny:
+			c.Deny++
+		case model.PlacementDependent:
+			c.Placement++
+		case model.Unknown:
+			c.Unknown++
+		}
 	}
 	row(w, "status", string(a.Status))
 	row(w, "environment", a.Environment)
 	row(w, "kind", string(a.Kind))
 	row(w, "endpoints", fmt.Sprint(len(a.Endpoints)))
-	row(w, "paths", fmt.Sprintf("%d (allow %d, deny %d, placement %d, unknown %d)", len(a.Paths),
-		count[model.Allow], count[model.Deny], count[model.PlacementDependent], count[model.Unknown]))
+	pathsRow(w, len(a.Paths), c)
 	row(w, "not examined", joined(a.Unexamined, ", "))
 	if note != "" {
 		row(w, "local mode", note)
+	}
+}
+
+func pathsRow(w io.Writer, total int, c api.VerdictCounts) {
+	row(w, "paths", fmt.Sprintf("%d (allow %d, deny %d, placement %d, unknown %d)",
+		total, c.Allow, c.Deny, c.Placement, c.Unknown))
+}
+
+func sumEdges(edges []api.Edge) api.VerdictCounts {
+	var sum api.VerdictCounts
+	for _, e := range edges {
+		sum.Allow += e.Verdicts.Allow
+		sum.Deny += e.Verdicts.Deny
+		sum.Placement += e.Verdicts.Placement
+		sum.Unknown += e.Verdicts.Unknown
+	}
+	return sum
+}
+
+// groupText names one end of an edge. No endpoint key holds a space, so a key
+// cannot read as a namespace group.
+func groupText(g api.EdgeGroup) string {
+	if g.Namespace != "" {
+		return "namespace " + g.Namespace
+	}
+	return string(g.Endpoint)
+}
+
+func edgeRows(w io.Writer, edges []api.Edge) {
+	section(w, "SOURCE GROUP", "DESTINATION GROUP", "ALLOW", "DENY", "PLACEMENT", "UNKNOWN")
+	for _, e := range edges {
+		v := e.Verdicts
+		row(w, groupText(e.Source), groupText(e.Destination),
+			strconv.Itoa(v.Allow), strconv.Itoa(v.Deny), strconv.Itoa(v.Placement), strconv.Itoa(v.Unknown))
 	}
 }
 
