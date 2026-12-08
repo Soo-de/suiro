@@ -297,10 +297,14 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	return finish(analysisExit(a), stderr)
 }
 
-// explain prints the chains of the one path of b that key names; "->" may
-// stand for the arrow of model.PathKey's written form.
+// parsePathKey is model.ParsePathKey that also accepts "->" for the arrow.
+func parsePathKey(key string) (model.PathKey, error) {
+	return model.ParsePathKey(strings.Replace(key, " -> ", " → ", 1))
+}
+
+// explain prints the chains of the one path of b that key names.
 func explain(ctx context.Context, analyzer core.Analyzer, b model.Bundle, key, format string, stdout io.Writer) error {
-	k, err := model.ParsePathKey(strings.Replace(key, " -> ", " → ", 1))
+	k, err := parsePathKey(key)
 	if err != nil {
 		return err
 	}

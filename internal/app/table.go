@@ -189,13 +189,29 @@ func edgeRows(w io.Writer, edges []api.Edge) {
 	}
 }
 
+// writePathTable writes paths as the paths section of writeAnalysisTable.
+func writePathTable(w io.Writer, paths []model.Path) error {
+	return writeTable(w, func(t io.Writer) { pathList(t, paths) })
+}
+
 func pathRows(w io.Writer, paths []model.Path) {
-	section(w, "VERDICT", "SOURCE", "DESTINATION", "PORTS", "REASONS")
+	row(w, "")
+	pathList(w, paths)
+}
+
+// pathList writes the header and rows without the section's leading blank line.
+func pathList(w io.Writer, paths []model.Path) {
+	row(w, "VERDICT", "SOURCE", "DESTINATION", "PORTS", "REASONS")
 	for _, p := range paths {
-		// An endpoint key holds no " : " (see model.PathKey), so the ports follow the first.
-		_, ports, _ := strings.Cut(p.Key.String(), " : ")
-		row(w, string(p.Verdict), string(p.Key.Source), string(p.Key.Destination), ports, reasonList(p.Reasons))
+		row(w, string(p.Verdict), string(p.Key.Source), string(p.Key.Destination), portsOf(p.Key), reasonList(p.Reasons))
 	}
+}
+
+// portsOf is the ports part of k's written form.
+func portsOf(k model.PathKey) string {
+	// An endpoint key holds no " : " (see model.PathKey), so the ports follow the first.
+	_, ports, _ := strings.Cut(k.String(), " : ")
+	return ports
 }
 
 func findingRows(w io.Writer, findings []model.Finding) {
