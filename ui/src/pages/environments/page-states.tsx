@@ -1,3 +1,5 @@
+import { WarnIcon } from "./icons";
+
 const SKELETON_ROWS = 6;
 
 /** The loading card body: six placeholder rows with nothing focusable. */
@@ -18,5 +20,19 @@ export function SkeletonRows() {
         </div>
       ))}
     </>
+  );
+}
+
+/** The stale-data or unreachable note shown in the slot above the header. */
+export function Strip(props: { message: string; onRetry: () => void }) {
+  return (
+    <div className="env-strip" role="status">
+      <WarnIcon />
+      <span>{props.message}</span>
+      <span className="env-spacer" />
+      <button type="button" className="env-retry" onClick={props.onRetry}>
+        Retry
+      </button>
+    </div>
   );
 }
