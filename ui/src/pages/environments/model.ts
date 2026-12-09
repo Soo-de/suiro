@@ -1,4 +1,4 @@
-import type { AnalysisSummary, Environment } from "../../api/types";
+import type { AnalysisRef, AnalysisSummary, Environment } from "../../api/types";
 import { formatWhen } from "../../lib/time";
 import { WAITING_HINT_AFTER_MS, type PendingRegistration } from "../../registrations/pending";
 
@@ -54,22 +54,34 @@ export type Row = {
   /** Done or Partial whose summary failed: the cell reads "Could not load". */
   couldNotLoad: boolean;
   attention: boolean;
-  failed: boolean;
-  waiting: boolean;
   layers: LayersCell;
   paths: PathsCell;
   findings: FindingsCell;
 };
 
+export const isFailed = (row: Row) => row.kind === "failed-first" || row.kind === "failed-older";
+export const isWaiting = (row: Row) => row.kind === "waiting";
+
 export const HINT_TEXT =
   "Taking longer than expected. The file may have been rejected; check the server log or the pull request.";
 
-function kindOf(env: Environment): Kind {
-  if (env.latestAttempt?.status === "failed") return env.baseline ? "failed-older" : "failed-first";
-  if (!env.baseline) return "reading";
-  if (env.baseline.status === "partial") return "partial";
-  if (env.baseline.status === "done") return "done";
-  return "other";
+/** The D1 kind of a listed environment, with the analysis refs that kind guarantees. */
+type Classified =
+  | { kind: "reading" }
+  | { kind: "failed-first"; attempt: AnalysisRef }
+  | { kind: "failed-older"; attempt: AnalysisRef; baseline: AnalysisRef }
+  | { kind: "partial" | "done" | "other"; baseline: AnalysisRef };
+
+function classify(env: Environment): Classified {
+  const { baseline, latestAttempt } = env;
+  if (latestAttempt?.status === "failed") {
+    return baseline
+      ? { kind: "failed-older", attempt: latestAttempt, baseline }
+      : { kind: "failed-first", attempt: latestAttempt };
+  }
+  if (!baseline) return { kind: "reading" };
+  const kind = baseline.status === "partial" ? "partial" : baseline.status === "done" ? "done" : "other";
+  return { kind, baseline };
 }
 
 function layersOf(data: AnalysisSummary): LayersCell {
@@ -98,8 +110,6 @@ export function waitingRow(entry: PendingRegistration, now: Date): Row {
     label: "Waiting for registration",
     couldNotLoad: false,
     attention: false,
-    failed: false,
-    waiting: true,
     layers: { kind: "none-yet" },
     paths: overdue
       ? { kind: "text", text: HINT_TEXT, strong: true }
@@ -110,59 +120,55 @@ export function waitingRow(entry: PendingRegistration, now: Date): Row {
 
 /** One row of the list; `summary` is the state of the baseline's summary request, if there is a baseline. */
 export function environmentRow(env: Environment, summary: SummaryState | undefined, now: Date): Row {
-  const kind = kindOf(env);
-  const base = { name: env.name, kind, couldNotLoad: false, waiting: false };
-  const sum: SummaryState = summary ?? { status: "pending" };
+  const c = classify(env);
+  const base = { name: env.name, kind: c.kind, couldNotLoad: false };
 
-  if (kind === "reading") {
+  if (c.kind === "reading") {
     return {
       ...base,
       label: "Reading sources",
       attention: false,
-      failed: false,
       layers: { kind: "none-yet" },
       paths: { kind: "text", text: "No result yet." },
       findings: { kind: "text", text: "Findings not known" },
     };
   }
-  if (kind === "failed-first") {
+  if (c.kind === "failed-first") {
     return {
       ...base,
       label: "Failed",
-      time: env.latestAttempt!.createdAt,
+      time: c.attempt.createdAt,
       attention: true,
-      failed: true,
       layers: { kind: "none-yet" },
       paths: { kind: "text", text: "No result" },
       findings: { kind: "text", text: "Findings not known" },
     };
   }
+  const sum: SummaryState = summary ?? { status: "pending" };
   const layers: LayersCell =
     sum.status === "pending" ? { kind: "skeleton" } : sum.status === "error" ? { kind: "unknown" } : layersOf(sum.data);
-  if (kind === "failed-older") {
+  if (c.kind === "failed-older") {
     return {
       ...base,
       label: "Failed",
-      time: env.latestAttempt!.createdAt,
+      time: c.attempt.createdAt,
       attention: true,
-      failed: true,
       layers,
-      paths: { kind: "text", text: `Last result from ${formatWhen(env.baseline!.createdAt, now)}` },
+      paths: { kind: "text", text: `Last result from ${formatWhen(c.baseline.createdAt, now)}` },
       findings: { kind: "text", text: "—" },
     };
   }
 
-  const baseline = env.baseline!;
-  const label = kind === "partial" ? "Partial" : kind === "done" ? "Done" : baseline.status;
-  const common = { ...base, label, time: baseline.createdAt, failed: false, layers };
+  const label = c.kind === "partial" ? "Partial" : c.kind === "done" ? "Done" : c.baseline.status;
+  const common = { ...base, label, time: c.baseline.createdAt, layers };
   if (sum.status === "pending") {
-    return { ...common, attention: kind === "partial", paths: { kind: "skeleton" }, findings: { kind: "skeleton" } };
+    return { ...common, attention: c.kind === "partial", paths: { kind: "skeleton" }, findings: { kind: "skeleton" } };
   }
   if (sum.status === "error") {
     return {
       ...common,
-      couldNotLoad: kind === "partial" || kind === "done",
-      attention: kind === "partial",
+      couldNotLoad: c.kind !== "other",
+      attention: c.kind === "partial",
       paths: { kind: "dash" },
       findings: { kind: "text", text: "—" },
     };
@@ -172,7 +178,7 @@ export function environmentRow(env: Environment, summary: SummaryState | undefin
   const n = sum.data.findings.length;
   return {
     ...common,
-    attention: kind === "partial" || (kind === "done" && n > 0),
+    attention: c.kind === "partial" || (c.kind === "done" && n > 0),
     paths: total === 0 ? { kind: "text", text: "No paths" } : { kind: "bar", counts },
     findings: { kind: "count", count: n },
   };
@@ -185,9 +191,9 @@ export function matchesFilter(row: Row, filter: Filter): boolean {
     case "attention":
       return row.attention;
     case "failed":
-      return row.failed;
+      return isFailed(row);
     case "waiting":
-      return row.waiting;
+      return isWaiting(row);
   }
 }
 
@@ -196,11 +202,23 @@ export function matchesQuery(row: Row, query: string): boolean {
   return q === "" || row.name.toLowerCase().includes(q);
 }
 
+/** Why the card shows no row although rows exist: a search, or a filter without a search. */
+export type NoMatchReason =
+  | { kind: "search"; query: string; filter: Filter }
+  | { kind: "filter"; filter: Exclude<Filter, "all"> };
+
+/** The reason for an empty card, or null when neither a search nor a filter is active. */
+export function noMatchReason(query: string, filter: Filter): NoMatchReason | null {
+  const q = query.trim();
+  if (q !== "") return { kind: "search", query: q, filter };
+  return filter === "all" ? null : { kind: "filter", filter };
+}
+
 /** The D3 order: Waiting by name, then Needs attention, then the rest, each group in the given order. */
 export function sortRows(rows: Row[]): string[] {
-  const waiting = rows.filter((r) => r.waiting).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const attention = rows.filter((r) => !r.waiting && r.attention);
-  const rest = rows.filter((r) => !r.waiting && !r.attention);
+  const waiting = rows.filter(isWaiting).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const attention = rows.filter((r) => !isWaiting(r) && r.attention);
+  const rest = rows.filter((r) => !isWaiting(r) && !r.attention);
   return [...waiting, ...attention, ...rest].map((r) => r.name);
 }
 
@@ -213,7 +231,7 @@ export function reconcileOrder(previous: string[], rows: Row[]): string[] {
   const known = new Set(previous);
   const kept = previous.filter((n) => byName.has(n));
   const fresh = rows.filter((r) => !known.has(r.name));
-  const freshWaiting = fresh.filter((r) => r.waiting).map((r) => r.name).sort();
-  const freshOthers = fresh.filter((r) => !r.waiting).map((r) => r.name);
+  const freshWaiting = fresh.filter(isWaiting).map((r) => r.name).sort();
+  const freshOthers = fresh.filter((r) => !isWaiting(r)).map((r) => r.name);
   return [...freshWaiting, ...kept, ...freshOthers];
 }

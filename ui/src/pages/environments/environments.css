@@ -330,12 +330,6 @@
   color: var(--muted);
 }
 
-.env-could-not {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--muted);
-}
-
 .env-bar {
   display: flex;
   gap: 2px;
@@ -393,7 +387,7 @@
   color: var(--muted);
 }
 
-.env-hint {
+.env-note {
   font-size: 12px;
   line-height: 16px;
   color: var(--muted);
@@ -415,7 +409,7 @@
 }
 
 .env-skel-layers {
-  width: 88px;
+  width: var(--skel-w, 88px);
   height: 22px;
 }
 
@@ -425,7 +419,7 @@
 }
 
 .env-skel-line {
-  width: 70%;
+  width: var(--skel-w, 70%);
   height: 12px;
 }
 
@@ -441,63 +435,13 @@
 }
 
 .env-skel-name {
-  width: 56px;
+  width: var(--skel-w, 56px);
   height: 14px;
 }
 
 .env-skel-status {
-  width: 96px;
+  width: var(--skel-w, 96px);
   height: 12px;
-}
-
-.env-skel-row:nth-child(4) .env-skel-layers {
-  width: 120px;
-}
-
-.env-skel-row:nth-child(2) .env-skel-name {
-  width: 32px;
-}
-
-.env-skel-row:nth-child(3) .env-skel-name,
-.env-skel-row:nth-child(4) .env-skel-name {
-  width: 64px;
-}
-
-.env-skel-row:nth-child(6) .env-skel-name {
-  width: 52px;
-}
-
-
-.env-skel-row:nth-child(2) .env-skel-status {
-  width: 110px;
-}
-
-.env-skel-row:nth-child(4) .env-skel-status {
-  width: 120px;
-}
-
-.env-skel-row:nth-child(6) .env-skel-status {
-  width: 104px;
-}
-
-.env-skel-row:nth-child(2) .env-skel-line {
-  width: 64%;
-}
-
-.env-skel-row:nth-child(3) .env-skel-line {
-  width: 72%;
-}
-
-.env-skel-row:nth-child(4) .env-skel-line {
-  width: 60%;
-}
-
-.env-skel-row:nth-child(5) .env-skel-line {
-  width: 74%;
-}
-
-.env-skel-row:nth-child(6) .env-skel-line {
-  width: 58%;
 }
 
 .env-footer {
@@ -521,8 +465,6 @@
   padding: 0;
   background: none;
   border: 0;
-  font-size: 12px;
-  line-height: 16px;
   color: var(--on-bar);
 }
 
@@ -538,10 +480,6 @@
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 4px;
-}
-
-.env-strip .env-icon {
-  color: var(--status-placement);
 }
 
 .env-strip .env-retry {
@@ -649,7 +587,7 @@
   opacity: 0.6;
 }
 
-.env-row-waiting > .env-hint,
+.env-row-waiting > .env-note,
 .env-row-waiting > .env-dismiss {
   opacity: 1;
 }
