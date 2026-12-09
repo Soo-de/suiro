@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router";
+import { useEffect } from "react";
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { ErrorBoundary } from "./error-boundary";
 
 export const LAST_ENVIRONMENT_KEY = "suiro.lastEnvironment";
@@ -50,19 +50,25 @@ function NotFoundPage() {
   );
 }
 
-// Keyed by path so that navigating away from a failed page recovers.
-function Page(props: { children: ReactNode }) {
+// Wraps every page; keyed by path so that navigating away from a failed page recovers.
+function PageLayout() {
   const { pathname } = useLocation();
-  return <ErrorBoundary key={pathname}>{props.children}</ErrorBoundary>;
+  return (
+    <ErrorBoundary key={pathname}>
+      <Outlet />
+    </ErrorBoundary>
+  );
 }
 
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Page><Home /></Page>} />
-      <Route path="/environments" element={<Page><EnvironmentsPage /></Page>} />
-      <Route path="/e/:environment" element={<Page><EnvironmentPage /></Page>} />
-      <Route path="*" element={<Page><NotFoundPage /></Page>} />
+      <Route element={<PageLayout />}>
+        <Route path="/" element={<Home />} />
+        <Route path="/environments" element={<EnvironmentsPage />} />
+        <Route path="/e/:environment" element={<EnvironmentPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
     </Routes>
   );
 }
