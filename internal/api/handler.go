@@ -52,6 +52,8 @@ type Options struct {
 	Analyses AnalysisReader
 	// Environments supplies the list listEnvironments returns.
 	Environments EnvironmentLister
+	// Sources supplies the list listSources returns.
+	Sources SourceLister
 	// Explainer computes the detail getPathDetail returns.
 	Explainer Explainer
 	// ExplainTimeout bounds one Explain call; it must be positive.
@@ -63,13 +65,14 @@ type Options struct {
 // NewHandler returns the handler of the HTTP/JSON API. It is one ServeMux, so
 // a later middleware wraps the whole API at this single point.
 func NewHandler(o Options) (http.Handler, error) {
-	if o.Analyses == nil || o.Environments == nil || o.Explainer == nil || o.Log == nil || o.ExplainTimeout <= 0 {
-		return nil, errors.New("api: Analyses, Environments, Explainer and Log are required and ExplainTimeout must be positive")
+	if o.Analyses == nil || o.Environments == nil || o.Sources == nil || o.Explainer == nil || o.Log == nil || o.ExplainTimeout <= 0 {
+		return nil, errors.New("api: Analyses, Environments, Sources, Explainer and Log are required and ExplainTimeout must be positive")
 	}
 	h := &handler{o: o}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/reasons", h.listReasons)
 	mux.HandleFunc("GET /api/v1/environments", h.listEnvironments)
+	mux.HandleFunc("GET /api/v1/environments/{environment}/sources", h.listSources)
 	mux.HandleFunc("GET /api/v1/analyses/{id}", h.getAnalysis)
 	mux.HandleFunc("GET /api/v1/analyses/{id}/paths", h.listPaths)
 	mux.HandleFunc("GET /api/v1/analyses/{id}/paths/detail", h.getPathDetail)

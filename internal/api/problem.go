@@ -8,15 +8,16 @@ import (
 
 // Codes of Error.Code written by the handlers.
 const (
-	codeInternal         = "internal-error"
-	codeInvalidParameter = "invalid-parameter"
-	codeAnalysisNotFound = "analysis-not-found"
-	codeScopeRequired    = "scope-required"
-	codeAnalysisFailed   = "analysis-failed"
-	codeEndpointNotFound = "endpoint-not-found"
-	codePathNotFound     = "path-not-found"
-	codeExplainGone      = "explain-unavailable"
-	codeExplainTimeout   = "explain-timeout"
+	codeInternal            = "internal-error"
+	codeInvalidParameter    = "invalid-parameter"
+	codeAnalysisNotFound    = "analysis-not-found"
+	codeEnvironmentNotFound = "environment-not-found"
+	codeScopeRequired       = "scope-required"
+	codeAnalysisFailed      = "analysis-failed"
+	codeEndpointNotFound    = "endpoint-not-found"
+	codePathNotFound        = "path-not-found"
+	codeExplainGone         = "explain-unavailable"
+	codeExplainTimeout      = "explain-timeout"
 )
 
 // writeJSON encodes body into a buffer first, so an encoding failure becomes

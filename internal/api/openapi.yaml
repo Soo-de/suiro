@@ -46,6 +46,46 @@ paths:
                   $ref: "#/components/examples/Environments"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/environments/{environment}/sources:
+    get:
+      operationId: listSources
+      summary: The registered applications of an environment and how their reads stand
+      description: >-
+        Live mode lists every application registered on the environment, with
+        how git-collector last reported it and the read the server holds and
+        analyses. Bundle mode lists the git sources of the environment's bundle
+        with that bundle's read of each and no state, since it watches no
+        collector.
+      parameters:
+        - name: environment
+          in: path
+          required: true
+          description: Environment name, as listEnvironments gives it.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Every registered application, sorted by id; an empty list when there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceList"
+              examples:
+                lab:
+                  $ref: "#/components/examples/LabSources"
+                empty:
+                  $ref: "#/components/examples/NoSources"
+        "404":
+          description: "`environment-not-found`."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                environmentNotFound:
+                  $ref: "#/components/examples/EnvironmentNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/v1/analyses/{id}:
     get:
       operationId: getAnalysis
@@ -345,6 +385,59 @@ components:
         next:
           type: string
           description: Cursor of the following page; absent on the last one.
+    SourceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Sorted by id.
+          items:
+            $ref: "#/components/schemas/RegisteredSource"
+    RegisteredSource:
+      type: object
+      description: >-
+        One registered application, where its manifests are read from, and the
+        read the server holds. state is how git-collector last reported the
+        source; bundle mode watches no collector and leaves it out. reason and
+        message are present only with an error state; message is the
+        collector's text, for people. revision and readAt belong to the
+        target-branch read the server holds and analyses, absent while it holds
+        none; a later read of the same content does not move them.
+      required: [id, team, application, repoURL, path, targetRevision, render, namespace]
+      properties:
+        id:
+          $ref: "#/components/schemas/SourceID"
+        team:
+          type: string
+        application:
+          type: string
+        repoURL:
+          type: string
+          description: Repository https URL.
+        path:
+          type: string
+          description: Directory inside the repository; "." is the root.
+        targetRevision:
+          type: string
+          description: The approved branch or tag that is read.
+        render:
+          type: string
+          description: "How the manifests render. Known values: plain, kustomize, helm."
+        namespace:
+          type: string
+          description: Destination namespace.
+        state:
+          $ref: "#/components/schemas/SourceState"
+        reason:
+          $ref: "#/components/schemas/ReasonCode"
+        message:
+          type: string
+        revision:
+          type: string
+        readAt:
+          type: string
+          format: date-time
     Environment:
       type: object
       required: [name]
@@ -550,7 +643,7 @@ components:
             Stable code for programs. Known values: invalid-parameter,
             scope-required, analysis-not-found, endpoint-not-found,
             path-not-found, analysis-failed, explain-unavailable,
-            explain-timeout, internal-error.
+            explain-timeout, environment-not-found, internal-error.
 
     # Closed sets.
     Verdict:
@@ -573,6 +666,17 @@ components:
         no_preview: pull request analyses only. Neither partial nor failed is
         ever clean.
       enum: [done, partial, no_preview, failed]
+    SourceState:
+      type: string
+      description: >-
+        How git-collector last reported a source. connecting: no complete read
+        yet, or no report since the server started or the registration changed;
+        a read the server already holds may be shown with it. connected: the
+        last read attempt completed. access-error: the collector cannot read the
+        repository. read-error: the last read failed or stopped part way, or the
+        report was in a state this server does not know. With either error an
+        earlier read stays in use.
+      enum: [connecting, connected, access-error, read-error]
     Direction:
       type: string
       enum: [ingress, egress]
@@ -1117,6 +1221,69 @@ components:
   # shop/storefront, data/orders-db, ops/reports and the not yet read
   # ops/alerts.
   examples:
+    LabSources:
+      summary: The lab's applications; ops/alerts cannot be read
+      value:
+        {
+          "items": [
+            {
+              "id": "data/orders-db",
+              "team": "data",
+              "application": "orders-db",
+              "repoURL": "https://github.com/acme/lab",
+              "path": "deploy/orders-db",
+              "targetRevision": "main",
+              "render": "plain",
+              "namespace": "data",
+              "state": "connected", "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e", "readAt": "2026-12-08T09:13:52Z"
+            },
+            {
+              "id": "ops/alerts",
+              "team": "ops",
+              "application": "alerts",
+              "repoURL": "https://github.com/acme/lab",
+              "path": "deploy/alerts",
+              "targetRevision": "main",
+              "render": "plain",
+              "namespace": "ops",
+              "state": "access-error", "reason": "access-denied", "message": "gitcollector: GitHub denied access to the repository"
+            },
+            {
+              "id": "ops/reports",
+              "team": "ops",
+              "application": "reports",
+              "repoURL": "https://github.com/acme/lab",
+              "path": "deploy/reports",
+              "targetRevision": "main",
+              "render": "plain",
+              "namespace": "ops",
+              "state": "connected", "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e", "readAt": "2026-12-08T09:13:52Z"
+            },
+            {
+              "id": "shop/storefront",
+              "team": "shop",
+              "application": "storefront",
+              "repoURL": "https://github.com/acme/lab",
+              "path": "deploy/storefront",
+              "targetRevision": "main",
+              "render": "plain",
+              "namespace": "shop",
+              "state": "connected", "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e", "readAt": "2026-12-08T09:13:52Z"
+            }
+          ]
+        }
+    NoSources:
+      summary: An environment with no applications
+      value: {"items": []}
+    EnvironmentNotFound:
+      value:
+        {
+          "type": "about:blank",
+          "title": "Not Found",
+          "status": 404,
+          "detail": "There is no environment \"staging\".",
+          "code": "environment-not-found"
+        }
     Environments:
       summary: One environment whose newest analysis failed
       value:

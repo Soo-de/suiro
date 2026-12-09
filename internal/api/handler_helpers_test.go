@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -30,6 +31,23 @@ func (l handlerLister) Environments(context.Context) ([]api.Environment, error) 
 	return l.envs, l.err
 }
 
+// handlerSources is a fake SourceLister: err when set, else the items of the
+// environment, else an unknown-environment error.
+type handlerSources struct {
+	items map[string][]api.RegisteredSource
+	err   error
+}
+
+func (s handlerSources) Sources(_ context.Context, env string) ([]api.RegisteredSource, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	if items, ok := s.items[env]; ok {
+		return items, nil
+	}
+	return nil, fmt.Errorf("%w: %q", api.ErrEnvironmentNotFound, env)
+}
+
 // handlerExplainer is a fake Explainer that is never expected to answer.
 type handlerExplainer struct{}
 
@@ -51,6 +69,7 @@ func handlerOptions(s api.AnalysisReader, l api.EnvironmentLister, log io.Writer
 	return api.Options{
 		Analyses:       s,
 		Environments:   l,
+		Sources:        handlerSources{},
 		Explainer:      handlerExplainer{},
 		ExplainTimeout: time.Second,
 		Log:            slog.New(slog.NewTextHandler(log, nil)),

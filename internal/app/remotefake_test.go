@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -102,6 +103,12 @@ func (l fakeRemoteLister) Environments(context.Context) ([]api.Environment, erro
 	return l.environments, l.err
 }
 
+type fakeRemoteSources struct{}
+
+func (fakeRemoteSources) Sources(context.Context, string) ([]api.RegisteredSource, error) {
+	return nil, fmt.Errorf("%w: not served", api.ErrEnvironmentNotFound)
+}
+
 type fakeRemoteExplainer struct{}
 
 func (fakeRemoteExplainer) Explain(context.Context, model.Analysis, model.PathKey) (model.PathDetail, error) {
@@ -126,7 +133,7 @@ func fakeRemoteAPI(t *testing.T, lister api.EnvironmentLister, analyses ...model
 		}
 	}
 	h, err := api.NewHandler(api.Options{
-		Analyses: s, Environments: lister, Explainer: fakeRemoteExplainer{},
+		Analyses: s, Environments: lister, Sources: fakeRemoteSources{}, Explainer: fakeRemoteExplainer{},
 		ExplainTimeout: time.Second, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {
