@@ -1,0 +1,203 @@
+/* eslint-disable react-refresh/only-export-components */
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import { useEffect } from "react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { createQueryClient } from "../src/api/query";
+import { AppProviders } from "../src/app/providers";
+import type { Permissions } from "../src/app/permissions";
+import { AppRoutes } from "../src/app/routes";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Doc = any;
+
+const fixtureFiles = import.meta.glob<{ body: unknown }>("../src/mocks/fixtures/!(index).json", {
+  eager: true,
+  import: "default",
+});
+
+/** A deep copy of a recorded fixture body, ready to be edited by a test. */
+export function fixture(name: string): Doc {
+  const f = fixtureFiles["../src/mocks/fixtures/" + name + ".json"];
+  if (!f) throw new Error("no fixture " + name);
+  return structuredClone(f.body);
+}
+
+export type Reply = { status?: number; body?: unknown; type?: string } | "network";
+export type ReplyFn = Reply | (() => Reply | Promise<Reply>);
+
+export const problem500: Reply = { status: 500, type: "application/problem+json", body: fixture("environments-error") };
+export const notFound404: Reply = {
+  status: 404,
+  type: "application/problem+json",
+  body: { type: "about:blank", title: "Not Found", status: 404, detail: "no such analysis", code: "analysis-not-found" },
+};
+export const text = (status: number, body = "boom"): Reply => ({ status, body, type: "text/plain" });
+
+/** A reply that waits until `release` is called. */
+export function hold(): { reply: () => Promise<Reply>; release: (r?: Reply) => void } {
+  let release!: (r: Reply) => void;
+  const p = new Promise<Reply>((res) => (release = res));
+  return { reply: () => p, release: (r) => release(r ?? {}) };
+}
+
+async function respond(r: ReplyFn): Promise<Response> {
+  const v = typeof r === "function" ? await r() : r;
+  if (v === "network") return HttpResponse.error();
+  const status = v.status ?? 200;
+  if (typeof v.body === "string") {
+    return new HttpResponse(v.body, { status, headers: { "content-type": v.type ?? "text/plain" } });
+  }
+  return new HttpResponse(JSON.stringify(v.body ?? {}), {
+    status,
+    headers: { "content-type": v.type ?? "application/json" },
+  });
+}
+
+/** The mocked server: list reply, per-id analysis replies (an unknown id is a network error) and a request log. */
+export class Api {
+  list: ReplyFn = { body: fixture("environments") };
+  analyses = new Map<number, ReplyFn>();
+  log: string[] = [];
+
+  constructor() {
+    this.reset();
+  }
+  reset(): void {
+    this.list = { body: fixture("environments") };
+    this.analyses = new Map<number, ReplyFn>([
+      [1, { body: fixture("analysis-1") }],
+      [2, { body: fixture("analysis-2") }],
+      [3, { body: fixture("analysis-3") }],
+    ]);
+    this.log = [];
+  }
+  setList(body: unknown): void {
+    this.list = { body };
+  }
+  setAnalysis(id: number, body: Doc): void {
+    this.analyses.set(id, { body });
+  }
+  setAnalysisReply(id: number, r: ReplyFn): void {
+    this.analyses.set(id, r);
+  }
+  listCalls(): number {
+    return this.log.filter((u) => u === "/api/v1/environments").length;
+  }
+  analysisCalls(id?: number): number {
+    return this.log.filter((u) => (id === undefined ? u.startsWith("/api/v1/analyses/") : u === "/api/v1/analyses/" + id)).length;
+  }
+}
+
+/** Starts msw for the file and returns the Api, reset before every test. */
+export function setupApi(): Api {
+  const api = new Api();
+  const server = setupServer(
+    http.get("*/api/v1/environments", ({ request }) => {
+      api.log.push(new URL(request.url).pathname);
+      return respond(api.list);
+    }),
+    http.get("*/api/v1/analyses/:id", ({ request, params }) => {
+      api.log.push(new URL(request.url).pathname);
+      const r = api.analyses.get(Number(params["id"]));
+      return respond(r ?? "network");
+    }),
+  );
+  beforeAll(() => server.listen());
+  beforeEach(() => {
+    localStorage.clear();
+    api.reset();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    setVisibility("visible");
+    server.resetHandlers();
+  });
+  afterAll(() => server.close());
+  return api;
+}
+
+export const nav = { go: (delta: number): void => void delta };
+
+function Probe() {
+  const loc = useLocation();
+  const n = useNavigate();
+  useEffect(() => {
+    nav.go = (d) => void n(d);
+  }, [n]);
+  return <div data-testid="where">{loc.pathname + loc.search}</div>;
+}
+
+export function renderPage(opts: { path?: string; permissions?: Permissions } = {}) {
+  return render(
+    <AppProviders queryClient={createQueryClient()} {...(opts.permissions ? { permissions: opts.permissions } : {})}>
+      <MemoryRouter initialEntries={[opts.path ?? "/environments"]}>
+        <AppRoutes />
+        <Probe />
+      </MemoryRouter>
+    </AppProviders>,
+  );
+}
+
+export const where = (): string => screen.getByTestId("where").textContent ?? "";
+
+export function setVisibility(state: "visible" | "hidden"): void {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+/** Installs fake timers (clock at 12:00 local on 2026-12-09) that leave promises and I/O alone. */
+export function fakeClock(now = new Date(2026, 11, 9, 12, 0, 0)): void {
+  vi.useFakeTimers({ now, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+}
+
+export async function advance(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+/** Retries `fn` until it stops throwing, advancing fake time or waiting real time between tries. */
+export async function until<T>(fn: () => T, maxMs = 3000): Promise<T> {
+  const fake = vi.isFakeTimers();
+  const step = fake ? 100 : 20;
+  let waited = 0;
+  for (;;) {
+    try {
+      return fn();
+    } catch (e) {
+      if (waited >= maxMs) throw e;
+    }
+    await act(async () => {
+      if (fake) await vi.advanceTimersByTimeAsync(step);
+      else await new Promise((r) => setTimeout(r, step));
+    });
+    waited += step;
+  }
+}
+
+export const listEl = (): HTMLElement => screen.getByRole("list", { name: "Environments" });
+export const rows = (): HTMLElement[] => within(listEl()).getAllByRole("listitem");
+
+/** The name shown in a row: the first titled element that is not the time. */
+export function rowName(li: HTMLElement): string {
+  return li.querySelector("[title]:not(time)")?.getAttribute("title") ?? "";
+}
+export const rowNames = (): string[] => rows().map(rowName);
+export const row = (name: string): HTMLElement => {
+  const li = rows().find((r) => rowName(r) === name);
+  if (!li) throw new Error("no row " + name + " in " + rowNames().join(","));
+  return li;
+};
+export const flat = (el: HTMLElement): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+
+export const waitList = (timeout = 5000): Promise<HTMLElement> => until(listEl, timeout);
+export const stripEl = (): HTMLElement => screen.getByRole("status");
+
+export const PENDING_KEY = "suiro.pendingRegistrations";
+export function pend(...entries: { environment: string; createdAt: string; [k: string]: unknown }[]): void {
+  localStorage.setItem(PENDING_KEY, JSON.stringify(entries));
+}
