@@ -62,34 +62,40 @@ describe("stylelint color rule", () => {
 });
 
 describe("eslint color rule", () => {
-  it("rejects a hex string literal", async () => {
-    expect((await script(`export const c = "#fff";\n`)).length).toBeGreaterThan(0);
-  });
+  const rejected = [
+    '"#c00"',
+    '"1px solid #c00"',
+    '"1px solid #000"',
+    '"0 0 0 1px rgb(0 0 0)"',
+    "`${w}px solid #fff`",
+    "`see #add above`",
+    '"#fff"',
+    '"#A1B2C3"',
+    "`rgb(0 0 0)`",
+    '"hsl(0 0% 0%)"',
+  ];
 
-  it("rejects a template literal with a color function", async () => {
-    expect((await script("export const c = `rgb(0 0 0)`;\n")).length).toBeGreaterThan(0);
+  it.each(rejected)("rejects %s with the raw-color rule", async (lit) => {
+    const m = await script(`export const c = ${lit};\n`);
+    expect(m, `${lit} should be rejected`).toHaveLength(1);
+    expect(m[0]!.ruleId).toBe("suiro/no-raw-color");
+    expect(m[0]!.message).toMatch(/tokens\.css/);
   });
 
   it("rejects a color in JSX style", async () => {
-    expect((await script(`export const A = () => <div style={{ color: "#FF2A2A" }} />;\n`)).length).toBeGreaterThan(0);
+    const m = await script(`export const A = () => <div style={{ color: "#FF2A2A" }} />;\n`);
+    expect(m).toHaveLength(1);
+    expect(m[0]!.ruleId).toBe("suiro/no-raw-color");
   });
 
-  it("rejects hsl() in a string", async () => {
-    expect((await script(`export const c = "hsl(0 0% 0%)";\n`)).length).toBeGreaterThan(0);
-  });
-
-  it.each(['"Analysis #123"', '"Rule #1234"'])("accepts non-color text %s", async (lit) => {
+  it.each([
+    '"Analysis #123"',
+    '"Rule #1234"',
+    '"accentColor(x)"',
+    '"color-mix(in srgb, var(--a), var(--b))"',
+    '"var(--text)"',
+    '"color-mix(in srgb, var(--accent) 20%, var(--bg))"',
+  ])("accepts %s", async (lit) => {
     expect(await script(`export const c = ${lit};\n`)).toEqual([]);
-  });
-
-  it.each(['"#fff"', '"#A1B2C3"', "`rgb(0 0 0)`", '"hsl(0 0% 0%)"'])("still rejects %s", async (lit) => {
-    expect((await script(`export const c = ${lit};\n`)).length).toBeGreaterThan(0);
-  });
-
-  it("accepts var() and color-mix over var()", async () => {
-    const m = await script(
-      `export const a = "var(--text)";\nexport const b = "color-mix(in srgb, var(--accent) 20%, var(--bg))";\n`,
-    );
-    expect(m).toEqual([]);
   });
 });

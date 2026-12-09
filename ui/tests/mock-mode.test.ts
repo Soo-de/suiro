@@ -1,5 +1,5 @@
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiGet } from "../src/api/client";
 import { scenarios } from "../src/mocks/handlers";
 
@@ -55,5 +55,21 @@ describe("mock mode answers only what was recorded", () => {
   it("answers a recorded url without a query", async () => {
     const fx = fixtures.find((f) => f.request.url === "/api/v1/analyses/2")!;
     expect(await apiGet("/api/v1/analyses/2")).toEqual(fx.body);
+  });
+});
+
+describe.each(Object.keys(scenarios))("scenario %s: unrecorded requests", (name) => {
+  beforeEach(() => server.resetHandlers(...scenarios[name]!));
+  afterEach(() => server.resetHandlers(...scenarios.default!));
+
+  const unrecorded: [string, string, Record<string, string | number> | undefined][] = [
+    ["a path no fixture recorded", "/api/v1/never-recorded", undefined],
+    ["a recorded path with an extra query key", "/api/v1/analyses/2", { suiro_extra_key: "1" }],
+    ["a paths request with an unrecorded query", "/api/v1/analyses/1/paths", { limit: 7777, extra: "x" }],
+  ];
+
+  it.each(unrecorded)("answers %s with a network error", async (_label, path, query) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await rejection(apiGet(path, query))).toEqual({ kind: "unreachable" });
   });
 });
