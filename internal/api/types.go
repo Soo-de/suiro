@@ -36,6 +36,34 @@ type AnalysisRef struct {
 	CreatedAt time.Time            `json:"createdAt"`
 }
 
+// SourceList is the body of listSources.
+type SourceList struct {
+	// Items are sorted by ID.
+	Items []RegisteredSource `json:"items"`
+}
+
+// RegisteredSource is one registered git application and the read the server
+// holds of it.
+type RegisteredSource struct {
+	ID             model.SourceID   `json:"id"`
+	Team           string           `json:"team"`
+	Application    string           `json:"application"`
+	RepoURL        string           `json:"repoURL"`
+	Path           string           `json:"path"`
+	TargetRevision string           `json:"targetRevision"`
+	Render         model.RenderKind `json:"render"`
+	Namespace      string           `json:"namespace"`
+	// State is how git-collector last reported the source; empty in bundle mode.
+	State model.SourceState `json:"state,omitempty"`
+	// Reason and Message are set only with an error State.
+	Reason  model.ReasonCode `json:"reason,omitempty"`
+	Message string           `json:"message,omitempty"`
+	// Revision and ReadAt belong to the held target-branch read; empty when
+	// none is held.
+	Revision string    `json:"revision,omitempty"`
+	ReadAt   time.Time `json:"readAt,omitzero"`
+}
+
 // AnalysisSummary is the body of getAnalysis: a model.Analysis with its paths
 // counted per group pair instead of listed. The fields it shares with
 // model.Analysis mean what they mean there.
