@@ -6,11 +6,13 @@ import { usePermissions } from "../../app/permissions";
 import { analysisQuery, environmentsQuery } from "../../api/queries";
 import type { AnalysisSummary } from "../../api/types";
 import { formatClock, formatWhen } from "../../lib/time";
+import { removePendingRegistrations, usePendingRegistrations } from "../../registrations/pending";
 import { EnvironmentRow } from "./environment-row";
 import { ClearIcon, RefreshIcon, SearchIcon } from "./icons";
 import {
   FILTERS,
   environmentRow,
+  waitingRow,
   matchesFilter,
   matchesQuery,
   parseFilter,
@@ -81,10 +83,19 @@ export function EnvironmentsPage() {
   }, [answered]);
   if (!shown && answered && (settled || graceOver)) setShown(true);
 
+  const pending = usePendingRegistrations();
   const rows: Row[] = useMemo(() => {
     const byId = new Map(ids.map((id, i) => [id, summaryState(summaries[i]!)]));
-    return (items ?? []).map((env) => environmentRow(env, env.baseline && byId.get(env.baseline.id), now));
-  }, [items, ids, summaries, now]);
+    const listed = (items ?? []).map((env) => environmentRow(env, env.baseline && byId.get(env.baseline.id), now));
+    if (items === undefined) return listed;
+    const names = new Set(items.map((env) => env.name));
+    return [...listed, ...pending.filter((p) => !names.has(p.environment)).map((p) => waitingRow(p, now))];
+  }, [items, ids, summaries, pending, now]);
+
+  // A registration is done waiting once the server's list contains its environment.
+  useEffect(() => {
+    if (items) removePendingRegistrations(items.map((env) => env.name));
+  }, [items, list.dataUpdatedAt]);
 
   const [sortEpoch, setSortEpoch] = useState(0);
   const ordered = useRowOrder(rows, shown, sortEpoch);
@@ -217,7 +228,7 @@ export function EnvironmentsPage() {
               ) : (
                 <ul className="env-list" aria-label="Environments">
                   {visible.map((row) => (
-                    <EnvironmentRow key={row.name} row={row} now={now} onDismiss={() => {}} />
+                    <EnvironmentRow key={row.name} row={row} now={now} onDismiss={(name) => removePendingRegistrations([name])} />
                   ))}
                 </ul>
               )}
