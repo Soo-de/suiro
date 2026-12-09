@@ -1,7 +1,8 @@
 // Package testutil builds test inputs from what a person can read and
 // check: rendered Kubernetes YAML becomes a model.Snapshot the way the
 // renderer publishes one, and a model.Bundle is put together around
-// snapshots. It is imported only from tests.
+// snapshots. WriteRegistrations writes a registrations folder from a
+// shorthand fixture. It is imported only from tests.
 //
 // Expected results come from outside this code. Each test group keeps a
 // testdata/ORACLE.md that names, for every case, where its expected result
