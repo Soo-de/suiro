@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
+import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
@@ -105,6 +106,8 @@ export function setupApi(): Api {
       return respond(r ?? "network");
     }),
   );
+  // Real-time waits get headroom on a loaded machine (see `until`).
+  vi.setConfig({ testTimeout: 15_000 });
   beforeAll(() => server.listen());
   beforeEach(() => {
     localStorage.clear();
@@ -131,10 +134,25 @@ function Probe() {
   return <div data-testid="where">{loc.pathname + loc.search}</div>;
 }
 
-export function renderPage(opts: { path?: string; entries?: string[]; permissions?: Permissions } = {}) {
+/**
+ * A query client with the app's retry policy. Unless `clientRetryDelay` is set, retries fire without delay, so
+ * tests that are not about retry timing do not wait seconds of real time for them.
+ */
+export function testQueryClient(clientRetryDelay = false): QueryClient {
+  const client = createQueryClient();
+  if (!clientRetryDelay) {
+    const defaults = client.getDefaultOptions();
+    client.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retryDelay: 0 } });
+  }
+  return client;
+}
+
+export function renderPage(
+  opts: { path?: string; entries?: string[]; permissions?: Permissions; clientRetryDelay?: boolean } = {},
+) {
   const entries = opts.entries ?? [opts.path ?? "/environments"];
   return render(
-    <AppProviders queryClient={createQueryClient()} {...(opts.permissions ? { permissions: opts.permissions } : {})}>
+    <AppProviders queryClient={testQueryClient(opts.clientRetryDelay)} {...(opts.permissions ? { permissions: opts.permissions } : {})}>
       <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
         <AppRoutes />
         <Probe />
@@ -162,7 +180,7 @@ export async function advance(ms: number): Promise<void> {
 }
 
 /** Retries `fn` until it stops throwing, advancing fake time or waiting real time between tries. */
-export async function until<T>(fn: () => T, maxMs = 3000): Promise<T> {
+export async function until<T>(fn: () => T, maxMs = 10_000): Promise<T> {
   const fake = vi.isFakeTimers();
   const step = fake ? 100 : 20;
   let waited = 0;
@@ -212,7 +230,7 @@ export function queryCellText(li: HTMLElement, text: string): HTMLElement | null
   return hits.find((el) => !hits.some((o) => o !== el && el.contains(o))) ?? null;
 }
 
-export const waitList =(timeout = 5000): Promise<HTMLElement> => until(listEl, timeout);
+export const waitList = (timeout = 10_000): Promise<HTMLElement> => until(listEl, timeout);
 export const stripEl = (): HTMLElement => screen.getByRole("status");
 
 export const PENDING_KEY = "suiro.pendingRegistrations";

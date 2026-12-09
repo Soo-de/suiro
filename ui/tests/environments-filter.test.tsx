@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom/vitest";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { fixture, nav, problem500, renderPage, row, rowNames, until, setupApi, waitList, where } from "./environments-helpers";
+import { fakeClock, fixture, nav, problem500, renderPage, row, rowNames, until, setupApi, waitList, where } from "./environments-helpers";
 import { act } from "react";
 
 const api = setupApi();
@@ -110,13 +110,17 @@ describe("filter", () => {
     expect(where()).toContain("q=k");
   });
 
+  // Request-counting tests run on fake timers so that no poll can fire while they count.
   it("sends no request when a filter changes", async () => {
-    const u = userEvent.setup();
+    fakeClock();
     await show();
     const before = api.log.length;
-    await u.click(btn("Failed"));
-    await u.click(btn("Needs attention"));
-    await u.click(btn("All"));
+    for (const name of ["Failed", "Needs attention", "All"]) {
+      await act(async () => {
+        fireEvent.click(btn(name));
+      });
+    }
+    expect(btn("All")).toHaveAttribute("aria-pressed", "true");
     expect(api.log.length).toBe(before);
   });
 });
@@ -189,11 +193,18 @@ describe("search", () => {
   });
 
   it("sends no request", async () => {
-    const u = userEvent.setup();
+    fakeClock();
     await show();
     const before = api.log.length;
-    await u.type(box(), "kin");
-    await u.keyboard("{Escape}");
+    for (const value of ["k", "ki", "kin"]) {
+      await act(async () => {
+        fireEvent.change(box(), { target: { value } });
+      });
+    }
+    expect(rowNames()).toEqual(["kinds"]);
+    await act(async () => {
+      fireEvent.keyDown(box(), { key: "Escape" });
+    });
     expect(api.log.length).toBe(before);
   });
 });
