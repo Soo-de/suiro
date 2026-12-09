@@ -136,28 +136,13 @@ func TestNewServiceReadsErrors(t *testing.T) {
 			t.Fatal("New succeeded without a ReadStore")
 		}
 	})
-	t.Run("missing file", func(t *testing.T) {
+	t.Run("missing folder", func(t *testing.T) {
 		h := testServiceSetup(t, testServiceYAML())
 		_, err := h.try(func(c *inputs.Config) {
-			c.RegistrationsFile = filepath.Join(t.TempDir(), "absent.yaml")
+			c.RegistrationsDir = filepath.Join(t.TempDir(), "absent")
 		})
 		if !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("error = %v, want one wrapping os.ErrNotExist", err)
-		}
-	})
-	t.Run("invalid file", func(t *testing.T) {
-		h := testServiceSetup(t, "apiVersion: suiro/v1\nkind: Nonsense\n")
-		_, err := h.try()
-		if !errors.Is(err, inputs.ErrInvalidRegistrations) {
-			t.Errorf("error = %v, want one wrapping ErrInvalidRegistrations", err)
-		}
-	})
-	t.Run("aws environment without a Cloud collector", func(t *testing.T) {
-		yaml := fakeLayers(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")), "prod", fakeAWSLayer)
-		h := testServiceSetup(t, yaml)
-		_, err := h.try()
-		if !errors.Is(err, inputs.ErrNoCollector) {
-			t.Errorf("error = %v, want one wrapping ErrNoCollector", err)
 		}
 	})
 }

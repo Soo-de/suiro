@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,19 +25,21 @@ import (
 // testLiveLimits differ from every default, so a default taken by mistake shows.
 var testLiveLimits = model.Limits{Endpoints: 301, Rules: 1999, PrefixesPerEndpoint: 63, PortRangesPerPair: 62, Evaluations: 4999999}
 
-// testLiveConfig is a live-mode server config over a registrations file that
-// holds regs. The address is free but not yet taken.
+// testLiveConfig is a live-mode server config over a registrations folder
+// that holds regs. The address is free but not yet taken.
 func testLiveConfig(t *testing.T, regs string) config.Server {
 	t.Helper()
+	dir := filepath.Join(t.TempDir(), "registrations")
+	testutil.WriteRegistrations(t, dir, regs)
 	return config.Server{
 		HTTPAddr: testServeFreeAddr(t),
 		Live: &config.LiveMode{
-			RegistrationsFile: testLiveWriteFile(t, "registrations.yaml", regs),
-			GitCollectorAddr:  "git-collector:9090",
-			MessageLimit:      64 << 20,
-			Heartbeat:         time.Minute,
-			AnalysisTimeout:   time.Minute,
-			AnalysisLimits:    testLiveLimits,
+			RegistrationsDir: dir,
+			GitCollectorAddr: "git-collector:9090",
+			MessageLimit:     64 << 20,
+			Heartbeat:        time.Minute,
+			AnalysisTimeout:  time.Minute,
+			AnalysisLimits:   testLiveLimits,
 		},
 	}
 }
@@ -218,47 +219,24 @@ func testLiveNeverBinds(t *testing.T, cfg config.Server) error {
 	return err
 }
 
-func TestServeLiveRegistrationsFileMissing(t *testing.T) {
+func TestServeLiveRegistrationsFolderMissing(t *testing.T) {
 	cfg := testLiveConfig(t, "")
-	cfg.Live.RegistrationsFile += ".missing"
+	cfg.Live.RegistrationsDir += ".missing"
 	err := testLiveNeverBinds(t, cfg)
-	if !strings.Contains(err.Error(), cfg.Live.RegistrationsFile) {
-		t.Errorf("error %q does not contain the file's path %q", err, cfg.Live.RegistrationsFile)
-	}
-}
-
-func TestServeLiveRegistrationsFileInvalid(t *testing.T) {
-	err := testLiveNeverBinds(t, testLiveConfig(t, "{[ not yaml\n\t:"))
-	if !errors.Is(err, inputs.ErrInvalidRegistrations) {
-		t.Errorf("error %v, want it to wrap ErrInvalidRegistrations", err)
-	}
-}
-
-func TestServeLiveSourceWithoutCollector(t *testing.T) {
-	const head = "apiVersion: suiro/v1\nkind: Registrations\nenvironments:\n  - name: \"lab\"\n"
-	cases := map[string]string{
-		"cluster": head + "    cluster: {}\n",
-		"aws":     head + "    aws: {region: eu-central-1, vpcID: vpc-0abc, clusterName: lab}\n",
-	}
-	for name, regs := range cases {
-		t.Run(name, func(t *testing.T) {
-			err := testLiveNeverBinds(t, testLiveConfig(t, regs))
-			if !errors.Is(err, inputs.ErrNoCollector) {
-				t.Errorf("error %v, want it to wrap ErrNoCollector", err)
-			}
-		})
+	if !strings.Contains(err.Error(), cfg.Live.RegistrationsDir) {
+		t.Errorf("error %q does not contain the folder's path %q", err, cfg.Live.RegistrationsDir)
 	}
 }
 
 func TestServeLiveProfileFileMissing(t *testing.T) {
 	cfg := testLiveConfig(t, testLiveRegistrations("deploy"))
-	cfg.Live.ClusterProfileFile = cfg.Live.RegistrationsFile + ".profile-missing"
+	cfg.Live.ClusterProfileFile = cfg.Live.RegistrationsDir + ".profile-missing"
 	err := testLiveNeverBinds(t, cfg)
 	if !strings.Contains(err.Error(), cfg.Live.ClusterProfileFile) {
 		t.Errorf("error %q does not name the profile file %q", err, cfg.Live.ClusterProfileFile)
 	}
-	if want := fmt.Sprintf("cluster profile file %q", cfg.Live.ClusterProfileFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "registrations file") {
-		t.Errorf("error %q, want it to contain %s and not registrations file", err, want)
+	if want := fmt.Sprintf("cluster profile file %q", cfg.Live.ClusterProfileFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "registrations folder") {
+		t.Errorf("error %q, want it to contain %s and not registrations folder", err, want)
 	}
 }
 
@@ -272,8 +250,8 @@ func TestServeLiveProfileFileInvalid(t *testing.T) {
 	if !strings.Contains(err.Error(), cfg.Live.ClusterProfileFile) {
 		t.Errorf("error %q does not name the profile file %q", err, cfg.Live.ClusterProfileFile)
 	}
-	if want := fmt.Sprintf("cluster profile file %q", cfg.Live.ClusterProfileFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "registrations file") {
-		t.Errorf("error %q, want it to contain %s and not registrations file", err, want)
+	if want := fmt.Sprintf("cluster profile file %q", cfg.Live.ClusterProfileFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "registrations folder") {
+		t.Errorf("error %q, want it to contain %s and not registrations folder", err, want)
 	}
 }
 
@@ -430,9 +408,7 @@ func TestServeLiveDetailGoneAfterRegistrationChange(t *testing.T) {
 
 	// The source's path changes, so the registration the baseline rests on
 	// is no longer in force once the reload takes effect.
-	if err := os.WriteFile(r.cfg.Live.RegistrationsFile, []byte(testLiveRegistrations("deploy/other")), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testutil.WriteRegistrations(t, r.cfg.Live.RegistrationsDir, testLiveRegistrations("deploy/other"))
 	r.clock.fireUntil(t, inputs.QuietPeriod, "the registrations reload", func() bool {
 		return len(r.log.records(t, "registrations reloaded")) > 0
 	})
@@ -527,32 +503,20 @@ func TestServeLiveProfileFileMissingNamesTheProfile(t *testing.T) {
 	if !strings.Contains(err.Error(), cfg.Live.ClusterProfileFile) {
 		t.Errorf("error %q does not name the profile file %q", err, cfg.Live.ClusterProfileFile)
 	}
-	if want := fmt.Sprintf("cluster profile file %q", cfg.Live.ClusterProfileFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "registrations file") {
-		t.Errorf("error %q, want it to contain %s and not registrations file", err, want)
+	if want := fmt.Sprintf("cluster profile file %q", cfg.Live.ClusterProfileFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "registrations folder") {
+		t.Errorf("error %q, want it to contain %s and not registrations folder", err, want)
 	}
 }
 
-func TestServeLiveRegistrationsFileMissingWithProfile(t *testing.T) {
+func TestServeLiveRegistrationsFolderMissingWithProfile(t *testing.T) {
 	cfg := testLiveConfig(t, "")
 	cfg.Live.ClusterProfileFile = testLiveWriteFile(t, "profile.yaml", "cni: calico\n")
-	cfg.Live.RegistrationsFile = filepath.Join(t.TempDir(), "absent-registrations.yaml")
+	cfg.Live.RegistrationsDir = filepath.Join(t.TempDir(), "absent-registrations")
 	err := testLiveNeverBinds(t, cfg)
-	if !strings.Contains(err.Error(), cfg.Live.RegistrationsFile) {
-		t.Errorf("error %q does not contain the registrations path %q", err, cfg.Live.RegistrationsFile)
+	if !strings.Contains(err.Error(), cfg.Live.RegistrationsDir) {
+		t.Errorf("error %q does not contain the registrations path %q", err, cfg.Live.RegistrationsDir)
 	}
-	if want := fmt.Sprintf("registrations file %q", cfg.Live.RegistrationsFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "cluster profile file") {
-		t.Errorf("error %q, want it to contain %s and not cluster profile file", err, want)
-	}
-}
-
-func TestServeLiveRegistrationsFileInvalidWithProfile(t *testing.T) {
-	cfg := testLiveConfig(t, "{[ not yaml\n\t:")
-	cfg.Live.ClusterProfileFile = testLiveWriteFile(t, "profile.yaml", "cni: calico\n")
-	err := testLiveNeverBinds(t, cfg)
-	if !errors.Is(err, inputs.ErrInvalidRegistrations) {
-		t.Errorf("error %v, want it to wrap ErrInvalidRegistrations", err)
-	}
-	if want := fmt.Sprintf("registrations file %q", cfg.Live.RegistrationsFile); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "cluster profile file") {
+	if want := fmt.Sprintf("registrations folder %q", cfg.Live.RegistrationsDir); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "cluster profile file") {
 		t.Errorf("error %q, want it to contain %s and not cluster profile file", err, want)
 	}
 }

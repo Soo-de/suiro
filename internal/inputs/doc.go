@@ -17,10 +17,11 @@
 // target branch or live state (pull requests are not read yet), fetches that
 // snapshot, checks its key, contract version and digest, and saves it. A
 // source's input problems are computed from the held read and the last
-// status each time View is asked. The registrations file is read again at an
-// interval; changed content comes into force only when it loads and every
-// source has a collector, and a source whose definition changed starts
-// unread.
+// status each time View is asked. The registrations folder is scanned again
+// at an interval; a changed file comes into force only when it loads and
+// every source it adds has a collector, otherwise its last valid version
+// stays. RegistrationFiles holds each file's refusal or left-out reason. A
+// source whose definition changed starts unread.
 //
 // Service wraps Reads with the stores and the analyzer. Rebuild gives a stored
 // done or partial baseline its Bundle back, so core.Analyzer.Explain can
@@ -36,7 +37,7 @@
 // fingerprint is the analysis's; a missing body, a changed registration or
 // limits, or any other difference is ErrNotRebuildable.
 //
-// Service.Run keeps one baseline loop per environment of the file in force.
+// Service.Run keeps one baseline loop per environment in force.
 // A loop runs a baseline once the environment's inputs have stayed unchanged
 // for QuietPeriod; the first one also waits for sources that are still
 // connecting, for at most FirstBaselineWait. It builds the Bundle from what

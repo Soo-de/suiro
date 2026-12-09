@@ -119,23 +119,23 @@ func testServiceAnalyzer(t testing.TB, l model.Limits) core.Analyzer {
 func testServiceSetup(t *testing.T, yaml string) *testServiceHarness {
 	t.Helper()
 	h := &testServiceHarness{
-		path: filepath.Join(t.TempDir(), "registrations.yaml"), yaml: yaml,
+		path: filepath.Join(t.TempDir(), "registrations"), yaml: yaml,
 		git: fakeNewCollector(), clock: &fakeClock{}, reads: fakeNewStore(),
 		analyses: &fakeAnalyses{AnalysisStore: memory.New(time.Now)},
 		analyzer: testServiceAnalyzer(t, testServiceLimits),
 	}
-	fakeWriteFile(t, h.path, yaml)
+	fakeWriteRegistrations(t, h.path, yaml)
 	h.cfg = inputs.Config{
-		RegistrationsFile: h.path,
-		ReloadInterval:    fakeReload,
-		Git:               h.git,
-		Heartbeat:         fakeHeartbeat,
-		ReadStore:         h.reads,
-		AnalysisStore:     h.analyses,
-		Analyzer:          h.analyzer,
-		Limits:            testServiceLimits,
-		AnalysisTimeout:   time.Minute,
-		Clock:             h.clock,
+		RegistrationsDir: h.path,
+		ReloadInterval:   fakeReload,
+		Git:              h.git,
+		Heartbeat:        fakeHeartbeat,
+		ReadStore:        h.reads,
+		AnalysisStore:    h.analyses,
+		Analyzer:         h.analyzer,
+		Limits:           testServiceLimits,
+		AnalysisTimeout:  time.Minute,
+		Clock:            h.clock,
 	}
 	t.Cleanup(h.git.shutdown)
 	return h
@@ -164,6 +164,6 @@ func (h *testServiceHarness) try(mods ...func(*inputs.Config)) (*inputs.Service,
 func (h *testServiceHarness) reopen(t *testing.T, yaml string, mods ...func(*inputs.Config)) *inputs.Service {
 	t.Helper()
 	h.yaml = yaml
-	fakeWriteFile(t, h.path, yaml)
+	fakeWriteRegistrations(t, h.path, yaml)
 	return h.open(t, mods...)
 }

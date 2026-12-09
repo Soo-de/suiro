@@ -10,7 +10,7 @@ import (
 
 func testLiveBase(extra map[string]string) map[string]string {
 	m := map[string]string{
-		"SUIRO_REGISTRATIONS_FILE": "/etc/suiro/registrations.yaml",
+		"SUIRO_REGISTRATIONS_DIR":  "/etc/suiro/registrations",
 		"SUIRO_GIT_COLLECTOR_ADDR": "git-collector:9090",
 	}
 	for k, v := range extra {
@@ -25,8 +25,8 @@ func TestLoadServerLiveNoMode(t *testing.T) {
 		env  map[string]string
 	}{
 		{"unset", nil},
-		{"empty", map[string]string{"SUIRO_REGISTRATIONS_FILE": ""}},
-		{"blank", map[string]string{"SUIRO_REGISTRATIONS_FILE": " \t "}},
+		{"empty", map[string]string{"SUIRO_REGISTRATIONS_DIR": ""}},
+		{"blank", map[string]string{"SUIRO_REGISTRATIONS_DIR": " \t "}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -43,7 +43,7 @@ func TestLoadServerLiveNoMode(t *testing.T) {
 
 func TestLoadServerLiveDefaults(t *testing.T) {
 	got, err := LoadServer(envOf(map[string]string{
-		"SUIRO_REGISTRATIONS_FILE": "  /etc/suiro/registrations.yaml ",
+		"SUIRO_REGISTRATIONS_DIR":  "  /etc/suiro/registrations ",
 		"SUIRO_GIT_COLLECTOR_ADDR": " git-collector:9090 ",
 	}))
 	if err != nil {
@@ -53,7 +53,7 @@ func TestLoadServerLiveDefaults(t *testing.T) {
 		t.Fatal("Live is nil")
 	}
 	want := LiveMode{
-		RegistrationsFile:  "/etc/suiro/registrations.yaml",
+		RegistrationsDir:   "/etc/suiro/registrations",
 		GitCollectorAddr:   "git-collector:9090",
 		ClusterProfileFile: "",
 		MessageLimit:       64 << 20,
@@ -85,7 +85,7 @@ func TestLoadServerLiveKeys(t *testing.T) {
 		t.Fatalf("LoadServer: %v", err)
 	}
 	want := LiveMode{
-		RegistrationsFile:  "/etc/suiro/registrations.yaml",
+		RegistrationsDir:   "/etc/suiro/registrations",
 		GitCollectorAddr:   "git-collector:9090",
 		ClusterProfileFile: "/etc/suiro/profile.yaml",
 		MessageLimit:       8 << 20,
@@ -128,9 +128,9 @@ func TestLoadServerLiveErrors(t *testing.T) {
 		env  map[string]string
 		keys []string
 	}{
-		{"git addr unset", map[string]string{"SUIRO_REGISTRATIONS_FILE": "/r.yaml"}, []string{"SUIRO_GIT_COLLECTOR_ADDR"}},
-		{"git addr blank", map[string]string{"SUIRO_REGISTRATIONS_FILE": "/r.yaml", "SUIRO_GIT_COLLECTOR_ADDR": "  "}, []string{"SUIRO_GIT_COLLECTOR_ADDR"}},
-		{"both modes", testLiveBase(map[string]string{"SUIRO_BUNDLE_DIR": "/b"}), []string{"SUIRO_BUNDLE_DIR", "SUIRO_REGISTRATIONS_FILE"}},
+		{"git addr unset", map[string]string{"SUIRO_REGISTRATIONS_DIR": "/r.yaml"}, []string{"SUIRO_GIT_COLLECTOR_ADDR"}},
+		{"git addr blank", map[string]string{"SUIRO_REGISTRATIONS_DIR": "/r.yaml", "SUIRO_GIT_COLLECTOR_ADDR": "  "}, []string{"SUIRO_GIT_COLLECTOR_ADDR"}},
+		{"both modes", testLiveBase(map[string]string{"SUIRO_BUNDLE_DIR": "/b"}), []string{"SUIRO_BUNDLE_DIR", "SUIRO_REGISTRATIONS_DIR"}},
 	}
 	for _, key := range []string{
 		"SUIRO_ANALYSIS_ENDPOINT_LIMIT", "SUIRO_ANALYSIS_RULE_LIMIT",

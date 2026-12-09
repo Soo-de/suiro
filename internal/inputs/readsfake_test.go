@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -519,16 +518,10 @@ const (
 	fakeClusterLayer = "    cluster: {}\n"
 )
 
-// fakeWriteFile replaces the file at path in one step.
-func fakeWriteFile(t *testing.T, path, content string) {
+// fakeWriteRegistrations makes dir the registrations folder of fixture.
+func fakeWriteRegistrations(t *testing.T, dir, fixture string) {
 	t.Helper()
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		t.Fatal(err)
-	}
+	testutil.WriteRegistrations(t, dir, fixture)
 }
 
 // testReadsHarness is one Reads with everything around it faked.
@@ -552,21 +545,21 @@ type testReadsHarness struct {
 func testReadsSetup(t *testing.T, yaml string) *testReadsHarness {
 	t.Helper()
 	h := &testReadsHarness{
-		path: filepath.Join(t.TempDir(), "registrations.yaml"),
+		path: filepath.Join(t.TempDir(), "registrations"),
 		git:  fakeNewCollector(), cloud: fakeNewCollector(),
 		clock: &fakeClock{}, logs: &fakeLogs{}, store: fakeNewStore(), changed: &fakeChanged{},
 	}
-	fakeWriteFile(t, h.path, yaml)
+	fakeWriteRegistrations(t, h.path, yaml)
 	h.cfg = inputs.ReadsConfig{
-		RegistrationsFile: h.path,
-		ReloadInterval:    fakeReload,
-		Git:               h.git,
-		Cloud:             h.cloud,
-		Heartbeat:         fakeHeartbeat,
-		Store:             h.store,
-		Changed:           h.changed.changed,
-		Log:               h.logs.logger(),
-		Clock:             h.clock,
+		RegistrationsDir: h.path,
+		ReloadInterval:   fakeReload,
+		Git:              h.git,
+		Cloud:            h.cloud,
+		Heartbeat:        fakeHeartbeat,
+		Store:            h.store,
+		Changed:          h.changed.changed,
+		Log:              h.logs.logger(),
+		Clock:            h.clock,
 	}
 	return h
 }

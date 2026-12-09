@@ -20,7 +20,7 @@ var ErrNotImplemented = errors.New("not implemented yet")
 
 // RunServer runs the user-facing server: HTTP/JSON API, embedded UI, analysis.
 // In bundle mode it listens only after every bundle is analyzed; in live mode
-// once the registrations file is loaded, and it runs the inputs Service beside
+// once the registrations folder is loaded, and it runs the inputs Service beside
 // the HTTP API. It returns ErrServerMode unless exactly one mode is set,
 // errors before listening when a mode cannot be built, and returns nil once
 // ctx is done.

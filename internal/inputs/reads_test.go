@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/inputs"
@@ -88,62 +87,6 @@ func TestNewReadsOptionalConfig(t *testing.T) {
 	h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
 }
 
-func TestNewReadsNoCollector(t *testing.T) {
-	two := testRegistrations([]string{"dev", "prod"}, fakeApp("b", "prod"), fakeApp("a", "dev"))
-	cloud := testRegistrations([]string{"prod", "dev"}, fakeApp("a", "prod"))
-	cloud = fakeLayers(t, cloud, "prod", fakeAWSLayer+fakeClusterLayer)
-	cloud = fakeLayers(t, cloud, "dev", fakeAWSLayer)
-
-	tests := []struct {
-		name         string
-		yaml         string
-		noGit, noCld bool
-		want         []string // IDs the error names, in order; nil = accepted
-	}{
-		{"aws and cluster without cloud", cloud, false, true, []string{"aws/dev", "aws/prod", "cluster/prod"}},
-		{"aws and cluster with cloud", cloud, false, false, nil},
-		{"cluster only without cloud", fakeLayers(t, testRegistrations([]string{"prod"}), "prod", fakeClusterLayer),
-			false, true, []string{"cluster/prod"}},
-		{"git without git", two, true, false, []string{"t/a", "t/b"}},
-		{"git with git", two, false, true, nil},
-		{"cloud sources without git", fakeLayers(t, testRegistrations([]string{"prod"}), "prod", fakeAWSLayer),
-			true, false, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := testReadsSetup(t, tt.yaml)
-			if tt.noGit {
-				h.cfg.Git = nil
-			}
-			if tt.noCld {
-				h.cfg.Cloud = nil
-			}
-			r, err := inputs.NewReads(context.Background(), h.cfg)
-			if tt.want == nil {
-				if err != nil {
-					t.Fatalf("NewReads: %v", err)
-				}
-				return
-			}
-			if !errors.Is(err, inputs.ErrNoCollector) {
-				t.Fatalf("error = %v, want one matching ErrNoCollector", err)
-			}
-			if r != nil {
-				t.Errorf("a refused file still returned Reads")
-			}
-			last := -1
-			for _, id := range tt.want {
-				at := strings.Index(err.Error(), id)
-				if at < 0 || at < last {
-					t.Errorf("error does not name %q in sorted order: %v", tt.want, err)
-					break
-				}
-				last = at
-			}
-		})
-	}
-}
-
 func TestNewReadsErrors(t *testing.T) {
 	good := testRegistrations([]string{"prod"}, fakeApp("a", "prod"))
 	tests := []struct {
@@ -152,13 +95,10 @@ func TestNewReadsErrors(t *testing.T) {
 		edit func(*inputs.ReadsConfig)
 		is   error // nil = any error
 	}{
-		{"invalid file", "kind: Nonsense\n", nil, inputs.ErrInvalidRegistrations},
-		{"empty file", "", nil, inputs.ErrInvalidRegistrations},
-		{"oversized file", good + "#" + strings.Repeat("x", 1<<20) + "\n", nil, inputs.ErrInvalidRegistrations},
-		{"missing file", good, func(c *inputs.ReadsConfig) {
-			c.RegistrationsFile = filepath.Join(filepath.Dir(c.RegistrationsFile), "absent.yaml")
+		{"missing folder", good, func(c *inputs.ReadsConfig) {
+			c.RegistrationsDir = filepath.Join(filepath.Dir(c.RegistrationsDir), "absent")
 		}, os.ErrNotExist},
-		{"empty path", good, func(c *inputs.ReadsConfig) { c.RegistrationsFile = "" }, nil},
+		{"empty path", good, func(c *inputs.ReadsConfig) { c.RegistrationsDir = "" }, nil},
 		{"zero reload interval", good, func(c *inputs.ReadsConfig) { c.ReloadInterval = 0 }, nil},
 		{"negative reload interval", good, func(c *inputs.ReadsConfig) { c.ReloadInterval = -1 }, nil},
 		{"zero heartbeat", good, func(c *inputs.ReadsConfig) { c.Heartbeat = 0 }, nil},

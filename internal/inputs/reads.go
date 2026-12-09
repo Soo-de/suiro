@@ -3,13 +3,13 @@ package inputs
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -21,18 +21,14 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 )
 
-// ErrNoCollector is wrapped when a registrations file has a source that no
-// configured collector reads.
-var ErrNoCollector = errors.New("inputs: no collector for the file's sources")
-
 // ReadsConfig is what NewReads builds a Reads from.
 type ReadsConfig struct {
-	RegistrationsFile string        // path; required
-	ReloadInterval    time.Duration // > 0; how often the file is read and hashed
-	Git               rpc.Collector // reads git sources; nil = no git-collector address
-	Cloud             rpc.Collector // reads aws and cluster sources; nil = no cloud-collector address
-	Heartbeat         time.Duration // the collectors' heartbeat interval; > 0
-	Store             store.ReadStore
+	RegistrationsDir string        // path of the registrations folder; required
+	ReloadInterval   time.Duration // > 0; how often the folder is scanned
+	Git              rpc.Collector // reads git sources; nil = no git-collector address
+	Cloud            rpc.Collector // reads aws and cluster sources; nil = no cloud-collector address
+	Heartbeat        time.Duration // the collectors' heartbeat interval; > 0
+	Store            store.ReadStore
 	// Profiles is the admin profile by environment; only KeptTagKeys are
 	// used, for the aws source. A missing environment counts as zero.
 	Profiles map[string]model.ClusterProfile
@@ -50,7 +46,8 @@ type ReadsConfig struct {
 // concurrent use.
 type Reads struct {
 	// Set by NewReads and not changed after.
-	file       string
+	dir        string
+	fsys       fs.FS
 	interval   time.Duration
 	heartbeat  time.Duration
 	collectors [collectorCount]rpc.Collector
@@ -62,13 +59,16 @@ type Reads struct {
 
 	running atomic.Bool
 
+	// folder keeps the registration files across scans; only NewReads and
+	// then reloadLoop touch it.
+	folder *registrationFolder
+
 	// mu guards the fields below and the entries they hold. It is never held
-	// across a collector call, a store call, a file read, a log call or
-	// changed.
+	// across a collector call, a store call, a scan, a file read, a log call
+	// or changed.
 	mu      sync.Mutex
-	regs    *Registrations
-	hash    [sha256.Size]byte  // of the file in force
-	refused *[sha256.Size]byte // of the content last refused; nil after a reload
+	regs    *Registrations     // the records in force
+	files   []RegistrationFile // of the last scan, sorted by Path
 	entries map[model.SourceID]*sourceEntry
 	watches [collectorCount]watchState
 }
@@ -111,44 +111,50 @@ type SourceView struct {
 	ReadAt   time.Time
 }
 
-// NewReads loads the registrations file and the stored reads of its sources.
-// It starts nothing and does not call Changed. It errors on an invalid config
-// (empty path, ReloadInterval or Heartbeat <= 0, nil Store), an unreadable
-// file (wrapping the os error), an invalid file (wrapping
-// ErrInvalidRegistrations), a file with a source no collector reads (wrapping
-// ErrNoCollector) and a store failure other than a missing read.
+// NewReads scans the registrations folder and loads the stored reads of the
+// sources in force. It starts nothing and does not call Changed. A file that
+// is invalid, or has a source no collector reads, is refused and logged
+// without failing the start. It errors on an invalid config (empty path,
+// ReloadInterval or Heartbeat <= 0, nil Store), a folder that cannot be read
+// whole (wrapping the fs error) and a store failure other than a missing
+// read.
 func NewReads(ctx context.Context, c ReadsConfig) (*Reads, error) {
 	r, err := newReads(c)
 	if err != nil {
 		return nil, err
 	}
-	data, err := readRegistrations(r.file)
+	scanned, err := scanRegistrations(r.fsys)
 	if err != nil {
-		return nil, fmt.Errorf("inputs: read the registrations file: %w", err)
+		return nil, fmt.Errorf("inputs: read the registrations folder: %w", err)
 	}
-	loaded, err := r.load(data)
+	regs, events, err := r.folder.update(scanned)
 	if err != nil {
 		return nil, err
 	}
-	r.regs, r.hash = loaded.regs, sha256.Sum256(data)
-	for _, src := range loaded.sources {
+	r.logEvents(events)
+	sources, err := r.sourcesOf(regs)
+	if err != nil {
+		return nil, err
+	}
+	r.regs, r.files = regs, r.folder.list()
+	for _, src := range sources {
 		r.entries[src.ID] = &sourceEntry{src: src}
 	}
-	for col, list := range watchLists(loaded.sources) {
+	for col, list := range watchLists(sources) {
 		r.watches[col] = watchState{list: list, wake: make(chan struct{}, 1)}
 	}
 	if err := r.holdStored(ctx); err != nil {
 		return nil, err
 	}
-	r.log.Info("registrations loaded", "file", r.file)
+	r.log.Info("registrations loaded", "dir", r.dir)
 	return r, nil
 }
 
 // newReads checks c and returns a Reads with no registrations yet.
 func newReads(c ReadsConfig) (*Reads, error) {
 	switch {
-	case c.RegistrationsFile == "":
-		return nil, errors.New("inputs: no registrations file is named")
+	case c.RegistrationsDir == "":
+		return nil, errors.New("inputs: no registrations folder is named")
 	case c.ReloadInterval <= 0:
 		return nil, fmt.Errorf("inputs: reload interval %v is not positive", c.ReloadInterval)
 	case c.Heartbeat <= 0:
@@ -157,7 +163,8 @@ func newReads(c ReadsConfig) (*Reads, error) {
 		return nil, errors.New("inputs: no read store")
 	}
 	r := &Reads{
-		file:       c.RegistrationsFile,
+		dir:        c.RegistrationsDir,
+		fsys:       os.DirFS(c.RegistrationsDir),
 		interval:   c.ReloadInterval,
 		heartbeat:  c.Heartbeat,
 		collectors: [collectorCount]rpc.Collector{gitCollector: c.Git, cloudCollector: c.Cloud},
@@ -171,54 +178,56 @@ func newReads(c ReadsConfig) (*Reads, error) {
 	if r.clock == nil {
 		r.clock = systemClock{}
 	}
+	r.folder = newRegistrationFolder(r.acceptSources)
 	return r, nil
 }
 
-// readRegistrations reads file, no further than one byte past what
-// LoadRegistrations accepts.
-func readRegistrations(file string) ([]byte, error) {
-	f, err := os.Open(file) //nolint:gosec // the server's configuration names the file
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, maxYAMLBytes+1))
-}
-
-// loadedFile is a registrations file that loaded and has a collector for
-// every source.
-type loadedFile struct {
-	regs    *Registrations
-	sources []model.Source // of every environment, sorted by ID
-}
-
-// load errors, wrapping ErrInvalidRegistrations or ErrNoCollector, on content
-// that must not come into force.
-func (r *Reads) load(data []byte) (loadedFile, error) {
-	regs, err := LoadRegistrations(data)
-	if err != nil {
-		return loadedFile{}, err
-	}
-	var sources []model.Source
-	for _, env := range regs.Environments() {
-		list, err := regs.Sources(env, r.profiles[env])
-		if err != nil {
-			return loadedFile{}, err
-		}
-		sources = append(sources, list...)
-	}
-	slices.SortFunc(sources, func(a, b model.Source) int { return cmp.Compare(a.ID, b.ID) })
-
+// acceptSources refuses a record with a source no configured collector reads.
+func (r *Reads) acceptSources(g registration) error {
 	var unread []string
-	for _, src := range sources {
+	for _, src := range g.sources() {
 		if r.collectors[collectorOf(src.Kind)] == nil {
 			unread = append(unread, string(src.ID))
 		}
 	}
 	if len(unread) > 0 {
-		return loadedFile{}, fmt.Errorf("%w: %s", ErrNoCollector, strings.Join(unread, ", "))
+		return fmt.Errorf("no collector reads %s", strings.Join(unread, ", "))
 	}
-	return loadedFile{regs: regs, sources: sources}, nil
+	return nil
+}
+
+// sourcesOf returns the sources of every environment of regs, sorted by ID.
+func (r *Reads) sourcesOf(regs *Registrations) ([]model.Source, error) {
+	var sources []model.Source
+	for _, env := range regs.Environments() {
+		list, err := regs.Sources(env, r.profiles[env])
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, list...)
+	}
+	slices.SortFunc(sources, func(a, b model.Source) int { return cmp.Compare(a.ID, b.ID) })
+	return sources, nil
+}
+
+// logEvents logs each new refusal and left-out reason of a scan.
+func (r *Reads) logEvents(events []folderEvent) {
+	for _, e := range events {
+		file := filepath.Join(r.dir, filepath.FromSlash(e.path))
+		if e.refused {
+			r.log.Error("registration file refused", "file", file, "err", e.text)
+		} else {
+			r.log.Error("registration left out", "file", file, "reason", e.text)
+		}
+	}
+}
+
+// RegistrationFiles returns every registration file of the last scan, sorted
+// by Path. The slice is the caller's own.
+func (r *Reads) RegistrationFiles() []RegistrationFile {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.files)
 }
 
 // holdStored takes the latest stored target-branch read of every registered
@@ -252,9 +261,9 @@ func (r *Reads) holdStored(ctx context.Context) error {
 	return nil
 }
 
-// Run watches the collectors and reloads the registrations file until ctx is
-// done, then returns nil once everything it started has returned. It errors
-// when called a second time.
+// Run watches the collectors and rescans the registrations folder until ctx
+// is done, then returns nil once everything it started has returned. It
+// errors when called a second time.
 func (r *Reads) Run(ctx context.Context) error {
 	if !r.running.CompareAndSwap(false, true) {
 		return errors.New("inputs: Reads.Run called twice")
@@ -270,7 +279,7 @@ func (r *Reads) Run(ctx context.Context) error {
 	return nil
 }
 
-// Environments returns the environments of the file in force, sorted.
+// Environments returns the environments in force, sorted.
 func (r *Reads) Environments() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -278,7 +287,7 @@ func (r *Reads) Environments() []string {
 }
 
 // View returns what is held of environment. It errors, wrapping
-// ErrUnknownEnvironment, on one the file in force does not declare.
+// ErrUnknownEnvironment, on one that is not in force.
 func (r *Reads) View(environment string) (View, error) {
 	v, err := r.view(environment)
 	if err != nil {

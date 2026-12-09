@@ -393,7 +393,7 @@ func TestLiveStoreClosedAtShutdown(t *testing.T) {
 // table shows that it had opened, without which a count of zero says nothing.
 func TestLiveStoreClosedAfterAFailedStart(t *testing.T) {
 	for name, spoil := range map[string]func(*testing.T, *config.Server){
-		"registrations file missing": func(_ *testing.T, c *config.Server) { c.Live.RegistrationsFile += ".missing" },
+		"registrations folder missing": func(_ *testing.T, c *config.Server) { c.Live.RegistrationsDir += ".missing" },
 		// Listening is the one step the contract puts after the store.
 		"address in use": func(t *testing.T, c *config.Server) {
 			taken := testServeListen(t, "127.0.0.1:0")

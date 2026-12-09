@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -34,7 +35,7 @@ func (r *testReadsReloader) tick(t *testing.T) {
 
 func (r *testReadsReloader) write(t *testing.T, content string) {
 	t.Helper()
-	fakeWriteFile(t, r.h.path, content)
+	fakeWriteRegistrations(t, r.h.path, content)
 	r.tick(t)
 }
 
@@ -97,10 +98,21 @@ func TestReadsReloadSameSources(t *testing.T) {
 	r := testReadsReload(t, h)
 	h.changed.take()
 
-	r.write(t, "# a new comment\n"+yaml)
+	app := filepath.Join(h.path, "applications", "t", "a.yaml")
+	data, err := os.ReadFile(app) //nolint:gosec // a file of the test's own folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app, append([]byte("# a new comment\n"), data...), 0o600); err != nil { //nolint:gosec // as above
+		t.Fatal(err)
+	}
+	r.tick(t)
 
-	if got := h.changed.take(); !slices.Equal(got, []string{"prod"}) {
-		t.Errorf("Changed(%q), want prod once", got)
+	if got := h.changed.take(); len(got) != 0 {
+		t.Errorf("Changed(%q), want no call", got)
+	}
+	if got := h.logs.named("registrations reloaded"); len(got) != 0 {
+		t.Errorf("reload logged for a comment edit: %v", got)
 	}
 	h.git.noWatch(t)
 	if got := h.source(t, "prod", "t/a"); got.Digest != held.Digest || got.State != model.SourceConnected {
@@ -309,75 +321,6 @@ func TestReadsReloadRemovesEnvironment(t *testing.T) {
 	}
 }
 
-// testReadsRefused requires one more refusal, logged with its reason.
-func testReadsRefused(t *testing.T, h *testReadsHarness, n int, reason string) {
-	t.Helper()
-	got := h.logs.named("registrations file refused")
-	if len(got) != n || len(h.logs.at(slog.LevelError)) != n {
-		t.Fatalf("refusals logged: %v, Errors: %v, want %d", got, h.logs.at(slog.LevelError), n)
-	}
-	last := got[n-1]
-	if last.level != slog.LevelError || last.attrs["file"] != h.path {
-		t.Errorf("record = %v, want an Error naming %s", last, h.path)
-	}
-	fakeContains(t, last.attrs["err"], reason)
-}
-
-func TestReadsReloadInvalid(t *testing.T) {
-	good := testReadsProd(fakeApp("a", "prod"))
-	h := testReadsSetup(t, good)
-	h.start(t)
-	r := testReadsReload(t, h)
-	loadError := func(content string) string {
-		_, err := inputs.LoadRegistrations([]byte(content))
-		if !errors.Is(err, inputs.ErrInvalidRegistrations) {
-			t.Fatalf("fixture is not invalid: %v", err)
-		}
-		return err.Error()
-	}
-	bad := testReplace(t, good, "render: plain", "render: jsonnet")
-
-	r.write(t, bad)
-	testReadsRefused(t, h, 1, loadError(bad))
-	r.tick(t)
-	r.write(t, bad)
-	testReadsRefused(t, h, 1, loadError(bad))
-	testReadsUnchanged(t, h)
-
-	// The content in force again is nothing new.
-	r.write(t, good)
-	testReadsUnchanged(t, h)
-
-	other := "kind: Nonsense\n"
-	r.write(t, other)
-	testReadsRefused(t, h, 2, loadError(other))
-	testReadsUnchanged(t, h)
-
-	r.write(t, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
-	if got := h.git.nextWatch(t).ids(); !slices.Equal(got, []model.SourceID{"t/a", "t/b"}) {
-		t.Errorf("git list = %q", got)
-	}
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a", "t/b"}) {
-		t.Errorf("View sources = %q", got)
-	}
-}
-
-func TestReadsReloadNoCollector(t *testing.T) {
-	good := testReadsProd(fakeApp("a", "prod"))
-	h := testReadsSetup(t, good)
-	h.cfg.Cloud = nil
-	h.start(t)
-	r := testReadsReload(t, h)
-	withAWS := fakeLayers(t, testRegistrations([]string{"prod", "net"}, fakeApp("a", "prod")), "net", fakeAWSLayer)
-
-	r.write(t, withAWS)
-	testReadsRefused(t, h, 1, inputs.ErrNoCollector.Error())
-	r.tick(t)
-	testReadsRefused(t, h, 1, "aws/net")
-	testReadsUnchanged(t, h)
-	h.cloud.noWatch(t)
-}
-
 func TestReadsReloadUnreadable(t *testing.T) {
 	good := testReadsProd(fakeApp("a", "prod"))
 	h := testReadsSetup(t, good)
@@ -385,7 +328,7 @@ func TestReadsReloadUnreadable(t *testing.T) {
 	r := testReadsReload(t, h)
 	remove := func() {
 		t.Helper()
-		if err := os.Remove(h.path); err != nil {
+		if err := os.RemoveAll(h.path); err != nil {
 			t.Fatal(err)
 		}
 		r.tick(t)
@@ -394,13 +337,13 @@ func TestReadsReloadUnreadable(t *testing.T) {
 	}
 	warned := func(n int) {
 		t.Helper()
-		got := h.logs.named("registrations file unreadable")
+		got := h.logs.named("registrations folder unreadable")
 		if len(got) != n {
 			t.Fatalf("unreadable records = %v, want %d", got, n)
 		}
 		for _, rec := range got {
-			if rec.level != slog.LevelWarn || rec.attrs["file"] != h.path || rec.attrs["err"] == "" {
-				t.Errorf("record = %v, want a Warn with file and err", rec)
+			if rec.level != slog.LevelWarn || rec.attrs["dir"] != h.path || rec.attrs["err"] == "" {
+				t.Errorf("record = %v, want a Warn with dir and err", rec)
 			}
 		}
 	}
@@ -427,7 +370,7 @@ func TestReadsReloadStops(t *testing.T) {
 	h.start(t)
 	r := testReadsReload(t, h)
 	h.stop(t)
-	fakeWriteFile(t, h.path, testReadsProd(fakeApp("b", "prod")))
+	fakeWriteRegistrations(t, h.path, testReadsProd(fakeApp("b", "prod")))
 	r.tm.fire()
 	h.git.noWatch(t)
 	if got := h.changed.all(); len(got) != 0 {
@@ -501,7 +444,7 @@ func TestReadsReloadStopsSilently(t *testing.T) {
 	h.logs.mu.Unlock()
 	h.changed.take()
 
-	fakeWriteFile(t, h.path, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
+	fakeWriteRegistrations(t, h.path, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
 	r.tm.fire()
 	h.git.noWatch(t)
 
@@ -516,26 +459,6 @@ func TestReadsReloadStopsSilently(t *testing.T) {
 	}
 	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a"}) {
 		t.Errorf("View sources = %q; no reload may happen after Run returned", got)
-	}
-}
-
-func TestReadsReloadRefusedAgainAfterAnotherContent(t *testing.T) {
-	good := testReadsProd(fakeApp("a", "prod"))
-	h := testReadsSetup(t, good)
-	h.start(t)
-	r := testReadsReload(t, h)
-	bad := testReplace(t, good, "render: plain", "render: jsonnet")
-	next := testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod"))
-
-	r.write(t, bad)
-	testReadsRefused(t, h, 1, "")
-	r.write(t, next)
-	h.git.nextWatch(t)
-	r.write(t, bad)
-
-	testReadsRefused(t, h, 2, "")
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a", "t/b"}) {
-		t.Errorf("View sources = %q, want the applied content kept", got)
 	}
 }
 
@@ -633,7 +556,7 @@ func TestReadsReloadInFlightJoinedByRun(t *testing.T) {
 	}
 	h.changed.mu.Unlock()
 
-	fakeWriteFile(t, h.path, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
+	fakeWriteRegistrations(t, h.path, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
 	r.tm.fire()
 	fakeAwait(t, entered, "Changed of the applied reload")
 	h.cancel()

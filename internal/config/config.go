@@ -34,14 +34,14 @@ type Server struct {
 	// BundleDir, when set, makes the server analyze the bundle files in this
 	// directory at startup and serve the API from them (bundle mode).
 	BundleDir string
-	// Live is set in live mode, when SUIRO_REGISTRATIONS_FILE is; nil otherwise.
+	// Live is set in live mode, when SUIRO_REGISTRATIONS_DIR is; nil otherwise.
 	Live *LiveMode
 }
 
 // LiveMode configures the server's live mode: it watches the collectors and
 // analyzes what they read.
 type LiveMode struct {
-	RegistrationsFile  string        // path of the mounted registrations file
+	RegistrationsDir   string        // path of the mounted registrations folder
 	GitCollectorAddr   string        // host:port
 	ClusterProfileFile string        // path of the mounted cluster profile; "" = none
 	MessageLimit       int           // bytes; must match the collectors'
@@ -180,12 +180,12 @@ func LoadServer(env Lookup) (Server, error) {
 		HTTPAddr:  get(env, "SUIRO_HTTP_ADDR", defaultHTTPAddr),
 		BundleDir: get(env, "SUIRO_BUNDLE_DIR", ""),
 	}
-	registrations := get(env, "SUIRO_REGISTRATIONS_FILE", "")
+	registrations := get(env, "SUIRO_REGISTRATIONS_DIR", "")
 	if registrations == "" {
 		return out, nil
 	}
 	if out.BundleDir != "" {
-		return Server{}, errors.New("SUIRO_BUNDLE_DIR and SUIRO_REGISTRATIONS_FILE: set one, not both")
+		return Server{}, errors.New("SUIRO_BUNDLE_DIR and SUIRO_REGISTRATIONS_DIR: set one, not both")
 	}
 	if out.Live, err = loadLiveMode(env, registrations); err != nil {
 		return Server{}, err
@@ -193,10 +193,10 @@ func LoadServer(env Lookup) (Server, error) {
 	return out, nil
 }
 
-// loadLiveMode reads the live-mode keys; registrations is the file already read.
+// loadLiveMode reads the live-mode keys; registrations is the folder already read.
 func loadLiveMode(env Lookup, registrations string) (*LiveMode, error) {
 	live := &LiveMode{
-		RegistrationsFile:  registrations,
+		RegistrationsDir:   registrations,
 		ClusterProfileFile: get(env, "SUIRO_CLUSTER_PROFILE_FILE", ""),
 		DatabaseURL:        get(env, "SUIRO_DATABASE_URL", ""),
 	}

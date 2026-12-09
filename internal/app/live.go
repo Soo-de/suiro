@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"time"
 
@@ -24,9 +25,9 @@ import (
 
 // ErrServerMode is returned by RunServer unless exactly one of bundle mode
 // and live mode is set.
-var ErrServerMode = errors.New("server: set exactly one of SUIRO_BUNDLE_DIR (bundle mode) and SUIRO_REGISTRATIONS_FILE (live mode)")
+var ErrServerMode = errors.New("server: set exactly one of SUIRO_BUNDLE_DIR (bundle mode) and SUIRO_REGISTRATIONS_DIR (live mode)")
 
-// registrationsReload is how often live mode reads the registrations file again.
+// registrationsReload is how often live mode scans the registrations folder.
 const registrationsReload = 10 * time.Second
 
 // serveLive builds live mode over git, then listens on cfg.HTTPAddr and runs
@@ -81,21 +82,21 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		}
 	}()
 	svc, err := inputs.New(ctx, inputs.Config{
-		RegistrationsFile: live.RegistrationsFile,
-		ReloadInterval:    registrationsReload,
-		Git:               git,
-		Heartbeat:         live.Heartbeat,
-		ReadStore:         st,
-		AnalysisStore:     st,
-		Profiles:          profiles,
-		Analyzer:          analyzer,
-		Limits:            live.AnalysisLimits,
-		AnalysisTimeout:   live.AnalysisTimeout,
-		Log:               log.With("component", "inputs"),
-		Clock:             clock,
+		RegistrationsDir: live.RegistrationsDir,
+		ReloadInterval:   registrationsReload,
+		Git:              git,
+		Heartbeat:        live.Heartbeat,
+		ReadStore:        st,
+		AnalysisStore:    st,
+		Profiles:         profiles,
+		Analyzer:         analyzer,
+		Limits:           live.AnalysisLimits,
+		AnalysisTimeout:  live.AnalysisTimeout,
+		Log:              log.With("component", "inputs"),
+		Clock:            clock,
 	})
 	if err != nil {
-		return liveParts{}, fmt.Errorf("registrations file %q: %w", live.RegistrationsFile, err)
+		return liveParts{}, fmt.Errorf("registrations folder %q: %w", live.RegistrationsDir, err)
 	}
 	set := liveSet{environments: svc.Environments, view: svc.View, rebuild: svc.Rebuild, analyses: st, analyzer: analyzer}
 	h, err := api.NewHandler(api.Options{
@@ -109,7 +110,7 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 	if err != nil {
 		return liveParts{}, err
 	}
-	log.InfoContext(ctx, "live mode", "registrations_file", live.RegistrationsFile,
+	log.InfoContext(ctx, "live mode", "registrations_dir", live.RegistrationsDir,
 		"git_collector", live.GitCollectorAddr, "cluster_profile_file", live.ClusterProfileFile,
 		"environments", svc.Environments())
 	built = true
@@ -139,8 +140,8 @@ func runLive(ctx context.Context, addr string, parts liveParts, log *slog.Logger
 }
 
 // liveProfiles returns the cluster profile file's profile for every
-// environment the registrations file declares; nil without a profile file.
-// Both files are read once, so an environment a later reload adds has none.
+// environment in force in the registrations folder; nil without a profile
+// file. Both are read once, so an environment a later reload adds has none.
 func liveProfiles(live config.LiveMode) (map[string]model.ClusterProfile, error) {
 	if live.ClusterProfileFile == "" {
 		return nil, nil
@@ -153,13 +154,9 @@ func liveProfiles(live config.LiveMode) (map[string]model.ClusterProfile, error)
 	if err != nil {
 		return nil, fmt.Errorf("cluster profile file %q: %w", live.ClusterProfileFile, err)
 	}
-	data, err = readLocalFile(live.RegistrationsFile)
+	regs, _, err := inputs.LoadRegistrationsFolder(os.DirFS(live.RegistrationsDir))
 	if err != nil {
-		return nil, fmt.Errorf("registrations file %q: %w", live.RegistrationsFile, err)
-	}
-	regs, err := inputs.LoadRegistrations(data)
-	if err != nil {
-		return nil, fmt.Errorf("registrations file %q: %w", live.RegistrationsFile, err)
+		return nil, fmt.Errorf("registrations folder %q: %w", live.RegistrationsDir, err)
 	}
 	out := map[string]model.ClusterProfile{}
 	for _, name := range regs.Environments() {
