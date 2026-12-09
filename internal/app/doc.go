@@ -36,16 +36,17 @@
 // its before side is dropped, so every finding is new. Nothing is persisted:
 // the analyses live in memory.
 //
-// The server's live mode (SUIRO_REGISTRATIONS_FILE) runs inputs.Service
+// The server's live mode (SUIRO_REGISTRATIONS_DIR) runs inputs.Service
 // beside the API over one store: PostgreSQL when SUIRO_DATABASE_URL is set,
 // migrated before the server listens; otherwise an in-memory store whose
 // results a restart loses (a warning says so). It watches the git-collector at
 // SUIRO_GIT_COLLECTOR_ADDR, analyzes each environment's baselines under the
-// configured limits and serves what is saved. aws and cluster sources have no
-// collector yet, so a file that registers one stops the start. The cluster
-// profile file is read once at start and is the admin profile of every
-// environment the registrations file declares then; an environment a later
-// reload adds has none until a restart. A path's detail is computed again
+// configured limits and serves what is saved. Only a registrations folder
+// that cannot be read stops the start; an invalid file is refused on its
+// own. aws and cluster sources have no collector yet, so an environment file
+// that registers one is refused. The cluster profile file is read once at
+// start and is the admin profile of every environment in force then; an
+// environment a later reload adds has none until a restart. A path's detail is computed again
 // from the rebuilt Bundle, and one that can no longer be rebuilt is gone.
 // On shutdown the HTTP server and the Service stop together, then the store
 // closes, and the collector client closes last.

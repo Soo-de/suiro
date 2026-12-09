@@ -19,10 +19,10 @@ import (
 
 // Config is what New builds a Service from.
 type Config struct {
-	RegistrationsFile string        // as ReadsConfig
-	ReloadInterval    time.Duration // as ReadsConfig
-	Git, Cloud        rpc.Collector // as ReadsConfig
-	Heartbeat         time.Duration // as ReadsConfig
+	RegistrationsDir string        // as ReadsConfig
+	ReloadInterval   time.Duration // as ReadsConfig
+	Git, Cloud       rpc.Collector // as ReadsConfig
+	Heartbeat        time.Duration // as ReadsConfig
 
 	ReadStore     store.ReadStore     // required
 	AnalysisStore store.AnalysisStore // required
@@ -65,7 +65,7 @@ type Service struct {
 	pending map[string]bool // environments Changed named since the supervisor last looked
 }
 
-// New checks c and builds a Reads over its registrations file, starting
+// New checks c and builds a Reads over its registrations folder, starting
 // nothing. It errors on a missing AnalysisStore or Analyzer, a non-positive
 // AnalysisTimeout or Limits field, and with NewReads' errors, unwrapped.
 func New(ctx context.Context, c Config) (*Service, error) {
@@ -101,16 +101,16 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		pending:      make(map[string]bool),
 	}
 	reads, err := NewReads(ctx, ReadsConfig{
-		RegistrationsFile: c.RegistrationsFile,
-		ReloadInterval:    c.ReloadInterval,
-		Git:               c.Git,
-		Cloud:             c.Cloud,
-		Heartbeat:         c.Heartbeat,
-		Store:             c.ReadStore,
-		Profiles:          profiles,
-		Changed:           s.changed,
-		Log:               log,
-		Clock:             c.Clock,
+		RegistrationsDir: c.RegistrationsDir,
+		ReloadInterval:   c.ReloadInterval,
+		Git:              c.Git,
+		Cloud:            c.Cloud,
+		Heartbeat:        c.Heartbeat,
+		Store:            c.ReadStore,
+		Profiles:         profiles,
+		Changed:          s.changed,
+		Log:              log,
+		Clock:            c.Clock,
 	})
 	if err != nil {
 		return nil, err
@@ -123,15 +123,19 @@ func positiveLimits(l model.Limits) bool {
 	return l.Endpoints > 0 && l.Rules > 0 && l.PrefixesPerEndpoint > 0 && l.PortRangesPerPair > 0 && l.Evaluations > 0
 }
 
-// Environments returns the environments of the file in force, sorted.
+// Environments returns the environments in force, sorted.
 func (s *Service) Environments() []string { return s.reads.Environments() }
 
 // View returns what Reads holds of environment; see Reads.View.
 func (s *Service) View(environment string) (View, error) { return s.reads.View(environment) }
 
-// Run runs one baseline loop per environment of the registrations file in
-// force, and Reads, until ctx is done. It returns nil once every goroutine it
-// started has returned; a second call returns an error.
+// RegistrationFiles returns the files of the last scan; see
+// Reads.RegistrationFiles.
+func (s *Service) RegistrationFiles() []RegistrationFile { return s.reads.RegistrationFiles() }
+
+// Run runs one baseline loop per environment in force, and Reads, until ctx
+// is done. It returns nil once every goroutine it started has returned; a
+// second call returns an error.
 func (s *Service) Run(ctx context.Context) error {
 	if !s.running.CompareAndSwap(false, true) {
 		return errors.New("inputs: Service.Run called twice")
@@ -160,7 +164,7 @@ func (s *Service) changed(environment string) {
 	}
 }
 
-// supervise keeps one worker per environment of the file in force and signals
+// supervise keeps one worker per environment in force and signals
 // the ones whose environment changed, until ctx is done. It is the only
 // goroutine that touches the worker maps.
 func (s *Service) supervise(ctx context.Context, wg *sync.WaitGroup) {

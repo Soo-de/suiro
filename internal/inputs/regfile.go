@@ -31,6 +31,26 @@ func (g registration) key() recordKey {
 	return recordKey{kind: model.ApplicationFileKind, name: string(applicationID(*g.app))}
 }
 
+// sources returns the sources the record adds: the aws and cluster sources
+// of an environment, the git source of an application.
+func (g registration) sources() []model.Source {
+	if g.app != nil {
+		return []model.Source{applicationSource(*g.app)}
+	}
+	var out []model.Source
+	if g.env.AWS != nil {
+		out = append(out, model.Source{
+			ID: awsID(g.env.Name), Kind: model.SourceAWS, Environment: g.env.Name, AWS: g.env.AWS,
+		})
+	}
+	if g.env.Cluster != nil {
+		out = append(out, model.Source{
+			ID: clusterID(g.env.Name), Kind: model.SourceCluster, Environment: g.env.Name, Cluster: g.env.Cluster,
+		})
+	}
+	return out
+}
+
 // parseRegistration reads one registration file (see model.EnvironmentFile
 // and model.ApplicationFile). The error names every broken rule, in field
 // order, joined by "; ".

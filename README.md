@@ -25,19 +25,25 @@ they fail instead.
 
 `make serve` runs the server in bundle mode on sample bundles and needs no credentials.
 
-Live mode reads a registrations file and watches real repositories. It needs three processes; the programs do not
+Live mode reads a registrations folder and watches real repositories. It needs three processes; the programs do not
 read `.env` themselves, so export the settings first (every key is listed in `.env.example`):
 
 ```sh
 SUIRO_GRPC_ADDR=:9091 bin/renderer
 SUIRO_GRPC_ADDR=:9090 SUIRO_RENDERER_ADDR=localhost:9091 \
   SUIRO_GITHUB_APP_ID=... SUIRO_GITHUB_APP_KEY_FILE=... bin/git-collector
-SUIRO_REGISTRATIONS_FILE=... SUIRO_GIT_COLLECTOR_ADDR=localhost:9090 bin/server
+SUIRO_REGISTRATIONS_DIR=... SUIRO_GIT_COLLECTOR_ADDR=localhost:9090 bin/server
 ```
+
+The registrations folder holds one file per environment (`kind: Environment`, suggested path
+`environments/<name>.yaml`) and one per application (`kind: Application`, suggested path
+`applications/<team>/<name>.yaml`). Every `.yaml` and `.yml` file is read, in subfolders too; hidden files and folders
+are not. An invalid file keeps its last valid version in force, and records that conflict across files are left out.
 
 The git-collector needs a GitHub App installed on the registered repositories (its app ID and key file). The server
 also takes an optional `SUIRO_CLUSTER_PROFILE_FILE`, and `SUIRO_MESSAGE_LIMIT_MIB` and `SUIRO_COLLECTOR_HEARTBEAT`
-must match the collector's. Environments must not set `cluster` or `aws` yet, since no collector reads them.
+must match the collector's. Environments must not set `cluster` or `aws` yet, since no collector reads them: an environment file that sets them is
+refused.
 With `SUIRO_DATABASE_URL` (a PostgreSQL 14 or later connection URL) results and reads persist in that database,
 whose schema the server migrates at start; without it nothing persists across a restart.
 Try `curl localhost:8080/api/v1/environments`.

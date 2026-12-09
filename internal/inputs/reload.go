@@ -2,17 +2,16 @@ package inputs
 
 import (
 	"context"
-	"crypto/sha256"
 	"reflect"
 	"slices"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// reloadLoop reads the registrations file once per reload interval until ctx
-// is done.
+// reloadLoop scans the registrations folder once per reload interval until
+// ctx is done.
 func (r *Reads) reloadLoop(ctx context.Context) {
-	var logged string // the read error last logged; "" after a good read
+	var logged string // the scan error last logged; "" after a good scan
 	for {
 		select {
 		case <-ctx.Done():
@@ -23,58 +22,59 @@ func (r *Reads) reloadLoop(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		data, err := readRegistrations(r.file)
+		scanned, err := scanRegistrations(r.fsys)
 		if err != nil {
 			if err.Error() != logged {
 				logged = err.Error()
-				r.log.Warn("registrations file unreadable", "file", r.file, "err", err)
+				r.log.Warn("registrations folder unreadable", "dir", r.dir, "err", err)
 			}
 			continue
 		}
 		logged = ""
-		r.reload(data)
+		r.reload(scanned)
 	}
 }
 
-// reload brings data into force when it differs from the file in force, is
-// not the content last refused, and loads.
-func (r *Reads) reload(data []byte) {
-	sum := sha256.Sum256(data)
-	if r.settled(sum) {
-		return
-	}
-	loaded, err := r.load(data)
+// reload takes a scan and brings its records into force when they differ
+// from those in force.
+func (r *Reads) reload(scanned []scannedFile) {
+	regs, events, err := r.folder.update(scanned)
 	if err != nil {
-		r.mu.Lock()
-		r.refused = &sum
-		r.mu.Unlock()
-		r.log.Error("registrations file refused", "file", r.file, "err", err)
+		r.log.Error("registrations not reloaded", "dir", r.dir, "err", err)
 		return
 	}
-	environments := r.apply(loaded, sum)
-	r.log.Info("registrations reloaded", "file", r.file)
+	r.logEvents(events)
+	sources, err := r.sourcesOf(regs)
+	if err != nil {
+		r.log.Error("registrations not reloaded", "dir", r.dir, "err", err)
+		return
+	}
+	files := r.folder.list()
+	r.mu.Lock()
+	r.files = files
+	same := reflect.DeepEqual(r.regs, regs)
+	r.mu.Unlock()
+	if same {
+		return
+	}
+	environments := r.apply(regs, sources)
+	r.log.Info("registrations reloaded", "dir", r.dir)
 	for _, environment := range environments {
 		r.notify(environment)
 	}
 }
 
-// settled reports whether content of this hash needs no further look.
-func (r *Reads) settled(sum [sha256.Size]byte) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return sum == r.hash || (r.refused != nil && sum == *r.refused)
-}
-
-// apply puts f in force and replaces the list of each collector it changes.
-// It returns the environments of the old and the new file, sorted.
-func (r *Reads) apply(f loadedFile, sum [sha256.Size]byte) []string {
-	lists := watchLists(f.sources)
+// apply puts regs and its sources, sorted by ID, in force and replaces the
+// list of each collector it changes. It returns the environments in force
+// before and after, sorted.
+func (r *Reads) apply(regs *Registrations, sources []model.Source) []string {
+	lists := watchLists(sources)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	environments := sortedSet(slices.Concat(r.regs.names, f.regs.names))
-	entries := make(map[model.SourceID]*sourceEntry, len(f.sources))
-	for _, src := range f.sources {
+	environments := sortedSet(slices.Concat(r.regs.names, regs.names))
+	entries := make(map[model.SourceID]*sourceEntry, len(sources))
+	for _, src := range sources {
 		// A read or status of another definition says nothing of this one.
 		e := r.entries[src.ID]
 		if e == nil || !sameDefinition(e.src, src) {
@@ -83,7 +83,7 @@ func (r *Reads) apply(f loadedFile, sum [sha256.Size]byte) []string {
 		e.src = src
 		entries[src.ID] = e
 	}
-	r.regs, r.hash, r.refused, r.entries = f.regs, sum, nil, entries
+	r.regs, r.entries = regs, entries
 	for col := range r.watches {
 		r.watches[col].replace(lists[col])
 	}

@@ -55,7 +55,7 @@ func testLoopReload(t *testing.T, lr *testLoopRun, yaml string) {
 // returns the next reload wait, which shows the round is over.
 func testLoopReloadFrom(t *testing.T, lr *testLoopRun, tm *fakeTimer, yaml string) *fakeTimer {
 	t.Helper()
-	fakeWriteFile(t, lr.h.path, yaml)
+	fakeWriteRegistrations(t, lr.h.path, yaml)
 	tm.fire()
 	return lr.h.clock.next(t, fakeReload)
 }

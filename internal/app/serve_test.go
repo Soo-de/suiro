@@ -164,7 +164,7 @@ func TestServeClosedListenerIsAnError(t *testing.T) {
 }
 
 func TestRunServerNeedsOneMode(t *testing.T) {
-	live := &config.LiveMode{RegistrationsFile: "/does/not/matter.yaml", GitCollectorAddr: "x:1"}
+	live := &config.LiveMode{RegistrationsDir: "/does/not/matter", GitCollectorAddr: "x:1"}
 	cases := []struct {
 		name string
 		cfg  config.Server
