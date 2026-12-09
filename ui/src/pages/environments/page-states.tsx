@@ -1,20 +1,31 @@
-import { EmptyGlyph, WarnIcon } from "./icons";
-import type { Filter } from "./model";
+import type { CSSProperties } from "react";
+import { EmptyGlyph, PartialIcon } from "./icons";
+import type { NoMatchReason } from "./model";
 
-const SKELETON_ROWS = 6;
+// Per-row placeholder widths of the frame's loading card (A2), one entry per skeleton row.
+const SKELETON_WIDTHS = [
+  { name: "56px", layers: "88px", status: "96px", line: "70%" },
+  { name: "32px", layers: "88px", status: "110px", line: "64%" },
+  { name: "64px", layers: "88px", status: "96px", line: "72%" },
+  { name: "64px", layers: "120px", status: "120px", line: "60%" },
+  { name: "56px", layers: "88px", status: "96px", line: "74%" },
+  { name: "52px", layers: "88px", status: "104px", line: "58%" },
+];
+
+const width = (w: string) => ({ "--skel-w": w }) as CSSProperties;
 
 /** The loading card body: six placeholder rows with nothing focusable. */
 export function SkeletonRows() {
   return (
     <>
-      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+      {SKELETON_WIDTHS.map((w, i) => (
         <div className="env-skel-row" key={i} aria-hidden="true">
-          <span className="env-skel env-skel-name" />
-          <span className="env-skel env-skel-layers" />
-          <span className="env-skel env-skel-status" />
+          <span className="env-skel env-skel-name" style={width(w.name)} />
+          <span className="env-skel env-skel-layers" style={width(w.layers)} />
+          <span className="env-skel env-skel-status" style={width(w.status)} />
           <div className="env-skel-paths">
             <span className="env-skel env-skel-bar" />
-            <span className="env-skel env-skel-line" />
+            <span className="env-skel env-skel-line" style={width(w.line)} />
           </div>
           <span className="env-skel env-skel-findings" />
           <span />
@@ -28,7 +39,7 @@ export function SkeletonRows() {
 export function Strip(props: { message: string; onRetry: () => void }) {
   return (
     <div className="env-strip" role="status">
-      <WarnIcon />
+      <PartialIcon />
       <span>{props.message}</span>
       <span className="env-spacer" />
       <button type="button" className="env-retry" onClick={props.onRetry}>
@@ -63,35 +74,30 @@ const FILTER_EMPTY_TEXT = {
 } as const;
 
 /** The card body when the search or the filter hides every row; it always offers a way back. */
-export function NoMatchBlock(props: {
-  query: string;
-  filter: Filter;
-  onClearSearch: () => void;
-  onShowAll: () => void;
-}) {
-  const query = props.query.trim();
+export function NoMatchBlock(props: { reason: NoMatchReason; onClearSearch: () => void; onShowAll: () => void }) {
+  const { reason } = props;
   const showAll = (
     <button type="button" onClick={props.onShowAll}>
       Show all
     </button>
   );
-  if (query !== "") {
+  if (reason.kind === "search") {
     return (
       <div className="env-block">
-        <p className="env-block-title">{`No environment matches “${query}”.`}</p>
+        <p className="env-block-title">{`No environment matches “${reason.query}”.`}</p>
         <p className="env-block-note">Search looks at environment names.</p>
         <div className="env-block-actions">
           <button type="button" onClick={props.onClearSearch}>
             Clear search
           </button>
-          {props.filter !== "all" && showAll}
+          {reason.filter !== "all" && showAll}
         </div>
       </div>
     );
   }
   return (
     <div className="env-block">
-      <p className="env-block-title">{props.filter === "all" ? "" : FILTER_EMPTY_TEXT[props.filter]}</p>
+      <p className="env-block-title">{FILTER_EMPTY_TEXT[reason.filter]}</p>
       <div className="env-block-actions">{showAll}</div>
     </div>
   );

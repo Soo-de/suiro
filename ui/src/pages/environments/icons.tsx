@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 const PAPER_PATHS = [
   "M4 20 C28 27 92 27 116 12 L115 19 C94 34 30 35 7 28 Z",
@@ -78,12 +78,11 @@ export function EmptyGlyph() {
   );
 }
 
-function Icon(props: { size?: number; children: ReactNode; className?: string; style?: CSSProperties }) {
+function Icon(props: { size?: number; children: ReactNode; className?: string }) {
   const size = props.size ?? 16;
   return (
     <svg
       className={props.className}
-      style={props.style}
       aria-hidden="true"
       width={size}
       height={size}
@@ -164,15 +163,6 @@ export function RefreshIcon() {
     <Icon size={12}>
       <path d="M13 8a5 5 0 1 1-1.6-3.7" />
       <path d="M13 2.8v2.6h-2.6" />
-    </Icon>
-  );
-}
-
-export function WarnIcon() {
-  return (
-    <Icon className="env-icon env-icon-partial">
-      <path d="M8 2.5 14 13H2L8 2.5Z" />
-      <path d="M8 6.5v3M8 11.2v.1" />
     </Icon>
   );
 }

@@ -13,13 +13,16 @@ export function environmentsQuery() {
   });
 }
 
+/** The cache key of one analysis summary, for reading or refetching it outside a query hook. */
+export const analysisKey = (id: number) => ["analysis", id] as const;
+
 /**
  * One analysis summary; analyses never change, so it is fetched once per id. A failed fetch is not retried
  * on mount: only an explicit refetch (Refresh, Retry) asks again.
  */
 export function analysisQuery(id: number) {
   return queryOptions({
-    queryKey: ["analysis", id],
+    queryKey: analysisKey(id),
     queryFn: ({ signal }) => apiGet<AnalysisSummary>(`/api/v1/analyses/${id}`, undefined, { signal }),
     staleTime: Infinity,
     retryOnMount: false,

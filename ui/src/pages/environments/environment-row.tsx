@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { formatFullTime, formatWhen } from "../../lib/time";
 import { ChevronIcon, DashedIcon, DoneIcon, FailedIcon, GateGlyph, PartialIcon } from "./icons";
-import { type Counts, type FindingsCell, type LayersCell, type PathsCell, type Row } from "./model";
+import { isWaiting, type Counts, type FindingsCell, type LayersCell, type PathsCell, type Row } from "./model";
 
 const num = (n: number) => n.toLocaleString("en-US");
 
@@ -15,12 +15,12 @@ function StatusIcon({ row }: { row: Row }) {
     case "failed-older":
       return <FailedIcon />;
     default:
-      return <DashedIcon className={row.waiting ? "env-icon-top" : ""} />;
+      return <DashedIcon className={isWaiting(row) ? "env-icon-top" : ""} />;
   }
 }
 
 function LastAnalysis({ row, now }: { row: Row; now: Date }) {
-  if (row.couldNotLoad) return <span className="env-could-not">Could not load</span>;
+  if (row.couldNotLoad) return <span className="env-note">Could not load</span>;
   const labelClass =
     row.kind === "partial" || row.kind === "failed-first" || row.kind === "failed-older"
       ? "env-label-strong"
@@ -28,7 +28,7 @@ function LastAnalysis({ row, now }: { row: Row; now: Date }) {
         ? "env-label-reading"
         : "env-label";
   return (
-    <div className={`env-status${row.waiting ? " env-status-wrap" : ""}`}>
+    <div className={`env-status${isWaiting(row) ? " env-status-wrap" : ""}`}>
       <StatusIcon row={row} />
       <span className={labelClass}>{row.label}</span>
       {row.time && (
@@ -40,22 +40,22 @@ function LastAnalysis({ row, now }: { row: Row; now: Date }) {
   );
 }
 
+function LayersDash({ label }: { label: string }) {
+  return (
+    <span className="env-muted" role="img" aria-label={label}>
+      —
+    </span>
+  );
+}
+
 function Layers({ cell }: { cell: LayersCell }) {
   switch (cell.kind) {
     case "skeleton":
       return <span className="env-skel env-skel-layers" aria-hidden="true" />;
     case "none-yet":
-      return (
-        <span className={"env-muted"} role="img" aria-label="No layers yet">
-          —
-        </span>
-      );
+      return <LayersDash label="No layers yet" />;
     case "unknown":
-      return (
-        <span className="env-muted" role="img" aria-label="Layers not known">
-          —
-        </span>
-      );
+      return <LayersDash label="Layers not known" />;
     case "known":
       return (
         <div
@@ -71,27 +71,22 @@ function Layers({ cell }: { cell: LayersCell }) {
   }
 }
 
-const VERDICTS: { key: keyof Counts; token: string }[] = [
-  { key: "allow", token: "allow" },
-  { key: "deny", token: "deny" },
-  { key: "placement", token: "placement" },
-  { key: "unknown", token: "unknown" },
-];
+const VERDICTS: (keyof Counts)[] = ["allow", "deny", "placement", "unknown"];
 
 function Bar({ counts }: { counts: Counts }) {
-  const label = `Paths: ${VERDICTS.map((v) => `${num(counts[v.key])} ${v.key}`).join(", ")}`;
+  const label = `Paths: ${VERDICTS.map((v) => `${num(counts[v])} ${v}`).join(", ")}`;
   return (
     <div>
       <div className="env-bar" role="img" aria-label={label}>
-        {VERDICTS.filter((v) => counts[v.key] > 0).map((v) => (
-          <i key={v.key} className={`env-seg env-seg-${v.token}`} style={{ flex: `${counts[v.key]} 0 0` }} />
+        {VERDICTS.filter((v) => counts[v] > 0).map((v) => (
+          <i key={v} className={`env-seg-${v}`} style={{ flex: `${counts[v]} 0 0` }} />
         ))}
       </div>
       <div className="env-legend" aria-hidden="true">
         {VERDICTS.map((v) => (
-          <span key={v.key}>
-            <i className={`env-seg-${v.token}`} />
-            {`${num(counts[v.key])} ${v.key}`}
+          <span key={v}>
+            <i className={`env-seg-${v}`} />
+            {`${num(counts[v])} ${v}`}
           </span>
         ))}
       </div>
@@ -111,7 +106,7 @@ function Paths({ cell }: { cell: PathsCell }) {
     case "dash":
       return <span className="env-muted">—</span>;
     case "text":
-      return <div className={cell.strong ? "env-hint" : "env-muted"}>{cell.text}</div>;
+      return <div className={cell.strong ? "env-note" : "env-muted"}>{cell.text}</div>;
     case "bar":
       return <Bar counts={cell.counts} />;
   }
@@ -145,6 +140,7 @@ function Findings({ cell, onDismiss }: { cell: FindingsCell; onDismiss: () => vo
 /** One environment in the list. A Waiting row is a plain block: it has no link until the register panel exists. */
 export function EnvironmentRow(props: { row: Row; now: Date; onDismiss: (name: string) => void }) {
   const { row, now } = props;
+  const waiting = isWaiting(row);
   const content = (
     <>
       <span className="env-name" title={row.name}>
@@ -154,12 +150,12 @@ export function EnvironmentRow(props: { row: Row; now: Date; onDismiss: (name: s
       <LastAnalysis row={row} now={now} />
       <Paths cell={row.paths} />
       <Findings cell={row.findings} onDismiss={() => props.onDismiss(row.name)} />
-      {row.waiting ? <span /> : <ChevronIcon />}
+      {waiting ? <span /> : <ChevronIcon />}
     </>
   );
   return (
     <li className="env-item" data-row={row.name}>
-      {row.waiting ? (
+      {waiting ? (
         <div className="env-row env-row-waiting">{content}</div>
       ) : (
         <Link className="env-row env-row-link" to={`/e/${encodeURIComponent(row.name)}`}>
