@@ -13,27 +13,29 @@ import (
 )
 
 // Sources: the A1-8a contract (local folder mode). The equivalent bundle of
-// a folder is built by hand: the sources the registrations file derives and
+// a folder is built by hand: the sources the registrations folder derives and
 // testutil.Snapshot of each source's files.
 
 const testDirRepo = "https://github.com/acme/shop"
 
 const wantDirAnalyzeHelp = `Usage: suiro analyze --bundle <file> [--profile <file>] [--format table|json]
                      [--explain <path key>]
-       suiro analyze --dir <folder> --registrations <file> [--environment <name>]
-                     [--profile <file>] [--format table|json] [--explain <path key>]
+       suiro analyze --dir <folder> --registrations <folder>
+                     [--environment <name>] [--profile <file>] [--format table|json]
+                     [--explain <path key>]
 
 Analyzes a bundle file (the JSON of one model.Bundle), or the applications
-of a registrations file read from a folder, in process with the Kubernetes
-adapters and prints the analysis. Local mode is a test and output tool;
-asking the server is the real path. From a source checkout, "make bundles"
-writes one bundle per conformance scenario into bin/bundles/.
+of a registrations folder, read from a working tree, in process with the
+Kubernetes adapters and prints the analysis. Local mode is a test and output
+tool; asking the server is the real path. From a source checkout, "make
+bundles" writes one bundle per conformance scenario into bin/bundles/.
 
 With --dir the folder is read as one repository's working tree, files git
-would ignore included, and every application the registrations file lists
+would ignore included, and every application the registrations folder lists
 for the environment is rendered from it at its path, as git-collector
-renders it from git. The applications must be on one repository. Sources
-of kind aws are not read, nor, with --dir, the cluster source.
+renders it from git. Every file of the registrations folder must load and
+be in force, and the applications must be on one repository. Sources of
+kind aws are not read, nor, with --dir, the cluster source.
 
 Local mode knows no rule set or before side and ignores those a bundle
 carries: no forbidden or hygiene rule is checked and every finding is new.
@@ -44,9 +46,11 @@ undetermined (policy-enforcement-unknown), so no path is denied.
 Flags:
   --bundle <file>         bundle to analyze
   --dir <folder>          folder to read instead of a bundle
-  --registrations <file>  registrations file of the applications (with --dir)
+  --registrations <folder>
+                          registrations folder: one YAML file per environment
+                          and per application (with --dir)
   --environment <name>    environment to analyze (with --dir; required when
-                          the file declares more than one)
+                          the folder declares more than one)
   --profile <file>        cluster profile: YAML with the fields of the
                           server's cluster profile, as the Helm values hold it
   --format table|json     output format (default table)
@@ -82,11 +86,14 @@ type testDirApp struct {
 	team, name, env, repo, path, render, namespace string
 }
 
-// testDirRegistrations writes a registrations file; environments are YAML
-// flow mappings, such as "{name: lab}".
+// testDirRegistrations writes a registrations folder into a new temporary
+// folder and returns it; environments are YAML flow mappings, such as
+// "{name: lab}".
 func testDirRegistrations(t *testing.T, environments []string, apps ...testDirApp) string {
 	t.Helper()
-	return testWriteFile(t, []byte(testDirRegistrationsText(environments, apps...)))
+	dir := t.TempDir()
+	testutil.WriteRegistrations(t, dir, testDirRegistrationsText(environments, apps...))
+	return dir
 }
 
 func testDirRegistrationsText(environments []string, apps ...testDirApp) string {
@@ -121,7 +128,7 @@ func testDirRegistrationsText(environments []string, apps ...testDirApp) string 
 var testDirLab = []string{"{name: lab}"}
 
 // testDirTwoApps is the folder of two plain applications, its registrations
-// file and the equivalent bundle.
+// folder and the equivalent bundle.
 func testDirTwoApps(t *testing.T) (folder, registrations string, b model.Bundle) {
 	t.Helper()
 	folder = testDirFolder(t, map[string]string{
@@ -397,8 +404,16 @@ func TestDirNoResult(t *testing.T) {
 	absent := filepath.Join(t.TempDir(), "absent")
 	api := testDirApp{team: "payments", name: "api", path: "api", namespace: "payments"}
 	two := testDirRegistrations(t, []string{"{name: lab}", "{name: other}"}, api)
-	invalid := testWriteFile(t, []byte(strings.Replace(testDirRegistrationsText(testDirLab, api), "suiro/v1", "suiro/v2", 1)))
-	tooBig := testWriteFile(t, []byte(testDirRegistrationsText(testDirLab, api)+strings.Repeat("# padding\n", 1<<17)))
+	invalid := testDirRegistrations(t, testDirLab, api)
+	if err := os.WriteFile(filepath.Join(invalid, "environments", "lab.yaml"),
+		[]byte("apiVersion: suiro/v2\nkind: Environment\nname: lab\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tooBig := testDirRegistrations(t, testDirLab, api)
+	if err := os.WriteFile(filepath.Join(tooBig, "environments", "lab.yaml"),
+		[]byte("apiVersion: suiro/v1\nkind: Environment\nname: lab\n"+strings.Repeat("# padding\n", 1<<17)), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	repos := testDirRegistrations(t, testDirLab, api,
 		testDirApp{team: "shop", name: "front", path: "front", namespace: "shop", repo: "https://github.com/acme/other"})
 	dir := func(more ...string) []string {
@@ -420,7 +435,7 @@ func TestDirNoResult(t *testing.T) {
 		{"--environment with --bundle", []string{"analyze", "--bundle", bundle, "--environment", "lab"}, nil},
 		{"undeclared --environment", dir("--environment", "nowhere"), []string{"nowhere"}},
 		{"two environments and no --environment", with(folder, two), []string{
-			"--environment is required: the file declares 2 environments (", "lab", "other",
+			"--environment is required: the folder declares 2 environments (", "lab", "other",
 		}},
 		{"missing --dir", with(absent, registrations), nil},
 		{"a file as --dir", with(bundle, registrations), nil},

@@ -25,7 +25,7 @@ const (
 	localExpectationsLimit = 200
 	localFileLimit         = 5 << 20
 	localArchiveLimit      = 512 << 20
-	localFileMax           = 1 << 20 // a registrations or profile file
+	localFileMax           = 1 << 20 // a profile file
 )
 
 // loadProfile reads the --profile file and picks the table's "local mode"
@@ -46,17 +46,26 @@ func loadProfile(file string) (*model.ClusterProfile, string, error) {
 }
 
 // loadFolder builds the baseline Bundle of one environment of the
-// registrations file, with its applications rendered from the folder under
-// profile (none when nil), and says on stderr which of the environment's
-// sources it leaves out.
+// registrations folder, with its applications rendered from the working tree
+// under profile (none when nil), and says on stderr which of the
+// environment's sources it leaves out. It errors unless every file of the
+// registrations folder loads and is in force.
 func loadFolder(ctx context.Context, flags analyzeFlags, profile *model.ClusterProfile, stderr io.Writer) (model.Bundle, error) {
-	data, err := readLocalFile(flags.registrations)
-	if err != nil {
-		return model.Bundle{}, err
-	}
-	regs, err := inputs.LoadRegistrations(data)
+	regs, files, err := inputs.LoadRegistrationsFolder(os.DirFS(flags.registrations))
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("%s: %w", flags.registrations, err)
+	}
+	var lines []string
+	for _, f := range files {
+		switch {
+		case f.Refused != "":
+			lines = append(lines, f.Path+": refused: "+f.Refused)
+		case f.LeftOut != "":
+			lines = append(lines, f.Path+": left out: "+f.LeftOut)
+		}
+	}
+	if len(lines) > 0 {
+		return model.Bundle{}, fmt.Errorf("%s: %s", flags.registrations, strings.Join(lines, "; "))
 	}
 	environment, err := pickEnvironment(regs, flags.environment)
 	if err != nil {
@@ -111,7 +120,7 @@ func pickEnvironment(regs *inputs.Registrations, named string) (string, error) {
 	}
 	declared := regs.Environments()
 	if len(declared) != 1 {
-		return "", fmt.Errorf("--environment is required: the file declares %d environments (%s)",
+		return "", fmt.Errorf("--environment is required: the folder declares %d environments (%s)",
 			len(declared), strings.Join(declared, ", "))
 	}
 	return declared[0], nil

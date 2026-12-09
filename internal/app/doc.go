@@ -6,10 +6,11 @@
 //
 // The CLI's local mode (suiro analyze) is a test and output tool; asking the
 // server is the real path. It analyzes in process either a bundle file
-// (--bundle) or a folder (--dir): the applications that a registrations file
-// lists for one environment, read from the folder by gitcollector.Folder,
-// rendered in process and put together by inputs.Assemble. The applications
-// must be on one repository. Sources of kind aws are not read, nor, with
+// (--bundle) or a folder (--dir): the applications that a registrations
+// folder lists for one environment, read from the folder by
+// gitcollector.Folder, rendered in process and put together by
+// inputs.Assemble. Every file of the registrations folder must load and be in
+// force, and the applications must be on one repository. Sources of kind aws are not read, nor, with
 // --dir, the cluster source. Local mode knows no rule set or before side and
 // ignores those a bundle carries, so no forbidden or hygiene rule is checked
 // and every finding is new. It knows a cluster profile only from --profile,
