@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { formatFullTime, formatWhen } from "../../lib/time";
 import { ChevronIcon, DashedIcon, DoneIcon, FailedIcon, GateGlyph, PartialIcon } from "./icons";
-import { findingsText, type Counts, type FindingsCell, type LayersCell, type PathsCell, type Row } from "./model";
+import { type Counts, type FindingsCell, type LayersCell, type PathsCell, type Row } from "./model";
 
 const num = (n: number) => n.toLocaleString("en-US");
 
@@ -132,7 +132,13 @@ function Findings({ cell, onDismiss }: { cell: FindingsCell; onDismiss: () => vo
     case "text":
       return <span className="env-muted">{cell.text}</span>;
     case "count":
-      return <span className="env-findings">{findingsText(cell.count)}</span>;
+      if (cell.count === 0) return <span className="env-muted">No open findings</span>;
+      return (
+        <span>
+          <span className="env-findings-count">{num(cell.count)}</span>
+          {cell.count === 1 ? " finding" : " findings"}
+        </span>
+      );
   }
 }
 
