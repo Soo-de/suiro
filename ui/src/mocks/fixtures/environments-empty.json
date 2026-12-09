@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": []
+  },
+  "derived_from": "001-environments.json",
+  "changes": "Replaced items with an empty list."
+}

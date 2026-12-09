@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "name": "cluster-namespaces",
+        "latestAttempt": {
+          "id": 1,
+          "status": "failed",
+          "createdAt": "2026-12-09T15:55:32.736971Z"
+        }
+      }
+    ]
+  },
+  "derived_from": "001-environments.json",
+  "changes": "Kept one environment; replaced baseline with a failed latestAttempt."
+}

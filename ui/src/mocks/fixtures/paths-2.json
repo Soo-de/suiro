@@ -1,0 +1,324 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/2/paths?limit=1000&namespace=payments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/payments/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/payments/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/payments/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/payments/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "k8s:apps/Deployment/payments/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "k8s:apps/Deployment/payments/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/api",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 8079
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 8080,
+            "to": 8080
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 8081,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "k8s:apps/Deployment/payments/api",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/payments/web",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      }
+    ]
+  }
+}

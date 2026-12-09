@@ -1,0 +1,90 @@
+[
+  {
+    "file": "environments.json",
+    "state": "Three environments, each with a done or partial baseline"
+  },
+  {
+    "file": "environments-empty.json",
+    "state": "No environments registered"
+  },
+  {
+    "file": "environments-no-analysis.json",
+    "state": "One environment with no analysis yet"
+  },
+  {
+    "file": "environments-first-failed.json",
+    "state": "One environment whose first analysis failed (no baseline, latestAttempt failed)"
+  },
+  {
+    "file": "environments-failed-attempt.json",
+    "state": "One environment with a done baseline and a newer failed attempt"
+  },
+  {
+    "file": "environments-partial.json",
+    "state": "One environment whose baseline is partial"
+  },
+  {
+    "file": "reasons.json",
+    "state": "The reason table"
+  },
+  {
+    "file": "analysis-1.json",
+    "state": "Analysis 1: done, 7 endpoints, 32 edges, no problems"
+  },
+  {
+    "file": "paths-1.json",
+    "state": "Paths of analysis 1: 64 paths, one page"
+  },
+  {
+    "file": "detail-1-allow.json",
+    "state": "Detail of an allow path of analysis 1"
+  },
+  {
+    "file": "detail-1-deny.json",
+    "state": "Detail of a deny path of analysis 1, with gate origins"
+  },
+  {
+    "file": "detail-1-rules.json",
+    "state": "Detail of an allow path of analysis 1, with rules"
+  },
+  {
+    "file": "detail-1-unknown.json",
+    "state": "Detail of an unknown path of analysis 1, with reasons"
+  },
+  {
+    "file": "analysis-2.json",
+    "state": "Analysis 2: done, with findings and problems"
+  },
+  {
+    "file": "paths-2.json",
+    "state": "Paths of analysis 2: 26 paths"
+  },
+  {
+    "file": "analysis-3.json",
+    "state": "Analysis 3: partial, with problems"
+  },
+  {
+    "file": "paths-3.json",
+    "state": "Paths of analysis 3: 90 paths, 66 unknown"
+  },
+  {
+    "file": "detail-3-unknown.json",
+    "state": "Detail of an unknown path of analysis 3"
+  },
+  {
+    "file": "analysis-1-failed.json",
+    "state": "Analysis 1 failed: empty lists, cause in problems"
+  },
+  {
+    "file": "analysis-25-failed.json",
+    "state": "Analysis 25: a later failed attempt next to the baseline"
+  },
+  {
+    "file": "paths-1-failed.json",
+    "state": "Paths of failed analysis 1: 409 analysis-failed"
+  },
+  {
+    "file": "paths-25-failed.json",
+    "state": "Paths of failed analysis 25: 409 analysis-failed"
+  }
+]

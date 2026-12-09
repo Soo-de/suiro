@@ -1,0 +1,73 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/25"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "id": 25,
+    "kind": "baseline",
+    "environment": "cluster-namespaces",
+    "status": "failed",
+    "createdAt": "2026-12-09T16:10:00Z",
+    "fingerprint": "sha256:cc30d00a1fe83286be200b45d2dec233ec74e540f73bd6803d9885fd502282a4",
+    "toolVersion": "dev",
+    "schemaVersion": 1,
+    "algorithmVersion": 1,
+    "ruleSetVersion": 0,
+    "inputs": [
+      {
+        "key": {
+          "source": "cluster/lab"
+        },
+        "digest": "sha256:c6fad856bb5c80d0694c1d6728b6cc1591e6b277ce906f887f75f26330c2fd00"
+      },
+      {
+        "key": {
+          "source": "data/store"
+        },
+        "digest": "sha256:6dcc13784e59e93df9d4ee0a201a228bb22096ef2bb01b27e17c42daa364584a"
+      }
+    ],
+    "profile": {
+      "cni": "calico",
+      "networkPolicyEnforcement": "on",
+      "podCIDRs": [
+        "10.244.0.0/16"
+      ],
+      "sources": {
+        "cni": "admin",
+        "networkPolicyEnforcement": "admin",
+        "podCIDRs": "admin"
+      }
+    },
+    "limits": {
+      "endpoints": 1048576,
+      "rules": 1048576,
+      "prefixesPerEndpoint": 1048576,
+      "portRangesPerPair": 1048576,
+      "evaluations": 1073741824
+    },
+    "unexamined": [
+      "application",
+      "aws-layer",
+      "host-firewall",
+      "ipv6",
+      "tls",
+      "uncomputed-pairs"
+    ],
+    "endpoints": [],
+    "edges": [],
+    "findings": [],
+    "problems": [
+      {
+        "reason": "analysis-timeout",
+        "subject": "cluster-namespaces",
+        "message": "analysis did not finish within its time budget of 30s"
+      }
+    ]
+  },
+  "derived_from": "003-summary-cluster-namespaces.json",
+  "changes": "as analysis-1-failed.json, with id 25 and a later createdAt."
+}

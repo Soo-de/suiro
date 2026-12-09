@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=1000&namespace=analytics&namespace=data&namespace=marketing&namespace=sandbox"
+  },
+  "status": 409,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "Analysis 1 failed; it has no paths.",
+    "code": "analysis-failed"
+  },
+  "derived_from": "115-err-analysis-not-found.json",
+  "changes": "status 409 and body analysis-failed (shape of openapi.yaml FailedAnalysisHasNoPaths), URL of the paths request."
+}

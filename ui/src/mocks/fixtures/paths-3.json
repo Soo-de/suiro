@@ -1,0 +1,1298 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/3/paths?limit=1000&namespace=app&namespace=calico&namespace=cilium&namespace=rollouts"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/a",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/app/b",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/calico/c",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "k8s:apps/Deployment/rollouts/e",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/cilium/d",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/app/a",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/app/b",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/calico/c",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "k8s:apps/Deployment/cilium/d",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-kind-unsupported",
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/rollouts/e",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "workload-kind-unsupported"
+        ]
+      }
+    ]
+  }
+}
