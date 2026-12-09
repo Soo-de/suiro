@@ -1,15 +1,76 @@
 package model
 
-// File identifiers of the two YAML files Suiro reads from the platform
-// repository. Helm turns each into a ConfigMap mounted into the server; the
-// database never holds them, so every change is a reviewed pull request and
-// no team can change its own registration or ownership from its own
-// repository.
+// File identifiers of the YAML files Suiro reads from the platform
+// repository. They are mounted into the server; the database never holds
+// them, so every change is a reviewed pull request and no team can change
+// its own registration or ownership from its own repository.
+//
+// Registrations live in a folder, one EnvironmentFile or ApplicationFile per
+// file. Every file whose name ends in .yaml or .yml is read, in subfolders
+// too; other files, and files and folders whose names start with ".", are
+// not. A path is only a suggestion: a record is known by its content.
+//
+// Validation of one file, on load and in the platform repository's CI: one
+// YAML document of at most 1 MiB; apiVersion and kind as in the examples; no
+// field its kind does not have; team, name, environment, repoURL,
+// targetRevision, render and destination.namespace present; team, name and
+// environment names without "/"; team neither "aws" nor "cluster", the
+// source IDs of environments; helm set only with render helm; paths
+// relative, without ".."; repoURL an https repository URL (see
+// GitSource.RepoURL); render one of plain, kustomize and helm. An invalid
+// file affects only itself: its last valid version stays in force.
+//
+// Across files: environment names unique; at most one environment with
+// cluster set; every application's environment in force; "<team>/<name>"
+// unique. A conflict leaves out only the records involved, never a record
+// in force for one that is new. Two applications on the same repoURL and
+// path, or the same namespace, are valid but raise
+// ReasonRegistrationOverlap.
 const (
 	FileAPIVersion        = "suiro/v1"
-	RegistrationsFileKind = "Registrations"
+	EnvironmentFileKind   = "Environment"
+	ApplicationFileKind   = "Application"
 	OwnershipFileKind     = "OwnershipRules"
+	RegistrationsFileKind = "Registrations"
 )
+
+// EnvironmentFile registers one environment:
+//
+//	apiVersion: suiro/v1
+//	kind: Environment
+//	name: prod
+//	aws: {region: eu-central-1, vpcID: vpc-0abc, clusterName: prod}
+//	cluster: {}
+//
+// Its suggested path in the registrations folder is environments/<name>.yaml.
+type EnvironmentFile struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	EnvironmentSpec
+}
+
+// ApplicationFile registers one application:
+//
+//	apiVersion: suiro/v1
+//	kind: Application
+//	name: payments-api
+//	team: payments
+//	environment: prod
+//	source:
+//	  repoURL: https://github.com/acme/payments
+//	  path: deploy/chart
+//	  targetRevision: main
+//	  render: helm
+//	  helm: {valueFiles: [values-prod.yaml]}
+//	destination: {namespace: payments}
+//
+// Its suggested path in the registrations folder is
+// applications/<team>/<name>.yaml.
+type ApplicationFile struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	ApplicationSpec
+}
 
 // RegistrationsFile lists the environments and the applications to analyze.
 //
