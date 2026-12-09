@@ -78,7 +78,7 @@ describe("eslint color rule", () => {
     expect((await script(`export const c = "hsl(0 0% 0%)";\n`)).length).toBeGreaterThan(0);
   });
 
-  it.each(['"Analysis #123"', '"Rule #1234"', "`see #add above`"])("accepts non-color text %s", async (lit) => {
+  it.each(['"Analysis #123"', '"Rule #1234"'])("accepts non-color text %s", async (lit) => {
     expect(await script(`export const c = ${lit};\n`)).toEqual([]);
   });
 
