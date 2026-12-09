@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "../src/app/providers";
 import { ErrorBoundary } from "../src/app/error-boundary";
@@ -49,11 +49,24 @@ describe("routes", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Environments" })).toBeInTheDocument();
   });
 
-  it("/ replaces history instead of pushing", async () => {
+  it("/ replaces history: back returns to the previous entry", async () => {
     localStorage.setItem(LAST_ENVIRONMENT_KEY, "lab");
-    renderAt("/");
+    function Back() {
+      const nav = useNavigate();
+      return <button onClick={() => void nav(-1)}>back</button>;
+    }
+    render(
+      <AppProviders queryClient={createQueryClient()}>
+        <MemoryRouter initialEntries={["/start", "/"]} initialIndex={1}>
+          <AppRoutes />
+          <Where />
+          <Back />
+        </MemoryRouter>
+      </AppProviders>,
+    );
     await screen.findByRole("heading", { level: 1, name: "lab" });
-    expect(screen.getByTestId("where")).toHaveTextContent("/e/lab");
+    await userEvent.click(screen.getByText("back"));
+    expect(screen.getByTestId("where")).toHaveTextContent("/start");
   });
 
   it("/environments renders its heading", async () => {
