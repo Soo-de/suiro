@@ -1,0 +1,23 @@
+import { queryOptions } from "@tanstack/react-query";
+import { apiGet } from "./client";
+import type { AnalysisSummary, EnvironmentList } from "./types";
+
+export const ENVIRONMENTS_POLL_MS = 5000;
+
+/** The environment list, polled every 5 s while the tab is visible. */
+export function environmentsQuery() {
+  return queryOptions({
+    queryKey: ["environments"],
+    queryFn: ({ signal }) => apiGet<EnvironmentList>("/api/v1/environments", undefined, { signal }),
+    refetchInterval: ENVIRONMENTS_POLL_MS,
+  });
+}
+
+/** One analysis summary; analyses never change, so it is fetched once per id. */
+export function analysisQuery(id: number) {
+  return queryOptions({
+    queryKey: ["analysis", id],
+    queryFn: ({ signal }) => apiGet<AnalysisSummary>(`/api/v1/analyses/${id}`, undefined, { signal }),
+    staleTime: Infinity,
+  });
+}
