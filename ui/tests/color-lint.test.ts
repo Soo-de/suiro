@@ -73,11 +73,25 @@ describe("eslint color rule", () => {
     '"#A1B2C3"',
     "`rgb(0 0 0)`",
     '"hsl(0 0% 0%)"',
+    '"0 0 4px #000"',
+    '"0 1px 2px #000000"',
+    '"inset 0 0 0 1px #000"',
+    '"2px #123456"',
+    "`0 0 ${b}px #000`",
+    "`${p}#fff`",
+    "`${x}rgb(0 0 0)`",
   ];
 
   it.each(rejected)("rejects %s with the raw-color rule", async (lit) => {
     const m = await script(`export const c = ${lit};\n`);
     expect(m, `${lit} should be rejected`).toHaveLength(1);
+    expect(m[0]!.ruleId).toBe("suiro/no-raw-color");
+    expect(m[0]!.message).toMatch(/tokens\.css/);
+  });
+
+  it("rejects a box-shadow color in JSX style", async () => {
+    const m = await script(`export const A = () => <div style={{ boxShadow: "0 0 4px #000" }} />;\n`);
+    expect(m).toHaveLength(1);
     expect(m[0]!.ruleId).toBe("suiro/no-raw-color");
     expect(m[0]!.message).toMatch(/tokens\.css/);
   });
@@ -91,6 +105,8 @@ describe("eslint color rule", () => {
   it.each([
     '"Analysis #123"',
     '"Rule #1234"',
+    '"Open analysis #123"',
+    "`Analysis #123 of ${n}`",
     '"accentColor(x)"',
     '"color-mix(in srgb, var(--a), var(--b))"',
     '"var(--text)"',
