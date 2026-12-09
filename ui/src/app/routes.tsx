@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
+import { EnvironmentsPage } from "../pages/environments/environments-page";
 import { ErrorBoundary } from "./error-boundary";
 
 export const LAST_ENVIRONMENT_KEY = "suiro.lastEnvironment";
@@ -15,14 +16,6 @@ function readLastEnvironment(): string {
 function Home() {
   const last = readLastEnvironment();
   return <Navigate replace to={last === "" ? "/environments" : `/e/${encodeURIComponent(last)}`} />;
-}
-
-function EnvironmentsPage() {
-  return (
-    <main>
-      <h1>Environments</h1>
-    </main>
-  );
 }
 
 function EnvironmentPage() {

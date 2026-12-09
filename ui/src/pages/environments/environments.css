@@ -1,0 +1,660 @@
+.env-page {
+  --env-muted-bar: color-mix(in srgb, var(--on-bar) 62%, var(--bar));
+  --env-box-bg: color-mix(in srgb, var(--on-bar) 10%, var(--bar));
+  --env-box-line: color-mix(in srgb, var(--on-bar) 24%, var(--bar));
+
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+  background: var(--bar);
+  color: var(--on-bar);
+  font: 13px/20px var(--font-sans);
+}
+
+.env-page button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.env-logo {
+  position: absolute;
+  left: 44px;
+  top: 150px;
+  flex: none;
+}
+
+.env-logo-paper {
+  fill: var(--brand-paper);
+}
+
+.env-logo-red {
+  fill: var(--brand-red);
+}
+
+.env-sidebar {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 360px;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 400px;
+  padding: 386px 40px 28px 72px;
+}
+
+.env-wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.env-wordmark-latin {
+  font: 700 54px/1 var(--font-display);
+}
+
+.env-wordmark-bar {
+  font-size: 34px;
+  line-height: 1;
+  color: var(--env-muted-bar);
+}
+
+.env-wordmark-jp {
+  font: 600 34px/1 var(--font-jp);
+}
+
+.env-tagline {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--env-muted-bar);
+}
+
+.env-main {
+  box-sizing: border-box;
+  display: flex;
+  flex: 999 1 560px;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 40px 48px;
+}
+
+.env-slot {
+  flex: none;
+  height: 40px;
+  margin-bottom: 8px;
+}
+
+.env-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.env-header h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.env-header-only {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+
+.env-filters {
+  display: flex;
+  margin-left: 12px;
+  padding: 2px;
+  background: var(--raised);
+  color: var(--text);
+  border-radius: 4px;
+}
+
+.env-filters button {
+  height: 24px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+}
+
+.env-filters button[aria-pressed="true"] {
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 500;
+}
+
+.env-spacer {
+  flex: 1;
+}
+
+.env-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 10px;
+  background: var(--env-box-bg);
+  border: 1px solid var(--env-box-line);
+  border-radius: 4px;
+}
+
+.env-search:focus-within {
+  outline: 2px solid var(--on-bar);
+  outline-offset: 2px;
+}
+
+.env-search-icon {
+  flex: none;
+  color: var(--env-muted-bar);
+}
+
+.env-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: inherit;
+}
+
+.env-search input::placeholder {
+  color: var(--env-muted-bar);
+}
+
+.env-search .env-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--env-muted-bar);
+}
+
+.env-card {
+  display: grid;
+  grid-template-columns: fit-content(200px) 144px 162px minmax(0, 1fr) 114px 16px;
+  column-gap: 24px;
+  align-content: start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-x: auto;
+  color: var(--text);
+}
+
+.env-head,
+.env-list,
+.env-item,
+.env-row,
+.env-skel-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.env-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.env-head {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.env-item,
+.env-skel-row {
+  border-bottom: 1px solid var(--line);
+}
+
+.env-row,
+.env-skel-row {
+  box-sizing: border-box;
+  min-height: 68px;
+  padding: 0 16px;
+}
+
+.env-row {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.env-row-link:hover {
+  background: var(--sel);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.env-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.env-muted {
+  color: var(--muted);
+}
+
+.env-chips {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.env-chips span {
+  padding: 0 8px;
+  background: var(--raised);
+  border-radius: 2px;
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.env-gate {
+  flex: none;
+  display: block;
+  margin: 0 3px;
+  color: var(--brand-red);
+}
+
+.env-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.env-status-wrap {
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.env-icon {
+  flex: none;
+}
+
+.env-icon-done {
+  color: var(--muted);
+}
+
+.env-icon-partial {
+  color: var(--status-placement);
+}
+
+.env-icon-failed {
+  color: var(--status-deny);
+}
+
+.env-icon-dashed {
+  color: var(--status-unknown);
+}
+
+.env-icon-top {
+  margin-top: 2px;
+}
+
+.env-label {
+  font-weight: 500;
+}
+
+.env-label-strong {
+  font-weight: 600;
+}
+
+.env-label-reading {
+  color: var(--muted);
+}
+
+.env-could-not {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.env-bar {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+
+.env-bar i {
+  min-width: 3px;
+  border-radius: 1px;
+}
+
+.env-seg-allow {
+  background: var(--status-allow);
+}
+
+.env-seg-deny {
+  background: var(--status-deny);
+}
+
+.env-seg-placement {
+  background: var(--status-placement);
+}
+
+.env-seg-unknown {
+  background: var(--status-unknown);
+}
+
+.env-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.env-legend span {
+  white-space: nowrap;
+}
+
+.env-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 1px;
+}
+
+.env-findings {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.env-chevron {
+  color: var(--muted);
+}
+
+.env-hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.env-row .env-dismiss {
+  justify-self: start;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.env-skel {
+  display: block;
+  background: var(--raised);
+  border-radius: 2px;
+}
+
+.env-skel-layers {
+  width: 88px;
+  height: 22px;
+}
+
+.env-skel-bar {
+  width: 100%;
+  height: 4px;
+}
+
+.env-skel-line {
+  width: 70%;
+  height: 12px;
+}
+
+.env-skel-paths {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.env-skel-findings {
+  width: 64px;
+  height: 12px;
+}
+
+.env-skel-name {
+  width: 56px;
+  height: 14px;
+}
+
+.env-skel-status {
+  width: 96px;
+  height: 12px;
+}
+
+.env-skel-row:nth-child(4) .env-skel-layers {
+  width: 120px;
+}
+
+.env-skel-row:nth-child(2) .env-skel-name {
+  width: 32px;
+}
+
+.env-skel-row:nth-child(3) .env-skel-name,
+.env-skel-row:nth-child(4) .env-skel-name {
+  width: 64px;
+}
+
+.env-skel-row:nth-child(6) .env-skel-name {
+  width: 52px;
+}
+
+
+.env-skel-row:nth-child(2) .env-skel-status {
+  width: 110px;
+}
+
+.env-skel-row:nth-child(4) .env-skel-status {
+  width: 120px;
+}
+
+.env-skel-row:nth-child(6) .env-skel-status {
+  width: 104px;
+}
+
+.env-skel-row:nth-child(2) .env-skel-line {
+  width: 64%;
+}
+
+.env-skel-row:nth-child(3) .env-skel-line {
+  width: 72%;
+}
+
+.env-skel-row:nth-child(4) .env-skel-line {
+  width: 60%;
+}
+
+.env-skel-row:nth-child(5) .env-skel-line {
+  width: 74%;
+}
+
+.env-skel-row:nth-child(6) .env-skel-line {
+  width: 58%;
+}
+
+.env-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: -6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.env-footer .env-updated {
+  color: var(--env-muted-bar);
+}
+
+.env-footer .env-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-bar);
+}
+
+.env-strip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin-bottom: 8px;
+  padding: 0 6px 0 12px;
+  background: var(--status-placement-bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.env-strip .env-icon {
+  color: var(--status-placement);
+}
+
+.env-strip .env-retry {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+}
+
+.env-strip :focus-visible {
+  outline-color: var(--link);
+}
+
+.env-empty {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-height: 560px;
+  padding: 48px 24px;
+  border: 1px dashed var(--env-box-line);
+  border-radius: 6px;
+  text-align: center;
+}
+
+.env-empty-glyph {
+  color: var(--on-bar);
+}
+
+.env-empty-stroke {
+  stroke: var(--env-muted-bar);
+}
+
+.env-empty h2 {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.env-empty p {
+  max-width: 520px;
+  margin: 0;
+  color: var(--env-muted-bar);
+}
+
+.env-block {
+  box-sizing: border-box;
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 56px 24px 64px;
+  text-align: center;
+}
+
+.env-block-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.env-block-note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.env-block-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.env-block button {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+}
+
+/* Focus rings: on the dark area the ring is light, inside the card it is the link color (D26). */
+.env-page :focus-visible {
+  outline: 2px solid var(--on-bar);
+  outline-offset: 2px;
+}
+
+.env-card :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.env-card .env-row-link:focus-visible {
+  outline-offset: -2px;
+}
+
+.env-row-waiting > * {
+  opacity: 0.6;
+}
+
+.env-row-waiting > .env-hint,
+.env-row-waiting > .env-dismiss {
+  opacity: 1;
+}
+
+.env-item:last-child,
+.env-skel-row:last-child {
+  border-bottom: 0;
+}
