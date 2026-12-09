@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { isApiError } from "../../api/errors";
 import { usePermissions } from "../../app/permissions";
@@ -143,6 +143,28 @@ export function EnvironmentsPage() {
   }
   const visible = ordered.filter((r) => matchesFilter(r, filter) && matchesQuery(r, query));
 
+  // Keeps keyboard users in place when the focused element leaves the list (D28): focus goes to the first
+  // focusable element at or after that row's position, else the last one before it, else the search box.
+  const listRef = useRef<HTMLUListElement>(null);
+  const focusRow = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focusRow.current === null) return;
+    const rowsEls = [...(listRef.current?.children ?? [])];
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      const at = rowsEls.findIndex((li) => li.contains(active));
+      focusRow.current = at >= 0 ? at : null;
+      return;
+    }
+    const from = focusRow.current;
+    focusRow.current = null;
+    const focusable = (li: Element | undefined) => li?.querySelector<HTMLElement>("a[href], button") ?? null;
+    let target: HTMLElement | null = null;
+    for (let i = from; i < rowsEls.length && !target; i++) target = focusable(rowsEls[i]);
+    for (let i = Math.min(from, rowsEls.length) - 1; i >= 0 && !target; i--) target = focusable(rowsEls[i]);
+    (target ?? searchRef.current)?.focus();
+  });
+
   const inFlight = useRef(false);
   async function reload(resort: boolean) {
     if (inFlight.current || list.isFetching) return;
@@ -226,7 +248,19 @@ export function EnvironmentsPage() {
               ) : visible.length === 0 ? (
                 <NoMatchBlock query={query} filter={filter} onClearSearch={clearSearch} onShowAll={showAll} />
               ) : (
-                <ul className="env-list" aria-label="Environments">
+                <ul
+                  ref={listRef}
+                  className="env-list"
+                  aria-label="Environments"
+                  onFocus={(e) => {
+                    const at = [...e.currentTarget.children].findIndex((li) => li.contains(e.target as Node));
+                    focusRow.current = at >= 0 ? at : null;
+                  }}
+                  onBlur={(e) => {
+                    // A blur of a still-attached element is the user moving on; a removed element is not.
+                    if ((e.target as Node).isConnected) focusRow.current = null;
+                  }}
+                >
                   {visible.map((row) => (
                     <EnvironmentRow key={row.name} row={row} now={now} onDismiss={(name) => removePendingRegistrations([name])} />
                   ))}
