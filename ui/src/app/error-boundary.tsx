@@ -2,7 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 
 type State = { failed: boolean };
 
-class Boundary extends Component<{ children: ReactNode }, State> {
+export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   state: State = { failed: false };
 
   static getDerivedStateFromError(): State {
@@ -24,8 +24,4 @@ class Boundary extends Component<{ children: ReactNode }, State> {
       </main>
     );
   }
-}
-
-export function ErrorBoundary(props: { children: ReactNode }) {
-  return <Boundary>{props.children}</Boundary>;
 }
