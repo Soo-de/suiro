@@ -126,6 +126,9 @@ func positiveLimits(l model.Limits) bool {
 // Environments returns the environments of the file in force, sorted.
 func (s *Service) Environments() []string { return s.reads.Environments() }
 
+// View returns what Reads holds of environment; see Reads.View.
+func (s *Service) View(environment string) (View, error) { return s.reads.View(environment) }
+
 // Run runs one baseline loop per environment of the registrations file in
 // force, and Reads, until ctx is done. It returns nil once every goroutine it
 // started has returned; a second call returns an error.

@@ -3,6 +3,7 @@ package inputs
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -19,8 +20,20 @@ type sourceEntry struct {
 
 // heldRead is the target-branch read in use, without its body.
 type heldRead struct {
-	digest  model.Digest
-	unknown []model.Problem // see unknownCodes
+	digest   model.Digest
+	revision string
+	readAt   time.Time
+	unknown  []model.Problem // see unknownCodes
+}
+
+// newHeldRead is the held read for snap, the stored read of source id.
+func newHeldRead(id model.SourceID, snap model.Snapshot) *heldRead {
+	return &heldRead{
+		digest:   snap.Digest,
+		revision: snap.Revision,
+		readAt:   snap.ReadFinishedAt,
+		unknown:  unknownCodes(id, snap.Problems),
+	}
 }
 
 // rejection is a fetched read that failed its checks.
