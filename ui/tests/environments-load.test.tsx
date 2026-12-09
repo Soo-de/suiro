@@ -224,6 +224,20 @@ describe("polling", () => {
     await advance(5200);
     expect(screen.getByText(/^Updated /)).toHaveTextContent("Updated " + formatClock(new Date(2026, 11, 9, 12, 1)));
   });
+
+  it("Updated across midnight reads the clock time of the new day, never a date", async () => {
+    fakeClock(new Date(2026, 11, 9, 23, 59, 50));
+    renderPage();
+    await waitList();
+    expect(await until(() => screen.getByText(/^Updated /))).toHaveTextContent(/^Updated 23:59$/);
+    // Polls at about 23:59:55, 00:00:00 and 00:00:05; every footer in between is a plain clock time.
+    for (let i = 0; i < 6; i++) {
+      await advance(2600);
+      expect(screen.getByText(/^Updated /)).toHaveTextContent(/^Updated \d\d:\d\d$/);
+    }
+    expect(Date.now()).toBeGreaterThanOrEqual(new Date(2026, 11, 10, 0, 0, 5).getTime());
+    expect(screen.getByText(/^Updated /)).toHaveTextContent(/^Updated 00:00$/);
+  });
 });
 
 describe("refresh", () => {
@@ -369,6 +383,32 @@ describe("remount", () => {
     await act(async () => nav.go(-1));
     expect(screen.getByRole("list", { name: "Environments" })).toBeInTheDocument();
     expect(busy()).toBeNull();
+  });
+
+  it("with an errored summary: renders at once, keeps Could not load, does not refetch it until Refresh", async () => {
+    api.setAnalysisReply(2, problem500);
+    const u = userEvent.setup();
+    renderPage();
+    await waitList();
+    await until(() => within(row("expectations")).getByText("Could not load"));
+    const failed = api.analysisCalls(2);
+    await u.click(within(row("kinds")).getByRole("link"));
+    await screen.findByRole("heading", { level: 1, name: "kinds" });
+    await act(async () => nav.go(-1));
+    expect(screen.getByRole("list", { name: "Environments" })).toBeInTheDocument();
+    expect(busy()).toBeNull();
+    expect(within(row("expectations")).getByText("Could not load")).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(within(row("expectations")).getByText("Could not load")).toBeInTheDocument();
+    expect(api.analysisCalls(2)).toBe(failed);
+    await u.click(refreshBtn());
+    await until(() => expect(api.analysisCalls(2)).toBe(failed + 1));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(api.analysisCalls(2)).toBe(failed + 1);
   });
 });
 
