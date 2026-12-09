@@ -15,30 +15,36 @@ function fixture(name: string): Fixture {
   return f;
 }
 
-function matches(fx: Fixture, url: URL): boolean {
-  const want = new URL(fx.request.url, "http://mock");
-  return [...want.searchParams].every(([k, v]) => url.searchParams.getAll(k).includes(v));
+function sameQuery(a: URLSearchParams, b: URLSearchParams): boolean {
+  const pairs = (q: URLSearchParams) => [...q].map(([k, v]) => `${k}=${v}`).sort();
+  return JSON.stringify(pairs(a)) === JSON.stringify(pairs(b));
 }
 
-// One handler per path: the fixture whose recorded query is contained in the request wins; a request that
-// matches none gets the path's first fixture.
+// One resolver per scenario: a request is answered only by a fixture with the same method, path and full
+// query; anything else under /api/ is logged and fails like an unreachable server.
 function handlersFor(names: string[]): RequestHandler[] {
-  const byPath = new Map<string, Fixture[]>();
-  for (const name of names) {
-    const fx = fixture(name);
-    const path = new URL(fx.request.url, "http://mock").pathname;
-    byPath.set(path, [...(byPath.get(path) ?? []), fx]);
-  }
-  return [...byPath].map(([path, fxs]) =>
-    http.get(path, ({ request }) => {
+  const fxs = names.map(fixture);
+  return [
+    http.all("/api/*", ({ request }) => {
       const url = new URL(request.url);
-      const fx = fxs.find((f) => matches(f, url)) ?? fxs[0]!;
+      const fx = fxs.find((f) => {
+        const want = new URL(f.request.url, "http://mock");
+        return (
+          f.request.method.toUpperCase() === request.method &&
+          want.pathname === url.pathname &&
+          sameQuery(want.searchParams, url.searchParams)
+        );
+      });
+      if (!fx) {
+        console.error(`mock: no fixture for ${request.method} ${url.pathname}${url.search}`);
+        return HttpResponse.error();
+      }
       return new HttpResponse(JSON.stringify(fx.body), {
         status: fx.status,
         headers: { "Content-Type": fx.content_type },
       });
     }),
-  );
+  ];
 }
 
 const detail1 = ["detail-1-allow.json", "detail-1-deny.json", "detail-1-rules.json", "detail-1-unknown.json"];

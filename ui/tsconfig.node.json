@@ -1,15 +1,18 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "jsx": "react-jsx",
     "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
     "allowJs": true,
     "checkJs": false,
-    "types": ["node"]
+    "types": ["node", "vite/client", "vitest/globals", "@testing-library/jest-dom"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "eslint.config.js", "stylelint.config.js"]
+  "include": ["vite.config.ts", "vitest.config.ts", "eslint.config.js", "stylelint.config.js", "tests"]
 }

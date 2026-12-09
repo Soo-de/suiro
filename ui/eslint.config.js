@@ -4,17 +4,18 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-const HEX = "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z_-])";
-const FN = "\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(";
+// A literal is a color only when its whole value is one: "Analysis #123" is not.
+const COLOR =
+  "^\\s*(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\\s*$|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\()";
 const colorMessage = "Colors live in src/theme/tokens.css; use var(--token).";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "src/api/schema.gen.ts", "src/mocks/recorded", "public"] },
+  { ignores: ["dist", "node_modules", "src/api/schema.gen.ts", "src/mocks/recorded", "mock-public"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
     files: ["**/*.{ts,tsx}"],
-    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    languageOptions: { globals: globals.browser },
     plugins: { "react-hooks": reactHooks, "react-refresh": reactRefresh },
     rules: {
       ...reactHooks.configs.recommended.rules,
@@ -22,14 +23,16 @@ export default tseslint.config(
     },
   },
   {
+    files: ["*.{js,ts}", "tests/**/*.{ts,tsx}"],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...[HEX, FN].flatMap((re) => [
-          { selector: `Literal[value=/${re.replaceAll("/", "\\/")}/i]`, message: colorMessage },
-          { selector: `TemplateElement[value.raw=/${re.replaceAll("/", "\\/")}/i]`, message: colorMessage },
-        ]),
+        { selector: `Literal[value=/${COLOR}/i]`, message: colorMessage },
+        { selector: `TemplateElement[value.raw=/${COLOR}/i]`, message: colorMessage },
       ],
     },
   },
