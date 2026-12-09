@@ -69,6 +69,7 @@ describe("eslint color rule", () => {
     '"0 0 0 1px rgb(0 0 0)"',
     "`${w}px solid #fff`",
     "`see #add above`",
+    "`${p}Analysis #123`",
     '"#fff"',
     '"#A1B2C3"',
     "`rgb(0 0 0)`",
@@ -105,6 +106,10 @@ describe("eslint color rule", () => {
   it.each([
     '"Analysis #123"',
     '"Rule #1234"',
+    '"(analysis #125)"',
+    '"Baseline (analysis #125)"',
+    '"“Rule #1234”"',
+    '"Re-run #123"',
     '"Open analysis #123"',
     "`Analysis #123 of ${n}`",
     '"accentColor(x)"',
