@@ -42,7 +42,7 @@ func LoadRegistrations(data []byte) (*Registrations, error) {
 	if broken := validateRegistrations(f); len(broken) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidRegistrations, strings.Join(broken, "; "))
 	}
-	r, err := derive(f)
+	r, err := derive(f.Environments, f.Applications)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidRegistrations, err)
 	}
@@ -182,12 +182,12 @@ func clusterID(environment string) model.SourceID {
 	return model.SourceID("cluster/" + environment)
 }
 
-// derive turns a valid file into the sources and warnings of each
+// derive turns conflict-free records into the sources and warnings of each
 // environment.
-func derive(f model.RegistrationsFile) (*Registrations, error) {
-	r := &Registrations{environments: make(map[string]environment, len(f.Environments))}
-	sources := make(map[string][]model.Source, len(f.Environments))
-	for _, e := range f.Environments {
+func derive(envs []model.EnvironmentSpec, apps []model.ApplicationSpec) (*Registrations, error) {
+	r := &Registrations{environments: make(map[string]environment, len(envs))}
+	sources := make(map[string][]model.Source, len(envs))
+	for _, e := range envs {
 		r.names = append(r.names, e.Name)
 		if e.AWS != nil {
 			sources[e.Name] = append(sources[e.Name], model.Source{
@@ -201,7 +201,7 @@ func derive(f model.RegistrationsFile) (*Registrations, error) {
 		}
 	}
 	slices.Sort(r.names)
-	for _, a := range f.Applications {
+	for _, a := range apps {
 		sources[a.Environment] = append(sources[a.Environment], applicationSource(a))
 	}
 	for _, name := range r.names {

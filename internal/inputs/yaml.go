@@ -19,18 +19,30 @@ const maxYAMLBytes = 1 << 20
 // over maxYAMLBytes, on anything but exactly one non-empty document, on a
 // duplicate key and on a field v does not have.
 func decodeYAML(data []byte, v any) error {
+	converted, err := documentJSON(data)
+	if err != nil {
+		return err
+	}
+	return decodeStrictJSON(converted, v)
+}
+
+// documentJSON converts the one document of a platform file to JSON. It
+// errors as decodeYAML does, except on unknown fields.
+func documentJSON(data []byte) ([]byte, error) {
 	if len(data) > maxYAMLBytes {
-		return fmt.Errorf("the file is over %d bytes", maxYAMLBytes)
+		return nil, fmt.Errorf("the file is over %d bytes", maxYAMLBytes)
 	}
 	doc, err := onlyDocument(data)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	converted, err := yaml.YAMLToJSONStrict(doc)
-	if err != nil {
-		return err
-	}
-	d := json.NewDecoder(bytes.NewReader(converted))
+	return yaml.YAMLToJSONStrict(doc)
+}
+
+// decodeStrictJSON decodes the one JSON value j into v, erroring on a field
+// v does not have.
+func decodeStrictJSON(j []byte, v any) error {
+	d := json.NewDecoder(bytes.NewReader(j))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		return err
