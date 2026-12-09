@@ -26,6 +26,17 @@ type EnvironmentLister interface {
 	Environments(ctx context.Context) ([]Environment, error)
 }
 
+// SourceLister lists the registered git applications of an environment. It
+// returns an error wrapping ErrEnvironmentNotFound for an environment it does
+// not know, answered with 404; any other error is a 500.
+type SourceLister interface {
+	Sources(ctx context.Context, environment string) ([]RegisteredSource, error)
+}
+
+// ErrEnvironmentNotFound is wrapped by a SourceLister's error for an unknown
+// environment.
+var ErrEnvironmentNotFound = errors.New("api: no such environment")
+
 // Explainer computes the detail of one path of an analysis.
 type Explainer interface {
 	Explain(ctx context.Context, a model.Analysis, k model.PathKey) (model.PathDetail, error)
