@@ -165,7 +165,7 @@ func (r *Reads) fetch(ctx context.Context, col int, gen uint64, id model.SourceI
 		}
 		return
 	}
-	held := &heldRead{digest: snap.Digest, unknown: unknownCodes(id, snap.Problems)}
+	held := newHeldRead(id, snap)
 	if r.update(col, gen, id, func(e *sourceEntry) { e.held, e.rejected = held, nil }) {
 		log.Info("read accepted", "digest", snap.Digest, "revision", snap.Revision)
 	}

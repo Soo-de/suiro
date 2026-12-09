@@ -102,7 +102,13 @@ type SourceView struct {
 	Digest model.Digest // of the held target-branch read; "" when none
 	// State is from the latest status since the source was registered with
 	// its current definition; "" before the first one.
-	State model.SourceState
+	State   model.SourceState
+	Reason  model.ReasonCode // of the latest status; "" before it
+	Message string           // of the latest status; "" before it
+	// Revision and ReadAt are the commit and finish time of the held
+	// target-branch read; empty when none.
+	Revision string
+	ReadAt   time.Time
 }
 
 // NewReads loads the registrations file and the stored reads of its sources.
@@ -241,7 +247,7 @@ func (r *Reads) holdStored(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("inputs: load the stored read of %s: %w", id, err)
 		}
-		e.held = &heldRead{digest: rec.Digest, unknown: unknownCodes(id, snap.Problems)}
+		e.held = newHeldRead(id, snap)
 	}
 	return nil
 }
@@ -296,9 +302,11 @@ func (r *Reads) view(environment string) (View, error) {
 		sv := SourceView{Source: ownSource(e.src)}
 		if e.held != nil {
 			sv.Digest = e.held.digest
+			sv.Revision, sv.ReadAt = e.held.revision, e.held.readAt
 		}
 		if e.status != nil {
 			sv.State = e.status.State
+			sv.Reason, sv.Message = e.status.Reason, e.status.Message
 		}
 		v.Sources = append(v.Sources, sv)
 		v.Problems = append(v.Problems, sourceProblems(e)...)
