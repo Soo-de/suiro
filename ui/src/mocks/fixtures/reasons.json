@@ -1,0 +1,322 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/reasons"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "code": "access-denied",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "analysis-limit",
+        "level": "input",
+        "scope": "paths"
+      },
+      {
+        "code": "analysis-timeout",
+        "level": "input",
+        "scope": "analysis"
+      },
+      {
+        "code": "aws-controller-effect",
+        "level": "partial",
+        "scope": "step"
+      },
+      {
+        "code": "aws-read-stale",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "before-outdated",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "chart-dependency-unavailable",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "cluster-read-stale",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "conflicting-resource",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "contract-version-unknown",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "custom-networking",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "digest-mismatch",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "duplicate-resource",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "ephemeral-ports-partial",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "expectations-invalid",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "host-network",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "host-port",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "ip-family-unsupported",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "ipblock-pod-match-unknown",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "kind-unrecognized",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "named-port-unresolved",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "namespace-labels-conflict",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "namespace-labels-unknown",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "namespace-mismatch",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "no-placement",
+        "level": "gate",
+        "scope": "endpoint"
+      },
+      {
+        "code": "node-security-groups-mixed",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "number-too-large",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "object-invalid",
+        "level": "input",
+        "scope": "namespace"
+      },
+      {
+        "code": "ownership-conflict",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "placement-unknown",
+        "level": "gate",
+        "scope": "endpoint"
+      },
+      {
+        "code": "pod-addresses-unknown",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "pod-security-groups",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "policy-enforcement-unknown",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "policy-kind-unsupported",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "pr-not-mergeable",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "prefix-list-unresolved",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "profile-conflict",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "reason-code-unknown",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "registration-namespace-missing",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "registration-overlap",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "remote-resource",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "render-failed",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "render-limit",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "render-timeout",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "route-middlebox",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "route-out-of-scope",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "rule-outside-model",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "security-group-unresolved",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "service-port-mismatch",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "service-port-unresolved",
+        "level": "warning",
+        "scope": "expectation"
+      },
+      {
+        "code": "service-selects-no-pods",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "snapshot-limit",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "snat-unknown",
+        "level": "gate",
+        "scope": "step"
+      },
+      {
+        "code": "source-path-missing",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "source-stale",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "source-unread",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "standalone-pod",
+        "level": "gate",
+        "scope": "endpoint"
+      },
+      {
+        "code": "submodule-unread",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "symlink-skipped",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "symlink-unresolved",
+        "level": "input",
+        "scope": "source"
+      },
+      {
+        "code": "unowned",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
+        "code": "workload-kind-unsupported",
+        "level": "partial",
+        "scope": "namespace"
+      }
+    ]
+  }
+}

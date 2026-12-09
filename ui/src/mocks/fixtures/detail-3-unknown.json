@@ -1,0 +1,64 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/3/paths/detail?source=external-private&destination=k8s%3Aapps%2FDeployment%2Fcalico%2Fc&ports=tcp%2F0-65535"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "external-private",
+      "destination": "k8s:apps/Deployment/calico/c",
+      "ports": {
+        "protocol": "tcp",
+        "from": 0,
+        "to": 65535
+      }
+    },
+    "verdict": "unknown",
+    "reasons": [
+      "policy-kind-unsupported"
+    ],
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "external-private",
+            "addresses": [
+              "10.0.0.0/9",
+              "10.128.0.0/10",
+              "10.192.0.0/11",
+              "10.224.0.0/12",
+              "10.240.0.0/14",
+              "10.245.0.0/16",
+              "10.246.0.0/15",
+              "10.248.0.0/13",
+              "100.64.0.0/10",
+              "172.16.0.0/12",
+              "192.168.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "undetermined",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": []
+            },
+            "outcome": "undetermined",
+            "reason": "policy-kind-unsupported"
+          }
+        ]
+      }
+    ]
+  }
+}
