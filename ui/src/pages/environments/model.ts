@@ -89,10 +89,6 @@ function countsOf(data: AnalysisSummary): Counts {
   return c;
 }
 
-export function findingsText(n: number): string {
-  return n === 0 ? "No open findings" : n === 1 ? "1 finding" : `${n.toLocaleString("en-US")} findings`;
-}
-
 /** A row for a pending registration whose environment the server's list does not contain. */
 export function waitingRow(entry: PendingRegistration, now: Date): Row {
   const overdue = now.getTime() - new Date(entry.createdAt).getTime() >= WAITING_HINT_AFTER_MS;
