@@ -2,6 +2,21 @@
   "name": "suiro-ui",
   "private": true,
   "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript ../internal/api/openapi.yaml -o src/api/schema.gen.ts",
+    "dev": "vite",
+    "dev:mock": "vite --mode mock",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "lint": "eslint . && stylelint --allow-empty-input \"src/**/*.css\"",
+    "test": "vitest run",
+    "check": "npm run generate && npm run typecheck && npm run lint && npm test",
+    "predev": "npm run generate",
+    "predev:mock": "npm run generate",
+    "prebuild": "npm run generate",
+    "pretypecheck": "npm run generate",
+    "pretest": "npm run generate"
+  },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",

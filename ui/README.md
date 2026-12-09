@@ -1,0 +1,20 @@
+# Suiro UI
+
+React + TypeScript + Vite. Run everything from `ui/`.
+
+| Command | What it does |
+|---|---|
+| `npm run generate` | Writes `src/api/schema.gen.ts` from `../internal/api/openapi.yaml` (git-ignored). |
+| `npm run dev` | Dev server; `/api` is proxied to `$SUIRO_API_URL` (default `http://localhost:8080`). |
+| `npm run dev:mock` | Dev server with mock mode (msw); pick a fixture set with `?scenario=<name>`. |
+| `npm run build` | Production build into `dist/app`. |
+| `npm run typecheck` | Type-checks `src/` and `tests/`. |
+| `npm run lint` | eslint and stylelint, including the rule that colors live only in `src/theme/tokens.css`. |
+| `npm test` | vitest (jsdom), `tests/**/*.test.{ts,tsx}`. |
+| `npm run check` | generate, typecheck, lint, test. |
+
+Scenarios for mock mode: `default`, `empty`, `no-analysis`, `first-failed`, `failed-attempt`, `partial`,
+`unreachable`.
+
+Fixtures in `src/mocks/fixtures/` are recorded responses of the real server, edited only where a state needs it
+(`derived_from` and `changes` say how). `src/mocks/recorded/` is untracked input for building them.
