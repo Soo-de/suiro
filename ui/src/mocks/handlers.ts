@@ -1,4 +1,4 @@
-import { http, HttpResponse, type RequestHandler } from "msw";
+import { delay, http, HttpResponse, type RequestHandler } from "msw";
 
 type Fixture = {
   request: { method: string; url: string };
@@ -22,10 +22,11 @@ function sameQuery(a: URLSearchParams, b: URLSearchParams): boolean {
 
 // One resolver per scenario: a request is answered only by a fixture with the same method, path and full
 // query; anything else under /api/ is logged and fails like an unreachable server.
-function handlersFor(names: string[]): RequestHandler[] {
+// `delayMs` holds back only matched fixtures; an unrecorded request still fails at once.
+function handlersFor(names: string[], opts?: { delayMs?: number }): RequestHandler[] {
   const fxs = names.map(fixture);
   return [
-    http.all("/api/*", ({ request }) => {
+    http.all("/api/*", async ({ request }) => {
       const url = new URL(request.url);
       const fx = fxs.find((f) => {
         const want = new URL(f.request.url, "http://mock");
@@ -39,6 +40,7 @@ function handlersFor(names: string[]): RequestHandler[] {
         console.error(`mock: no fixture for ${request.method} ${url.pathname}${url.search}`);
         return HttpResponse.error();
       }
+      if (opts?.delayMs) await delay(opts.delayMs);
       return new HttpResponse(JSON.stringify(fx.body), {
         status: fx.status,
         headers: { "Content-Type": fx.content_type },
@@ -60,14 +62,18 @@ const baseline = [
 ];
 const analysis3 = ["analysis-3.json", "paths-3.json", "detail-3-unknown.json"];
 
+const defaultFixtures = ["environments.json", ...baseline, "analysis-2.json", "paths-2.json", ...analysis3];
+const threeAnalyses = [...reasons, "analysis-1.json", "analysis-2.json", "analysis-3.json"];
+
 export const scenarios: Record<string, RequestHandler[]> = {
-  default: handlersFor([
-    "environments.json",
-    ...baseline,
-    "analysis-2.json",
-    "paths-2.json",
-    ...analysis3,
-  ]),
+  default: handlersFor(defaultFixtures),
+  mixed: handlersFor(["environments-mixed.json", ...threeAnalyses]),
+  waiting: handlersFor(["environments-mixed.json", ...threeAnalyses]),
+  "row-missing": handlersFor(["environments.json", ...reasons, "analysis-1.json", "analysis-2a-error.json", "analysis-3.json"]),
+  "list-error": handlersFor(["environments-error.json"]),
+  "no-paths": handlersFor(["environments-partial.json", ...reasons, "analysis-3-no-paths.json"]),
+  "long-name": handlersFor(["environments-long-name.json", ...threeAnalyses]),
+  slow: handlersFor(defaultFixtures, { delayMs: 2000 }),
   empty: handlersFor(["environments-empty.json", ...reasons]),
   "no-analysis": handlersFor(["environments-no-analysis.json", ...reasons]),
   "first-failed": handlersFor(["environments-first-failed.json", ...reasons, "analysis-1-failed.json", "paths-1-failed.json"]),

@@ -1,0 +1,49 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "name": "cluster-namespaces",
+        "baseline": {
+          "id": 1,
+          "status": "done",
+          "createdAt": "2026-12-09T15:55:32.736971Z"
+        }
+      },
+      {
+        "name": "expectations",
+        "baseline": {
+          "id": 2,
+          "status": "done",
+          "createdAt": "2026-12-09T15:55:32.738744Z"
+        }
+      },
+      {
+        "name": "kinds",
+        "baseline": {
+          "id": 3,
+          "status": "partial",
+          "createdAt": "2026-12-09T15:55:32.739782Z"
+        }
+      },
+      {
+        "name": "np-invalid",
+        "latestAttempt": {
+          "id": 26,
+          "status": "failed",
+          "createdAt": "2026-12-09T16:12:00Z"
+        }
+      },
+      {
+        "name": "svc-mapping"
+      }
+    ]
+  },
+  "derived_from": "001-environments.json",
+  "changes": "Kept cluster-namespaces, expectations, kinds, np-invalid and svc-mapping; removed the baselines of np-invalid and svc-mapping; gave np-invalid a failed latestAttempt (id 26, 2026-12-09T16:12:00Z)."
+}

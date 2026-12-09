@@ -86,5 +86,25 @@
   {
     "file": "paths-25-failed.json",
     "state": "Paths of failed analysis 25: 409 analysis-failed"
+  },
+  {
+    "file": "environments-mixed.json",
+    "state": "Five environments: done, partial, a failed first attempt and one with no analysis"
+  },
+  {
+    "file": "environments-long-name.json",
+    "state": "Three environments, one with a very long name"
+  },
+  {
+    "file": "environments-error.json",
+    "state": "The environment list answering 500 internal-error"
+  },
+  {
+    "file": "analysis-2a-error.json",
+    "state": "Analysis 2 answering 500 internal-error"
+  },
+  {
+    "file": "analysis-3-no-paths.json",
+    "state": "Analysis 3: partial with no paths"
   }
 ]
