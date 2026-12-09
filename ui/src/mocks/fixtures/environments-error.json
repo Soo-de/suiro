@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 500,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Internal Server Error",
+    "status": 500,
+    "detail": "The request failed unexpectedly.",
+    "code": "internal-error"
+  },
+  "derived_from": "115-err-analysis-not-found.json",
+  "changes": "status 500 and body internal-error (shape of openapi.yaml UnexpectedFailure), URL of the environment list."
+}
