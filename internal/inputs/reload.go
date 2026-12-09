@@ -2,6 +2,7 @@ package inputs
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -36,8 +37,9 @@ func (r *Reads) reloadLoop(ctx context.Context) {
 }
 
 // reload takes a scan and brings its records into force when they differ
-// from those in force.
+// from those in force, or when another file now supplies one of them.
 func (r *Reads) reload(scanned []scannedFile) {
+	before := maps.Clone(r.folder.inForce)
 	regs, events, err := r.folder.update(scanned)
 	if err != nil {
 		r.log.Error("registrations not reloaded", "dir", r.dir, "err", err)
@@ -52,7 +54,7 @@ func (r *Reads) reload(scanned []scannedFile) {
 	files := r.folder.list()
 	r.mu.Lock()
 	r.files = files
-	same := reflect.DeepEqual(r.regs, regs)
+	same := reflect.DeepEqual(r.regs, regs) && maps.Equal(before, r.folder.inForce)
 	r.mu.Unlock()
 	if same {
 		return
