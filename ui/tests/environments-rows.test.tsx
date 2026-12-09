@@ -3,7 +3,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { formatFullTime, formatWhen } from "../src/lib/time";
-import { fixture, flat, notFound404, problem500, renderPage, row, text, until, setupApi, waitList } from "./environments-helpers";
+import { cellText, fixture, flat, notFound404, problem500, renderPage, row, text, until, setupApi, waitList } from "./environments-helpers";
 
 const api = setupApi();
 
@@ -188,7 +188,7 @@ describe("paths", () => {
 describe("findings", () => {
   it("counts the findings", async () => {
     await show();
-    await until(() => within(row("expectations")).getByText("3 findings"));
+    await until(() => cellText(row("expectations"), "3 findings"));
     expect(within(row("cluster-namespaces")).getByText("No open findings")).toBeInTheDocument();
   });
 
@@ -197,7 +197,7 @@ describe("findings", () => {
     a.findings = a.findings.slice(0, 1);
     api.setAnalysis(2, a);
     await show();
-    await until(() => within(row("expectations")).getByText("1 finding"));
+    await until(() => cellText(row("expectations"), "1 finding"));
   });
 
   it("failed attempt: a dash", async () => {

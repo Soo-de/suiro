@@ -195,7 +195,24 @@ export const row = (name: string): HTMLElement => {
 };
 export const flat = (el: HTMLElement): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
 
-export const waitList = (timeout = 5000): Promise<HTMLElement> => until(listEl, timeout);
+/**
+ * The element in `li` whose text content reads `text` ("3 findings"), where the count and the word may be
+ * separate elements with or without whitespace between them. Throws when there is none.
+ */
+export function cellText(li: HTMLElement, text: string): HTMLElement {
+  const found = queryCellText(li, text);
+  if (!found) throw new Error(`no "${text}" in ${flat(li)}`);
+  return found;
+}
+export function queryCellText(li: HTMLElement, text: string): HTMLElement | null {
+  const want = text.replace(/\s+/g, "");
+  const norm = (el: Element) => (el.textContent ?? "").replace(/\s+/g, "");
+  const hits = Array.from(li.querySelectorAll<HTMLElement>("*")).filter((el) => norm(el) === want);
+  // The innermost match is the cell content itself rather than a wrapper around it.
+  return hits.find((el) => !hits.some((o) => o !== el && el.contains(o))) ?? null;
+}
+
+export const waitList =(timeout = 5000): Promise<HTMLElement> => until(listEl, timeout);
 export const stripEl = (): HTMLElement => screen.getByRole("status");
 
 export const PENDING_KEY = "suiro.pendingRegistrations";
