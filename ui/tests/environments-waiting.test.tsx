@@ -120,6 +120,8 @@ describe("waiting", () => {
   });
 
   it("a registration added while the page is open appears first without a request", async () => {
+    // Fake timers keep polls from firing while requests are counted.
+    fakeClock();
     renderPage();
     await waitList();
     const n = api.log.length;

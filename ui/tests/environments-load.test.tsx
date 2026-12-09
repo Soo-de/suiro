@@ -279,7 +279,7 @@ describe("unreachable", () => {
   it("first load: strip with Retry after the retries, still busy; a later success shows the list", async () => {
     api.list = "network";
     fakeClock();
-    renderPage();
+    renderPage({ clientRetryDelay: true });
     await until(() => stripEl(), 6000);
     expect(stripEl()).toHaveTextContent("Can't reach the Suiro server.");
     expect(stripEl()).not.toHaveTextContent("out of date");
