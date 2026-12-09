@@ -27,11 +27,10 @@ package model
 // path, or the same namespace, are valid but raise
 // ReasonRegistrationOverlap.
 const (
-	FileAPIVersion        = "suiro/v1"
-	EnvironmentFileKind   = "Environment"
-	ApplicationFileKind   = "Application"
-	OwnershipFileKind     = "OwnershipRules"
-	RegistrationsFileKind = "Registrations"
+	FileAPIVersion      = "suiro/v1"
+	EnvironmentFileKind = "Environment"
+	ApplicationFileKind = "Application"
+	OwnershipFileKind   = "OwnershipRules"
 )
 
 // EnvironmentFile registers one environment:
@@ -70,45 +69,6 @@ type ApplicationFile struct {
 	APIVersion string `json:"apiVersion"`
 	Kind       string `json:"kind"`
 	ApplicationSpec
-}
-
-// RegistrationsFile lists the environments and the applications to analyze.
-//
-//	apiVersion: suiro/v1
-//	kind: Registrations
-//	environments:
-//	  - name: prod
-//	    aws: {region: eu-central-1, vpcID: vpc-0abc, clusterName: prod}
-//	    cluster: {}
-//	applications:
-//	  - name: payments-api
-//	    team: payments
-//	    environment: prod
-//	    source:
-//	      repoURL: https://github.com/acme/payments
-//	      path: deploy/chart
-//	      targetRevision: main
-//	      render: helm
-//	      helm: {valueFiles: [values-prod.yaml]}
-//	    destination: {namespace: payments}
-//
-// Validation, on load and in the platform repository's CI: apiVersion and
-// kind as above; environment names unique; at most one environment with
-// cluster set; every application's environment declared; "<team>/<name>"
-// unique; team, name, repoURL, targetRevision, render and
-// destination.namespace present; helm set only with render helm; paths
-// relative, without ".."; repoURL an https repository URL (see
-// GitSource.RepoURL); render one of plain, kustomize and helm; team, name and
-// environment names without "/"; every SourceID unique, so no application is
-// named "aws/<environment>" or "cluster/<environment>". An invalid file is
-// rejected whole and the previous one stays in force. Two applications on
-// the same repoURL and path, or the same namespace, are valid but raise
-// ReasonRegistrationOverlap.
-type RegistrationsFile struct {
-	APIVersion   string            `json:"apiVersion"`
-	Kind         string            `json:"kind"`
-	Environments []EnvironmentSpec `json:"environments"`
-	Applications []ApplicationSpec `json:"applications"`
 }
 
 // EnvironmentSpec is one environment. Each environment is analyzed on its

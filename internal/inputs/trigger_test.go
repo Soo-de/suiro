@@ -44,7 +44,7 @@ func testLoopCount(lr *testLoopRun, d time.Duration) int {
 	return n
 }
 
-// testLoopReload replaces the registrations file and lets one reload round
+// testLoopReload replaces the registrations folder and lets one reload round
 // run.
 func testLoopReload(t *testing.T, lr *testLoopRun, yaml string) {
 	t.Helper()

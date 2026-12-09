@@ -4,7 +4,6 @@ import (
 	"errors"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/inputs"
@@ -56,140 +55,6 @@ func TestLoadRegistrationsExample(t *testing.T) {
 	}
 	if p := r.Problems("prod"); p != nil {
 		t.Errorf("Problems(prod) = %+v, want nil", p)
-	}
-}
-
-func TestLoadRegistrationsInvalid(t *testing.T) {
-	const (
-		head = "apiVersion: suiro/v1\nkind: Registrations\n"
-		repo = "https://github.com/acme/payments"
-	)
-	ex := testExampleRegistrations
-	plain := testRegistrations([]string{"prod"}, testApp{"payments", "api", "prod", repo, "deploy", "payments"})
-	ex2 := func(old, replacement string) func(*testing.T) string {
-		return func(t *testing.T) string { return testReplace(t, ex, old, replacement) }
-	}
-	plain2 := func(old, replacement string) func(*testing.T) string {
-		return func(t *testing.T) string { return testReplace(t, plain, old, replacement) }
-	}
-	text := func(s string) func(*testing.T) string {
-		return func(*testing.T) string { return s }
-	}
-	repoURL := func(u string) func(*testing.T) string { return plain2(`"`+repo+`"`, `"`+u+`"`) }
-	path := func(p string) func(*testing.T) string { return plain2(`path: "deploy"`, "path: "+p) }
-
-	tests := []struct {
-		name string
-		yaml func(*testing.T) string
-	}{
-		{"apiVersion other than suiro/v1", ex2("suiro/v1", "suiro/v2")},
-		{"apiVersion missing", ex2("apiVersion: suiro/v1\n", "")},
-		{"kind other than Registrations", ex2("kind: Registrations", "kind: OwnershipRules")},
-		{"kind missing", ex2("kind: Registrations\n", "")},
-		{"two environments with one name", text(head + "environments:\n  - name: prod\n  - name: prod\n")},
-		{"two environments with cluster set", text(head + "environments:\n  - {name: a, cluster: {}}\n  - {name: b, cluster: {}}\n")},
-		{"undeclared environment", ex2("environment: prod", "environment: staging")},
-		{"team/name used twice", text(testRegistrations([]string{"prod"},
-			testApp{"payments", "api", "prod", repo, "a", "a"},
-			testApp{"payments", "api", "prod", repo, "b", "b"}))},
-		{"team/name used twice in different environments", text(testRegistrations([]string{"dev", "prod"},
-			testApp{"payments", "api", "dev", repo, "a", "a"},
-			testApp{"payments", "api", "prod", repo, "b", "b"}))},
-
-		{"team missing", ex2("    team: payments\n", "")},
-		{"name missing", ex2("  - name: payments-api\n    team: payments\n", "  - team: payments\n")},
-		{"repoURL missing", ex2("      repoURL: https://github.com/acme/payments\n", "")},
-		{"targetRevision missing", ex2("      targetRevision: main\n", "")},
-		{"render missing", plain2(", render: plain", "")},
-		{"destination.namespace missing", ex2("{namespace: payments}", "{}")},
-		{"team empty", plain2(`team: "payments"`, `team: ""`)},
-		{"name empty", plain2(`- name: "api"`, `- name: ""`)},
-
-		{"render jsonnet", plain2("render: plain", "render: jsonnet")},
-		{"helm with render plain", plain2("render: plain", "render: plain, helm: {valueFiles: [v.yaml]}")},
-		{"absolute path", path(`"/abs"`)},
-		{"path with ..", path(`"a/../b"`)},
-		{"path is ..", path(`".."`)},
-		{"path with a backslash", path(`'a\b'`)},
-		{"valueFiles with ..", ex2("[values-prod.yaml]", `["../v.yaml"]`)},
-		{"valueFiles absolute", ex2("[values-prod.yaml]", `["/v.yaml"]`)},
-		{"valueFiles with a backslash", ex2("[values-prod.yaml]", `['a\v.yaml']`)},
-		{"second valueFiles entry with ..", ex2("[values-prod.yaml]", `[values-prod.yaml, "a/../v.yaml"]`)},
-
-		{"repoURL http", repoURL("http://github.com/a/b")},
-		{"repoURL without scheme", repoURL("github.com/a/b")},
-		{"repoURL without name", repoURL("https://github.com/a")},
-
-		{"team with a slash", plain2(`team: "payments"`, `team: "pay/ments"`)},
-		{"name with a slash", plain2(`- name: "api"`, `- name: "a/pi"`)},
-		{"empty environment name", text(head + "environments:\n  - name: \"\"\n")},
-		{"environment name with a slash", text(head + "environments:\n  - name: a/b\n")},
-		{"application aws/prod beside the aws source", text(testReplace(t,
-			testReplace(t, ex, "team: payments\n", "team: aws\n"), "name: payments-api", "name: prod"))},
-		{"application cluster/prod beside the cluster source", text(testReplace(t,
-			testReplace(t, ex, "team: payments\n", "team: cluster\n"), "name: payments-api", "name: prod"))},
-
-		{"unknown field under helm", ex2("valueFiles:", "valuesFiles:")},
-		{"unknown field at the top", text(ex + "extra: true\n")},
-		{"unknown field in an environment", ex2("    cluster: {}\n", "    cluster: {}\n    region: x\n")},
-		{"duplicate key in one mapping", ex2("      targetRevision: main\n", "      targetRevision: main\n      targetRevision: dev\n")},
-		{"duplicate top-level key", text(ex + "kind: Registrations\n")},
-		{"two documents", text(ex + "---\n" + ex)},
-		{"a second document of another shape", text(ex + "---\nfoo: bar\n")},
-		{"empty file", text("")},
-		{"only a comment", text("# nothing\n")},
-		{"over 1 MiB", text(ex + "#" + strings.Repeat("x", 1<<20) + "\n")},
-		{"not YAML", text("{[ not yaml\n\t:")},
-		{"a scalar", text("hello\n")},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			data := tt.yaml(t)
-			r, err := inputs.LoadRegistrations([]byte(data))
-			if !errors.Is(err, inputs.ErrInvalidRegistrations) {
-				t.Fatalf("error = %v, want one matching ErrInvalidRegistrations", err)
-			}
-			if r != nil {
-				t.Errorf("a rejected file still returned registrations")
-			}
-		})
-	}
-}
-
-func TestLoadRegistrationsReportsEveryViolation(t *testing.T) {
-	const repo = "https://github.com/acme/payments"
-	data := testRegistrations([]string{"prod"},
-		testApp{"payments", "first-offender", "prod", repo, "/abs", "a"},
-		testApp{"payments", "second-offender", "prod", "http://github.com/a/b", "b", "b"},
-		testApp{"payments", "third-offender", "undeclared-env", repo, "c", "c"})
-
-	_, err := inputs.LoadRegistrations([]byte(data))
-	if !errors.Is(err, inputs.ErrInvalidRegistrations) {
-		t.Fatalf("error = %v, want one matching ErrInvalidRegistrations", err)
-	}
-	// The contract fixes no wording, so an item may be named by its
-	// application name or by its index in the list.
-	msg := err.Error()
-	last := -1
-	for _, names := range [][]string{
-		{"first-offender", "applications[0]"},
-		{"second-offender", "applications[1]"},
-		{"third-offender", "applications[2]"},
-	} {
-		at := -1
-		for _, n := range names {
-			if i := strings.Index(msg, n); i >= 0 && (at < 0 || i < at) {
-				at = i
-			}
-		}
-		if at < 0 {
-			t.Errorf("error does not name %q: %s", names[0], msg)
-			continue
-		}
-		if at < last {
-			t.Errorf("violations are not in file order: %s", msg)
-		}
-		last = at
 	}
 }
 
@@ -263,18 +128,6 @@ func TestLoadRegistrationsAccepted(t *testing.T) {
 			t.Fatalf("Sources = %+v, want helm %+v", got, want)
 		}
 	})
-
-	t.Run("document markers around one document", func(t *testing.T) {
-		testLoad(t, "---\n"+one+"---\n")
-	})
-
-	t.Run("exactly 1 MiB", func(t *testing.T) {
-		data := one + "#" + strings.Repeat("x", 1<<20-len(one)-2) + "\n"
-		if len(data) != 1<<20 {
-			t.Fatalf("fixture is %d bytes", len(data))
-		}
-		testLoad(t, data)
-	})
 }
 
 func TestSourcesByEnvironment(t *testing.T) {
@@ -337,14 +190,9 @@ func TestSourcesKeptTagKeys(t *testing.T) {
 }
 
 func TestRegistrationsAreImmutable(t *testing.T) {
-	data := []byte(testExampleRegistrations)
-	r, err := inputs.LoadRegistrations(data)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := testLoad(t, testExampleRegistrations)
 	want := testSources(t, testLoad(t, testExampleRegistrations), "prod", model.ClusterProfile{})
 
-	clear(data)
 	first := testSources(t, r, "prod", model.ClusterProfile{})
 	for _, s := range first {
 		if s.AWS != nil {
@@ -474,22 +322,6 @@ func TestRegistrationOverlapStaysInItsEnvironment(t *testing.T) {
 	got := r.Problems("test")
 	if len(got) != 2 || got[0].Subject != "t/test-a" || got[1].Subject != "t/test-b" {
 		t.Errorf("Problems(test) = %+v, want one for t/test-a and one for t/test-b", got)
-	}
-}
-
-func TestRegistrationsSizeBoundary(t *testing.T) {
-	pad := func(n int) string {
-		base := testExampleRegistrations + "#"
-		return base + strings.Repeat("x", n-len(base)-1) + "\n"
-	}
-	if got := pad(1 << 20); len(got) != 1<<20 {
-		t.Fatalf("fixture is %d bytes", len(got))
-	}
-	if _, err := inputs.LoadRegistrations([]byte(pad(1 << 20))); err != nil {
-		t.Errorf("exactly 1 MiB: %v", err)
-	}
-	if _, err := inputs.LoadRegistrations([]byte(pad(1<<20 + 1))); !errors.Is(err, inputs.ErrInvalidRegistrations) {
-		t.Errorf("1 MiB + 1 byte: error = %v, want ErrInvalidRegistrations", err)
 	}
 }
 
