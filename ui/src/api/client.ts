@@ -35,8 +35,40 @@ async function request<T>(url: string, signal: AbortSignal): Promise<T> {
   }
   const problem = await readProblem(res);
   if (problem === undefined && GATEWAY_STATUSES.has(res.status)) throw UNREACHABLE;
-  const err: ApiError = problem === undefined ? { kind: "http", status: res.status } : { kind: "http", status: res.status, problem };
+  const err: ApiError = { kind: "http", status: res.status };
+  if (problem !== undefined) err.problem = problem;
   throw err;
+}
+
+type Deadline = {
+  signal: AbortSignal;
+  /** Rejects with `unreachable` once the timeout passes. */
+  expired: Promise<never>;
+  cleanup: () => void;
+};
+
+// Combines the caller's signal with a timeout into one signal; cleanup releases the timer and listener.
+function withTimeout(callerSignal: AbortSignal | undefined, ms: number): Deadline {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal?.aborted) onAbort();
+  else callerSignal?.addEventListener("abort", onAbort, { once: true });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(UNREACHABLE);
+    }, ms);
+  });
+  return {
+    signal: controller.signal,
+    expired,
+    cleanup: () => {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onAbort);
+    },
+  };
 }
 
 /**
@@ -48,29 +80,15 @@ export function apiGet<T>(
   query?: Record<string, string | number | undefined>,
   init?: { signal?: AbortSignal },
 ): Promise<T> {
-  const controller = new AbortController();
   const callerSignal = init?.signal;
-  const onAbort = () => controller.abort(callerSignal?.reason);
-  if (callerSignal?.aborted) onAbort();
-  else callerSignal?.addEventListener("abort", onAbort, { once: true });
+  const deadline = withTimeout(callerSignal, REQUEST_TIMEOUT_MS);
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
   // The race, not only the abort signal, ends a request whose transport ignores the signal.
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(UNREACHABLE);
-    }, REQUEST_TIMEOUT_MS);
-  });
-
-  return Promise.race([request<T>(buildUrl(path, query), controller.signal), timeout])
+  return Promise.race([request<T>(buildUrl(path, query), deadline.signal), deadline.expired])
     .catch((e: unknown) => {
       if (isApiError(e)) throw e;
       if (callerSignal?.aborted) throw e;
       throw UNREACHABLE;
     })
-    .finally(() => {
-      clearTimeout(timer);
-      callerSignal?.removeEventListener("abort", onAbort);
-    });
+    .finally(deadline.cleanup);
 }
