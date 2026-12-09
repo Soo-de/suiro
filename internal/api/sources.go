@@ -22,7 +22,8 @@ func (h *handler) listSources(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, op, err)
 		return
 	}
-	// Cloned so the lister's slice is neither reordered nor shared.
+	// Cloned so the lister's slice is neither reordered nor shared, and never nil,
+	// so an empty list is written as [].
 	items := append([]RegisteredSource{}, got...)
 	for i := range items {
 		items[i].ReadAt = items[i].ReadAt.UTC()
