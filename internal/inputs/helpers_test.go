@@ -2,15 +2,17 @@ package inputs_test
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/inputs"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
-// testExampleRegistrations is the YAML example of model.RegistrationsFile,
-// copied verbatim.
+// testExampleRegistrations holds the YAML examples of model.EnvironmentFile
+// and model.ApplicationFile as one fixture for testutil.WriteRegistrations.
 const testExampleRegistrations = `apiVersion: suiro/v1
 kind: Registrations
 environments:
@@ -35,8 +37,9 @@ type testApp struct {
 	team, name, env, repo, path, namespace string
 }
 
-// testRegistrations writes a registrations file declaring envs (without aws
-// or cluster) and apps. Every string is quoted, so YAML 1.1 reads it as one.
+// testRegistrations is a fixture for testutil.WriteRegistrations declaring
+// envs (without aws or cluster) and apps. Every string is quoted, so YAML 1.1
+// reads it as one.
 func testRegistrations(envs []string, apps ...testApp) string {
 	var b strings.Builder
 	b.WriteString("apiVersion: suiro/v1\nkind: Registrations\nenvironments:\n")
@@ -62,11 +65,20 @@ func testReplace(t *testing.T, s, old, replacement string) string {
 	return strings.Replace(s, old, replacement, 1)
 }
 
+// testLoad writes yaml as a registrations folder and loads it, failing t on
+// an error or on any file not in force.
 func testLoad(t *testing.T, yaml string) *inputs.Registrations {
 	t.Helper()
-	r, err := inputs.LoadRegistrations([]byte(yaml))
+	dir := t.TempDir()
+	testutil.WriteRegistrations(t, dir, yaml)
+	r, files, err := inputs.LoadRegistrationsFolder(os.DirFS(dir))
 	if err != nil {
-		t.Fatalf("LoadRegistrations: %v\n%s", err, yaml)
+		t.Fatalf("LoadRegistrationsFolder: %v\n%s", err, yaml)
+	}
+	for _, f := range files {
+		if !f.InForce() {
+			t.Fatalf("%s is not in force: %+v\n%s", f.Path, f, yaml)
+		}
 	}
 	return r
 }

@@ -1,6 +1,6 @@
 // Package inputs keeps the list of sources to analyze, loaded from the
-// registration file (model.RegistrationsFile) that Helm mounts from the
-// platform repository. It watches the collectors through rpc.Collector,
+// registrations folder (model.EnvironmentFile and model.ApplicationFile, one
+// per file) mounted from the platform repository. It watches the collectors through rpc.Collector,
 // fetches a snapshot only when an announced digest differs from the held
 // one, stores reads, assembles a model.Bundle per baseline and per open
 // pull request, and calls core.Analyzer. The environment whose registration
@@ -8,9 +8,17 @@
 // cloud-collector; it raises model.ReasonClusterReadStale once its last
 // complete read is older than the configured limit.
 //
-// LoadRegistrations and LoadProfile read the platform files, whole or not at
-// all. Assemble is the one Bundle builder, used by the server and by the
-// CLI's folder mode. None of the three does I/O or reads a clock.
+// LoadRegistrationsFolder reads a registrations folder file by file, only
+// through the fs.FS it is given; the server's Reads and the CLI share its
+// scan, parse and conflict resolution. An invalid or unreadable file affects
+// only itself and keeps its last valid version in force; a file never valid
+// contributes nothing. Records that conflict across files (one environment
+// name, the one cluster environment, one source ID) are left out, except the
+// one already in force; an application leaves with its environment. Only a
+// folder that cannot be read whole is an error. LoadProfile reads the
+// profile file whole or not at all. Assemble is the one Bundle builder, used
+// by the server and by the CLI's folder mode. Neither LoadProfile nor
+// Assemble does I/O or reads a clock.
 //
 // Reads keeps the server's reads. It runs one Watch per configured collector
 // over the registered sources and, when a status announces a new digest of a

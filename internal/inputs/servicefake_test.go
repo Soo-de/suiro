@@ -160,7 +160,7 @@ func (h *testServiceHarness) try(mods ...func(*inputs.Config)) (*inputs.Service,
 }
 
 // reopen builds another Service over the same stores and analyzer, with the
-// registrations file replaced by yaml.
+// registrations folder replaced by yaml.
 func (h *testServiceHarness) reopen(t *testing.T, yaml string, mods ...func(*inputs.Config)) *inputs.Service {
 	t.Helper()
 	h.yaml = yaml
