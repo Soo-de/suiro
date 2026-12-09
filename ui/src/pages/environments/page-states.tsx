@@ -1,4 +1,4 @@
-import { WarnIcon } from "./icons";
+import { EmptyGlyph, WarnIcon } from "./icons";
 
 const SKELETON_ROWS = 6;
 
@@ -33,6 +33,24 @@ export function Strip(props: { message: string; onRetry: () => void }) {
       <button type="button" className="env-retry" onClick={props.onRetry}>
         Retry
       </button>
+    </div>
+  );
+}
+
+/** The block shown when no environment exists and none is waiting; it has no actions until registration exists. */
+export function EmptyBlock(props: { canRegister: boolean }) {
+  return (
+    <div className="env-empty">
+      <EmptyGlyph />
+      <h2>No environments yet</h2>
+      {props.canRegister ? (
+        <>
+          <p>An environment appears here once it is declared in a registration file.</p>
+          <p>Registrations live in your platform repository and are added by pull request.</p>
+        </>
+      ) : (
+        <p>Ask a Suiro admin to register an application.</p>
+      )}
     </div>
   );
 }

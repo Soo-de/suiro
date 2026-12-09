@@ -1,13 +1,14 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isApiError } from "../../api/errors";
+import { usePermissions } from "../../app/permissions";
 import { analysisQuery, environmentsQuery } from "../../api/queries";
 import type { AnalysisSummary } from "../../api/types";
 import { formatClock, formatWhen } from "../../lib/time";
 import { EnvironmentRow } from "./environment-row";
 import { RefreshIcon, SearchIcon } from "./icons";
 import { FILTERS, environmentRow, type Row, type SummaryState } from "./model";
-import { SkeletonRows, Strip } from "./page-states";
+import { EmptyBlock, SkeletonRows, Strip } from "./page-states";
 import { Sidebar } from "./sidebar";
 import { useRowOrder } from "./use-row-order";
 import "./environments.css";
@@ -83,6 +84,9 @@ export function EnvironmentsPage() {
   if (list.error && list.error !== lastError) setLastError(list.error);
   const failed = list.isError || (!answered && list.errorUpdatedAt > 0);
 
+  const { canRegister } = usePermissions();
+  const empty = shown && rows.length === 0;
+
   const inFlight = useRef(false);
   async function reload(resort: boolean) {
     if (inFlight.current || list.isFetching) return;
@@ -108,48 +112,59 @@ export function EnvironmentsPage() {
         ) : (
           <div className="env-slot" aria-hidden="true" />
         )}
-        <div className="env-header">
-          <h1>Environments</h1>
-          <div className="env-filters" role="group" aria-label="Filter environments">
-            {FILTERS.map((f) => (
-              <button key={f.id} type="button" aria-pressed={f.id === "all"}>
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <div className="env-spacer" />
-        </div>
-        <div className="env-search">
-          <SearchIcon />
-          <input aria-label="Search environments" placeholder="Search environments" />
-        </div>
-        <div className="env-card" aria-busy={shown ? undefined : "true"}>
-          <div className="env-head" aria-hidden="true">
-            <span>Name</span>
-            <span>Layers</span>
-            <span>Last analysis</span>
-            <span>Paths</span>
-            <span>Findings</span>
-            <span />
-          </div>
-          {shown ? (
-            <ul className="env-list" aria-label="Environments">
-              {ordered.map((row) => (
-                <EnvironmentRow key={row.name} row={row} now={now} onDismiss={() => {}} />
-              ))}
-            </ul>
-          ) : (
-            <SkeletonRows />
-          )}
-        </div>
-        {shown && ordered.length > 0 && (
-          <div className="env-footer">
-            <span className="env-updated">{updatedText(list.dataUpdatedAt, now)}</span>
-            <button type="button" className="env-refresh" onClick={() => void reload(true)}>
-              <RefreshIcon />
-              Refresh
-            </button>
-          </div>
+        {empty ? (
+          <>
+            <div className="env-header-only">
+              <h1>Environments</h1>
+            </div>
+            <EmptyBlock canRegister={canRegister} />
+          </>
+        ) : (
+          <>
+            <div className="env-header">
+              <h1>Environments</h1>
+              <div className="env-filters" role="group" aria-label="Filter environments">
+                {FILTERS.map((f) => (
+                  <button key={f.id} type="button" aria-pressed={f.id === "all"}>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <div className="env-spacer" />
+            </div>
+            <div className="env-search">
+              <SearchIcon />
+              <input aria-label="Search environments" placeholder="Search environments" />
+            </div>
+            <div className="env-card" aria-busy={shown ? undefined : "true"}>
+              <div className="env-head" aria-hidden="true">
+                <span>Name</span>
+                <span>Layers</span>
+                <span>Last analysis</span>
+                <span>Paths</span>
+                <span>Findings</span>
+                <span />
+              </div>
+              {shown ? (
+                <ul className="env-list" aria-label="Environments">
+                  {ordered.map((row) => (
+                    <EnvironmentRow key={row.name} row={row} now={now} onDismiss={() => {}} />
+                  ))}
+                </ul>
+              ) : (
+                <SkeletonRows />
+              )}
+            </div>
+            {shown && ordered.length > 0 && (
+              <div className="env-footer">
+                <span className="env-updated">{updatedText(list.dataUpdatedAt, now)}</span>
+                <button type="button" className="env-refresh" onClick={() => void reload(true)}>
+                  <RefreshIcon />
+                  Refresh
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>
