@@ -1,0 +1,241 @@
+/* The only file with color values. Each theme is complete; -cb variants override the four statuses. */
+
+[data-theme="washi"] {
+  --bg: #F2EDE4;
+  --surface: #FAF7F1;
+  --raised: #E9E2D6;
+  --line: #DBD2C3;
+  --text: #1C1C1F;
+  --muted: #6B655C;
+  --accent: #C8291F;
+  --link: #2F4E8F;
+  --status-allow: #2A7349;
+  --status-deny: #C8291F;
+  --status-placement: #8A5A06;
+  --status-unknown: #636773;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: light;
+}
+
+[data-theme="washi-cb"] {
+  --bg: #F2EDE4;
+  --surface: #FAF7F1;
+  --raised: #E9E2D6;
+  --line: #DBD2C3;
+  --text: #1C1C1F;
+  --muted: #6B655C;
+  --accent: #C8291F;
+  --link: #2F4E8F;
+  --status-allow: #009E73;
+  --status-deny: #D55E00;
+  --status-placement: #F0E442;
+  --status-unknown: #C4C4C4;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: light;
+}
+
+[data-theme="kami"] {
+  --bg: #FFFFFF;
+  --surface: #F7F7F6;
+  --raised: #EDEDEB;
+  --line: #E0E0DD;
+  --text: #0E0E10;
+  --muted: #5A5A60;
+  --accent: #E01414;
+  --link: #1F47B8;
+  --status-allow: #0A8045;
+  --status-deny: #E01414;
+  --status-placement: #A36100;
+  --status-unknown: #4B5563;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: light;
+}
+
+[data-theme="kami-cb"] {
+  --bg: #FFFFFF;
+  --surface: #F7F7F6;
+  --raised: #EDEDEB;
+  --line: #E0E0DD;
+  --text: #0E0E10;
+  --muted: #5A5A60;
+  --accent: #E01414;
+  --link: #1F47B8;
+  --status-allow: #009E73;
+  --status-deny: #D55E00;
+  --status-placement: #F0E442;
+  --status-unknown: #C4C4C4;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: light;
+}
+
+[data-theme="kiri"] {
+  --bg: #E8EDF0;
+  --surface: #F4F7F9;
+  --raised: #DAE2E7;
+  --line: #C9D3DA;
+  --text: #13202C;
+  --muted: #525F6B;
+  --accent: #C21F24;
+  --link: #1D4C9C;
+  --status-allow: #1C7049;
+  --status-deny: #C21F24;
+  --status-placement: #855400;
+  --status-unknown: #5A6270;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: light;
+}
+
+[data-theme="kiri-cb"] {
+  --bg: #E8EDF0;
+  --surface: #F4F7F9;
+  --raised: #DAE2E7;
+  --line: #C9D3DA;
+  --text: #13202C;
+  --muted: #525F6B;
+  --accent: #C21F24;
+  --link: #1D4C9C;
+  --status-allow: #009E73;
+  --status-deny: #D55E00;
+  --status-placement: #F0E442;
+  --status-unknown: #C4C4C4;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: light;
+}
+
+[data-theme="sumi"] {
+  --bg: #1F1E23;
+  --surface: #27262C;
+  --raised: #302F36;
+  --line: #3B3A41;
+  --text: #ECE6DA;
+  --muted: #A39D91;
+  --accent: #FF6A5C;
+  --link: #93AEEA;
+  --status-allow: #6CC795;
+  --status-deny: #FF6A5C;
+  --status-placement: #E8B85C;
+  --status-unknown: #9EA3B0;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: dark;
+}
+
+[data-theme="sumi-cb"] {
+  --bg: #1F1E23;
+  --surface: #27262C;
+  --raised: #302F36;
+  --line: #3B3A41;
+  --text: #ECE6DA;
+  --muted: #A39D91;
+  --accent: #FF6A5C;
+  --link: #93AEEA;
+  --status-allow: #009E73;
+  --status-deny: #D55E00;
+  --status-placement: #F0E442;
+  --status-unknown: #C4C4C4;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: dark;
+}
+
+[data-theme="gece"] {
+  --bg: #16161A;
+  --surface: #1D1D22;
+  --raised: #25252B;
+  --line: #2F2F36;
+  --text: #FAF8F5;
+  --muted: #9C9BA4;
+  --accent: #FF2A2A;
+  --link: #6F9BFF;
+  --status-allow: #22D47E;
+  --status-deny: #FF2A2A;
+  --status-placement: #FFB020;
+  --status-unknown: #8D94A8;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: dark;
+}
+
+[data-theme="gece-cb"] {
+  --bg: #16161A;
+  --surface: #1D1D22;
+  --raised: #25252B;
+  --line: #2F2F36;
+  --text: #FAF8F5;
+  --muted: #9C9BA4;
+  --accent: #FF2A2A;
+  --link: #6F9BFF;
+  --status-allow: #009E73;
+  --status-deny: #D55E00;
+  --status-placement: #F0E442;
+  --status-unknown: #C4C4C4;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: dark;
+}
+
+[data-theme="urushi"] {
+  --bg: #08080A;
+  --surface: #101013;
+  --raised: #18181C;
+  --line: #3A3A42;
+  --text: #FFFFFF;
+  --muted: #B6B5BE;
+  --accent: #FF2A2A;
+  --link: #7FAEFF;
+  --status-allow: #00E27C;
+  --status-deny: #FF2A2A;
+  --status-placement: #FFC61A;
+  --status-unknown: #A9B1C6;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: dark;
+}
+
+[data-theme="urushi-cb"] {
+  --bg: #08080A;
+  --surface: #101013;
+  --raised: #18181C;
+  --line: #3A3A42;
+  --text: #FFFFFF;
+  --muted: #B6B5BE;
+  --accent: #FF2A2A;
+  --link: #7FAEFF;
+  --status-allow: #009E73;
+  --status-deny: #D55E00;
+  --status-placement: #F0E442;
+  --status-unknown: #C4C4C4;
+  --brand-ink: #16161A;
+  --brand-paper: #FAF8F5;
+  --brand-red: #FF2A2A;
+
+  color-scheme: dark;
+}
