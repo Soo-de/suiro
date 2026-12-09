@@ -131,10 +131,11 @@ function Probe() {
   return <div data-testid="where">{loc.pathname + loc.search}</div>;
 }
 
-export function renderPage(opts: { path?: string; permissions?: Permissions } = {}) {
+export function renderPage(opts: { path?: string; entries?: string[]; permissions?: Permissions } = {}) {
+  const entries = opts.entries ?? [opts.path ?? "/environments"];
   return render(
     <AppProviders queryClient={createQueryClient()} {...(opts.permissions ? { permissions: opts.permissions } : {})}>
-      <MemoryRouter initialEntries={[opts.path ?? "/environments"]}>
+      <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
         <AppRoutes />
         <Probe />
       </MemoryRouter>
