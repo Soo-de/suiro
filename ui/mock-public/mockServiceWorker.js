@@ -7,8 +7,8 @@
  * - Please do NOT modify this file.
  */
 
-const PACKAGE_VERSION = '<PACKAGE_VERSION>'
-const INTEGRITY_CHECKSUM = '<INTEGRITY_CHECKSUM>'
+const PACKAGE_VERSION = '3.0.10'
+const INTEGRITY_CHECKSUM = '72d2d51b82f40f2ffe4e808c86c74c9a'
 const IS_MOCKED_RESPONSE = Symbol('isMockedResponse')
 // Cache Storage is shared by the whole origin. Scope the cache name
 // to this registration so multiple workers do not overwrite each other.
