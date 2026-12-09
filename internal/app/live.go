@@ -97,10 +97,11 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 	if err != nil {
 		return liveParts{}, fmt.Errorf("registrations file %q: %w", live.RegistrationsFile, err)
 	}
-	set := liveSet{environments: svc.Environments, rebuild: svc.Rebuild, analyses: st, analyzer: analyzer}
+	set := liveSet{environments: svc.Environments, view: svc.View, rebuild: svc.Rebuild, analyses: st, analyzer: analyzer}
 	h, err := api.NewHandler(api.Options{
 		Analyses:       st,
 		Environments:   set,
+		Sources:        set,
 		Explainer:      set,
 		ExplainTimeout: explainTimeout,
 		Log:            log,
@@ -167,10 +168,12 @@ func liveProfiles(live config.LiveMode) (map[string]model.ClusterProfile, error)
 	return out, nil
 }
 
-// liveSet is live mode's api.EnvironmentLister and api.Explainer; its
-// functions are inputs.Service's, and it is safe for concurrent use.
+// liveSet is live mode's api.EnvironmentLister, api.SourceLister and
+// api.Explainer; its functions are inputs.Service's, and it is safe for
+// concurrent use.
 type liveSet struct {
 	environments func() []string
+	view         func(string) (inputs.View, error)
 	rebuild      func(context.Context, model.Analysis) (model.Bundle, error)
 	analyses     store.AnalysisStore
 	analyzer     core.Analyzer
@@ -190,6 +193,46 @@ func (s liveSet) Environments(ctx context.Context) ([]api.Environment, error) {
 		out = append(out, api.NewEnvironment(name, refs))
 	}
 	return out, nil
+}
+
+// Sources lists the git sources of environment with the state the collector
+// last reported and the read held. An undeclared environment wraps
+// api.ErrEnvironmentNotFound. Reason and Message are kept only with an error
+// state.
+func (s liveSet) Sources(_ context.Context, environment string) ([]api.RegisteredSource, error) {
+	v, err := s.view(environment)
+	if errors.Is(err, inputs.ErrUnknownEnvironment) {
+		return nil, fmt.Errorf("%w: %w", api.ErrEnvironmentNotFound, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []api.RegisteredSource
+	for _, sv := range v.Sources {
+		if sv.Source.Kind != model.SourceGit {
+			continue
+		}
+		rs := api.NewRegisteredSource(sv.Source)
+		rs.State = liveState(sv.State)
+		if rs.State == model.SourceAccessError || rs.State == model.SourceReadError {
+			rs.Reason, rs.Message = sv.Reason, sv.Message
+		}
+		rs.Revision, rs.ReadAt = sv.Revision, sv.ReadAt
+		out = append(out, rs)
+	}
+	return out, nil
+}
+
+// liveState maps a collector state to the API's closed set: "" (no report
+// yet) is connecting and a state this server does not know is read-error.
+func liveState(st model.SourceState) model.SourceState {
+	switch st {
+	case "":
+		return model.SourceConnecting
+	case model.SourceConnecting, model.SourceConnected, model.SourceAccessError, model.SourceReadError:
+		return st
+	}
+	return model.SourceReadError
 }
 
 // refs returns the baseline in force and a newer attempt, oldest first.

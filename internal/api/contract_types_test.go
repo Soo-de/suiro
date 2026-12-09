@@ -21,6 +21,7 @@ import (
 // topLevelTypes maps each top-level response schema to its Go type.
 var topLevelTypes = map[string]reflect.Type{
 	"EnvironmentList": reflect.TypeFor[api.EnvironmentList](),
+	"SourceList":      reflect.TypeFor[api.SourceList](),
 	"AnalysisSummary": reflect.TypeFor[api.AnalysisSummary](),
 	"PathList":        reflect.TypeFor[api.PathList](),
 	"PathDetail":      reflect.TypeFor[model.PathDetail](),

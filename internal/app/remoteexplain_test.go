@@ -71,7 +71,7 @@ func fakeRemoteExplainAPI(t *testing.T, explainer api.Explainer, lister api.Envi
 		}
 	}
 	h, err := api.NewHandler(api.Options{
-		Analyses: s, Environments: lister, Explainer: explainer,
+		Analyses: s, Environments: lister, Sources: fakeRemoteSources{}, Explainer: explainer,
 		ExplainTimeout: time.Second, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {

@@ -75,6 +75,10 @@ func contracts() []opContract {
 			id: "listReasons", method: http.MethodGet, path: "/api/v1/reasons", schema: "ReasonList",
 			errors: map[int][]string{500: internal},
 		},
+		{
+			id: "listSources", method: http.MethodGet, path: "/api/v1/environments/{environment}/sources", schema: "SourceList",
+			errors: map[int][]string{404: {"environment-not-found"}, 500: internal},
+		},
 	}
 }
 
@@ -244,6 +248,7 @@ func TestSpecParameters(t *testing.T) {
 	repeated := paramWant{in: "query", kind: "array", itemKind: "string"}
 	want := map[string]map[string]paramWant{
 		"listEnvironments": {},
+		"listSources":      {"environment": {in: "path", required: true, kind: "string"}},
 		"getAnalysis":      {"id": id},
 		"listPaths": {
 			"id": id, "namespace": repeated, "endpoint": text, "source": text, "destination": text,

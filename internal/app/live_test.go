@@ -224,7 +224,7 @@ func TestLiveEnvironmentsStoreErrors(t *testing.T) {
 				t.Errorf("error %q does not name the environment", err)
 			}
 			h, err := api.NewHandler(api.Options{
-				Analyses: c.s, Environments: set, Explainer: set, ExplainTimeout: time.Second,
+				Analyses: c.s, Environments: set, Sources: set, Explainer: set, ExplainTimeout: time.Second,
 				Log: (&testServerLog{}).logger(),
 			})
 			if err != nil {
@@ -288,7 +288,7 @@ func testLiveExplainSetup(t *testing.T, analyzer func(core.Analyzer) core.Analyz
 		analyzer:     analyzer(real),
 	}
 	h, err := api.NewHandler(api.Options{
-		Analyses: s, Environments: x.set, Explainer: x.set, ExplainTimeout: 2 * time.Second,
+		Analyses: s, Environments: x.set, Sources: x.set, Explainer: x.set, ExplainTimeout: 2 * time.Second,
 		Log: (&testServerLog{}).logger(),
 	})
 	if err != nil {

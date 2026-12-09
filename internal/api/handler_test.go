@@ -14,7 +14,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store/memory"
 )
 
-const handlerNewErr = "api: Analyses, Environments, Explainer and Log are required and ExplainTimeout must be positive"
+const handlerNewErr = "api: Analyses, Environments, Sources, Explainer and Log are required and ExplainTimeout must be positive"
 
 func TestNewHandlerRequiresEveryOption(t *testing.T) {
 	valid := func() api.Options {
@@ -28,6 +28,7 @@ func TestNewHandlerRequiresEveryOption(t *testing.T) {
 		{"all set", func(*api.Options) {}, true},
 		{"no analyses", func(o *api.Options) { o.Analyses = nil }, false},
 		{"no environments", func(o *api.Options) { o.Environments = nil }, false},
+		{"no sources", func(o *api.Options) { o.Sources = nil }, false},
 		{"no explainer", func(o *api.Options) { o.Explainer = nil }, false},
 		{"no log", func(o *api.Options) { o.Log = nil }, false},
 		{"zero timeout", func(o *api.Options) { o.ExplainTimeout = 0 }, false},

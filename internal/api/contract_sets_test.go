@@ -19,8 +19,8 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// closedSets are the sets whose growth would change the core's meaning, with
-// the constants internal/model declares for each.
+// closedSets are the API's closed sets, with the constants internal/model
+// declares for each.
 var closedSets = map[reflect.Type][]string{
 	reflect.TypeFor[model.Verdict](): values(model.Allow, model.Deny, model.PlacementDependent, model.Unknown),
 	reflect.TypeFor[model.Outcome](): values(model.Pass, model.Block, model.Undetermined),
@@ -32,6 +32,8 @@ var closedSets = map[reflect.Type][]string{
 	reflect.TypeFor[model.FindingKind](): values(
 		model.FindingForbidden, model.FindingRequired, model.FindingHygiene, model.FindingUnmatched),
 	reflect.TypeFor[model.ExpectationStatus](): values(model.Satisfied, model.Violated, model.Unverifiable),
+	reflect.TypeFor[model.SourceState](): values(
+		model.SourceConnecting, model.SourceConnected, model.SourceAccessError, model.SourceReadError),
 }
 
 // values returns the strings of set, sorted.

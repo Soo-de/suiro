@@ -40,6 +40,7 @@ func bundleHandler(ctx context.Context, fsys fs.FS, log *slog.Logger) (http.Hand
 	return api.NewHandler(api.Options{
 		Analyses:       analyses,
 		Environments:   set,
+		Sources:        set,
 		Explainer:      set,
 		ExplainTimeout: explainTimeout,
 		Log:            log,
@@ -55,6 +56,9 @@ type bundleSet struct {
 	// baselines has a key for every environment, also one without a baseline;
 	// its refs are in save order.
 	baselines map[string][]api.AnalysisRef
+	// sources are the git sources of each loaded environment, with the
+	// bundle's target-branch read of each.
+	sources map[string][]api.RegisteredSource
 }
 
 // loadBundles analyzes and saves the *.json files of fsys in name order.
@@ -69,6 +73,7 @@ func loadBundles(ctx context.Context, fsys fs.FS, analyzer core.Analyzer, analys
 		analyzer:  analyzer,
 		bundles:   map[model.AnalysisID]model.Bundle{},
 		baselines: map[string][]api.AnalysisRef{},
+		sources:   map[string][]api.RegisteredSource{},
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
@@ -121,6 +126,7 @@ func (s *bundleSet) load(ctx context.Context, fsys fs.FS, name string, analyses 
 		refs = append(refs, api.AnalysisRef{ID: id, Status: saved.Status, CreatedAt: saved.CreatedAt})
 	}
 	s.baselines[saved.Environment] = refs
+	s.sources[saved.Environment] = bundleSources(b)
 	log.InfoContext(ctx, "analyzed bundle", "file", name, "analysis", id, "environment", saved.Environment,
 		"kind", saved.Kind, "status", saved.Status, "paths", len(saved.Paths))
 	return nil
@@ -133,6 +139,39 @@ func (s *bundleSet) Environments(context.Context) ([]api.Environment, error) {
 		out = append(out, api.NewEnvironment(name, refs))
 	}
 	return out, nil
+}
+
+// bundleSources lists the git sources of b with the revision and finish time
+// of b's target-branch snapshot of each, and no state: bundle mode watches no
+// collector.
+func bundleSources(b model.Bundle) []api.RegisteredSource {
+	reads := map[model.SourceID]model.Snapshot{}
+	for _, snap := range b.Snapshots {
+		if snap.Key.PullRequest == 0 {
+			reads[snap.Key.Source] = snap
+		}
+	}
+	var out []api.RegisteredSource
+	for _, src := range b.Sources {
+		if src.Kind != model.SourceGit {
+			continue
+		}
+		rs := api.NewRegisteredSource(src)
+		if snap, ok := reads[src.ID]; ok {
+			rs.Revision, rs.ReadAt = snap.Revision, snap.ReadFinishedAt
+		}
+		out = append(out, rs)
+	}
+	return out
+}
+
+// Sources implements api.SourceLister from the bundle file of environment.
+func (s *bundleSet) Sources(_ context.Context, environment string) ([]api.RegisteredSource, error) {
+	items, ok := s.sources[environment]
+	if !ok {
+		return nil, fmt.Errorf("no bundle of environment %q: %w", environment, api.ErrEnvironmentNotFound)
+	}
+	return items, nil
 }
 
 // Explain implements api.Explainer from the bundle a was analyzed from.
