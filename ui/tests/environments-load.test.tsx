@@ -5,12 +5,14 @@ import { describe, expect, it } from "vitest";
 import { formatClock, formatWhen } from "../src/lib/time";
 import {
   advance,
+  cellText,
   fakeClock,
   fixture,
   flat,
   hold,
   nav,
   problem500,
+  queryCellText,
   renderPage,
   row,
   rowNames,
@@ -72,10 +74,10 @@ describe("loading", () => {
     await waitList(500);
     const before = rowNames();
     expect(pathsImg("expectations")).toBeNull();
-    expect(within(row("expectations")).queryByText("3 findings")).toBeNull();
+    expect(queryCellText(row("expectations"), "3 findings")).toBeNull();
     expect(within(row("expectations")).queryByRole("img", { name: /^Layers/ })).toBeNull();
     h.release({ body: fixture("analysis-2") });
-    await until(() => within(row("expectations")).getByText("3 findings"));
+    await until(() => cellText(row("expectations"), "3 findings"));
     expect(pathsImg("expectations")).not.toBeNull();
     expect(rowNames()).toEqual(before);
   });
@@ -204,13 +206,13 @@ describe("polling", () => {
     await until(() => expect(within(row("expectations")).getByText("Partial")).toBeInTheDocument());
     const li = row("expectations");
     expect(flat(li)).toContain("· " + formatWhen(when, new Date()));
-    expect(within(li).queryByText("3 findings")).toBeNull();
+    expect(queryCellText(li, "3 findings")).toBeNull();
     expect(pathsImg("expectations")).toBeNull();
     const a = fixture("analysis-2");
     a.id = 4;
     a.findings = a.findings.slice(0, 1);
     h.release({ body: a });
-    await until(() => within(row("expectations")).getByText("1 finding"));
+    await until(() => cellText(row("expectations"), "1 finding"));
     expect(pathsImg("expectations")).not.toBeNull();
   });
 
@@ -235,7 +237,7 @@ describe("refresh", () => {
     const l = api.listCalls();
     api.setAnalysis(2, fixture("analysis-2"));
     await u.click(refreshBtn());
-    await until(() => within(row("expectations")).getByText("3 findings"));
+    await until(() => cellText(row("expectations"), "3 findings"));
     expect(api.listCalls()).toBe(l + 1);
     expect(api.analysisCalls(2)).toBe(2);
     expect(api.analysisCalls(1)).toBe(1);
