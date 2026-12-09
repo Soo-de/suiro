@@ -63,7 +63,12 @@ export function EnvironmentsPage() {
   const list = useQuery(environmentsQuery());
   const items = list.data?.items;
   const answered = items !== undefined;
-  const now = useNow();
+  // The clock ticks every 30 s but polls land in between: never format against a time older than the data.
+  const clock = useNow();
+  const now = useMemo(
+    () => (list.dataUpdatedAt > clock.getTime() ? new Date(list.dataUpdatedAt) : clock),
+    [clock, list.dataUpdatedAt],
+  );
 
   const ids = useMemo(() => {
     const seen = new Set<number>();
