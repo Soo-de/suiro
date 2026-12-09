@@ -47,33 +47,36 @@ function handlersFor(names: string[]): RequestHandler[] {
   ];
 }
 
-const detail1 = ["detail-1-allow.json", "detail-1-deny.json", "detail-1-rules.json", "detail-1-unknown.json"];
+const reasons = ["reasons.json"];
+// Analysis 1 with its path list and path details: the baseline several scenarios start from.
+const baseline = [
+  ...reasons,
+  "analysis-1.json",
+  "paths-1.json",
+  "detail-1-allow.json",
+  "detail-1-deny.json",
+  "detail-1-rules.json",
+  "detail-1-unknown.json",
+];
+const analysis3 = ["analysis-3.json", "paths-3.json", "detail-3-unknown.json"];
 
 export const scenarios: Record<string, RequestHandler[]> = {
   default: handlersFor([
     "environments.json",
-    "reasons.json",
-    "analysis-1.json",
-    "paths-1.json",
-    ...detail1,
+    ...baseline,
     "analysis-2.json",
     "paths-2.json",
-    "analysis-3.json",
-    "paths-3.json",
-    "detail-3-unknown.json",
+    ...analysis3,
   ]),
-  empty: handlersFor(["environments-empty.json", "reasons.json"]),
-  "no-analysis": handlersFor(["environments-no-analysis.json", "reasons.json"]),
-  "first-failed": handlersFor(["environments-first-failed.json", "reasons.json", "analysis-1-failed.json", "paths-1-failed.json"]),
+  empty: handlersFor(["environments-empty.json", ...reasons]),
+  "no-analysis": handlersFor(["environments-no-analysis.json", ...reasons]),
+  "first-failed": handlersFor(["environments-first-failed.json", ...reasons, "analysis-1-failed.json", "paths-1-failed.json"]),
   "failed-attempt": handlersFor([
     "environments-failed-attempt.json",
-    "reasons.json",
-    "analysis-1.json",
-    "paths-1.json",
-    ...detail1,
+    ...baseline,
     "analysis-25-failed.json",
     "paths-25-failed.json",
   ]),
-  partial: handlersFor(["environments-partial.json", "reasons.json", "analysis-3.json", "paths-3.json", "detail-3-unknown.json"]),
+  partial: handlersFor(["environments-partial.json", ...reasons, ...analysis3]),
   unreachable: [http.all("/api/*", () => HttpResponse.error())],
 };
