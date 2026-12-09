@@ -4,10 +4,40 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-// A literal is a color only when its whole value is one: "Analysis #123" is not.
-const COLOR =
-  "^\\s*(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\\s*$|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\()";
 const colorMessage = "Colors live in src/theme/tokens.css; use var(--token).";
+
+const HEX = /(?<![\w&#])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])/gi;
+const COLOR_FN = /(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+const BORDER_STYLES = new Set(["solid", "dashed", "dotted", "double", "groove", "ridge", "inset", "outset"]);
+
+// "#" + decimal digits right after a letter word and a space reads as a number ("Analysis #123"),
+// unless the word is a border style ("1px solid #000" is a color).
+function isNumberReference(text, match) {
+  if (!/^#\d+$/.test(match[0])) return false;
+  const word = /([A-Za-z]+) $/.exec(text.slice(0, match.index));
+  return word !== null && !BORDER_STYLES.has(word[1].toLowerCase());
+}
+
+function hasColor(text) {
+  if (COLOR_FN.test(text)) return true;
+  return [...text.matchAll(HEX)].some((m) => !isNumberReference(text, m));
+}
+
+const noRawColor = {
+  meta: { type: "problem", schema: [], messages: { color: colorMessage } },
+  create(context) {
+    return {
+      Literal(node) {
+        if (typeof node.value === "string" && hasColor(node.value)) context.report({ node, messageId: "color" });
+      },
+      TemplateLiteral(node) {
+        // Quasis are joined with a placeholder so "${w}px solid #fff" keeps its context.
+        const text = node.quasis.map((q) => q.value.cooked ?? q.value.raw).join("0");
+        if (hasColor(text)) context.report({ node, messageId: "color" });
+      },
+    };
+  },
+};
 
 export default tseslint.config(
   { ignores: ["dist", "node_modules", "src/api/schema.gen.ts", "src/mocks/recorded", "mock-public"] },
@@ -28,12 +58,9 @@ export default tseslint.config(
   },
   {
     files: ["src/**/*.{ts,tsx}"],
+    plugins: { suiro: { rules: { "no-raw-color": noRawColor } } },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        { selector: `Literal[value=/${COLOR}/i]`, message: colorMessage },
-        { selector: `TemplateElement[value.raw=/${COLOR}/i]`, message: colorMessage },
-      ],
+      "suiro/no-raw-color": "error",
     },
   },
 );
