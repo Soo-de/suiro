@@ -1,4 +1,5 @@
 import { EmptyGlyph, WarnIcon } from "./icons";
+import type { Filter } from "./model";
 
 const SKELETON_ROWS = 6;
 
@@ -51,6 +52,47 @@ export function EmptyBlock(props: { canRegister: boolean }) {
       ) : (
         <p>Ask a Suiro admin to register an application.</p>
       )}
+    </div>
+  );
+}
+
+const FILTER_EMPTY_TEXT = {
+  attention: "No environments need attention.",
+  failed: "No failed environments.",
+  waiting: "No registrations waiting.",
+} as const;
+
+/** The card body when the search or the filter hides every row; it always offers a way back. */
+export function NoMatchBlock(props: {
+  query: string;
+  filter: Filter;
+  onClearSearch: () => void;
+  onShowAll: () => void;
+}) {
+  const query = props.query.trim();
+  const showAll = (
+    <button type="button" onClick={props.onShowAll}>
+      Show all
+    </button>
+  );
+  if (query !== "") {
+    return (
+      <div className="env-block">
+        <p className="env-block-title">{`No environment matches “${query}”.`}</p>
+        <p className="env-block-note">Search looks at environment names.</p>
+        <div className="env-block-actions">
+          <button type="button" onClick={props.onClearSearch}>
+            Clear search
+          </button>
+          {props.filter !== "all" && showAll}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="env-block">
+      <p className="env-block-title">{props.filter === "all" ? "" : FILTER_EMPTY_TEXT[props.filter]}</p>
+      <div className="env-block-actions">{showAll}</div>
     </div>
   );
 }

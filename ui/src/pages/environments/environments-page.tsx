@@ -1,14 +1,24 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { isApiError } from "../../api/errors";
 import { usePermissions } from "../../app/permissions";
 import { analysisQuery, environmentsQuery } from "../../api/queries";
 import type { AnalysisSummary } from "../../api/types";
 import { formatClock, formatWhen } from "../../lib/time";
 import { EnvironmentRow } from "./environment-row";
-import { RefreshIcon, SearchIcon } from "./icons";
-import { FILTERS, environmentRow, type Row, type SummaryState } from "./model";
-import { EmptyBlock, SkeletonRows, Strip } from "./page-states";
+import { ClearIcon, RefreshIcon, SearchIcon } from "./icons";
+import {
+  FILTERS,
+  environmentRow,
+  matchesFilter,
+  matchesQuery,
+  parseFilter,
+  type Filter,
+  type Row,
+  type SummaryState,
+} from "./model";
+import { EmptyBlock, NoMatchBlock, SkeletonRows, Strip } from "./page-states";
 import { Sidebar } from "./sidebar";
 import { useRowOrder } from "./use-row-order";
 import "./environments.css";
@@ -87,6 +97,41 @@ export function EnvironmentsPage() {
   const { canRegister } = usePermissions();
   const empty = shown && rows.length === 0;
 
+  // Filter and search live in the URL: a filter change is a history step, typing replaces the entry.
+  const [params, setParams] = useSearchParams();
+  const filter = parseFilter(params.get("filter"));
+  const query = params.get("q") ?? "";
+  const searchRef = useRef<HTMLInputElement>(null);
+  const allRef = useRef<HTMLButtonElement>(null);
+  function setFilter(next: Filter) {
+    setParams((p) => {
+      const n = new URLSearchParams(p);
+      if (next === "all") n.delete("filter");
+      else n.set("filter", next);
+      return n;
+    });
+  }
+  function setQuery(next: string) {
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (next === "") n.delete("q");
+        else n.set("q", next);
+        return n;
+      },
+      { replace: true },
+    );
+  }
+  function clearSearch() {
+    setQuery("");
+    searchRef.current?.focus();
+  }
+  function showAll() {
+    setFilter("all");
+    allRef.current?.focus();
+  }
+  const visible = ordered.filter((r) => matchesFilter(r, filter) && matchesQuery(r, query));
+
   const inFlight = useRef(false);
   async function reload(resort: boolean) {
     if (inFlight.current || list.isFetching) return;
@@ -125,7 +170,13 @@ export function EnvironmentsPage() {
               <h1>Environments</h1>
               <div className="env-filters" role="group" aria-label="Filter environments">
                 {FILTERS.map((f) => (
-                  <button key={f.id} type="button" aria-pressed={f.id === "all"}>
+                  <button
+                      key={f.id}
+                      ref={f.id === "all" ? allRef : undefined}
+                      type="button"
+                      aria-pressed={f.id === filter}
+                      onClick={() => setFilter(f.id)}
+                    >
                     {f.label}
                   </button>
                 ))}
@@ -134,7 +185,21 @@ export function EnvironmentsPage() {
             </div>
             <div className="env-search">
               <SearchIcon />
-              <input aria-label="Search environments" placeholder="Search environments" />
+              <input
+                ref={searchRef}
+                aria-label="Search environments"
+                placeholder="Search environments"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setQuery("");
+                }}
+              />
+              {query !== "" && (
+                <button type="button" className="env-clear" aria-label="Clear search" onClick={clearSearch}>
+                  <ClearIcon />
+                </button>
+              )}
             </div>
             <div className="env-card" aria-busy={shown ? undefined : "true"}>
               <div className="env-head" aria-hidden="true">
@@ -145,17 +210,19 @@ export function EnvironmentsPage() {
                 <span>Findings</span>
                 <span />
               </div>
-              {shown ? (
+              {!shown ? (
+                <SkeletonRows />
+              ) : visible.length === 0 ? (
+                <NoMatchBlock query={query} filter={filter} onClearSearch={clearSearch} onShowAll={showAll} />
+              ) : (
                 <ul className="env-list" aria-label="Environments">
-                  {ordered.map((row) => (
+                  {visible.map((row) => (
                     <EnvironmentRow key={row.name} row={row} now={now} onDismiss={() => {}} />
                   ))}
                 </ul>
-              ) : (
-                <SkeletonRows />
               )}
             </div>
-            {shown && ordered.length > 0 && (
+            {shown && (
               <div className="env-footer">
                 <span className="env-updated">{updatedText(list.dataUpdatedAt, now)}</span>
                 <button type="button" className="env-refresh" onClick={() => void reload(true)}>
