@@ -78,6 +78,14 @@ describe("eslint color rule", () => {
     expect((await script(`export const c = "hsl(0 0% 0%)";\n`)).length).toBeGreaterThan(0);
   });
 
+  it.each(['"Analysis #123"', '"Rule #1234"', "`see #add above`"])("accepts non-color text %s", async (lit) => {
+    expect(await script(`export const c = ${lit};\n`)).toEqual([]);
+  });
+
+  it.each(['"#fff"', '"#A1B2C3"', "`rgb(0 0 0)`", '"hsl(0 0% 0%)"'])("still rejects %s", async (lit) => {
+    expect((await script(`export const c = ${lit};\n`)).length).toBeGreaterThan(0);
+  });
+
   it("accepts var() and color-mix over var()", async () => {
     const m = await script(
       `export const a = "var(--text)";\nexport const b = "color-mix(in srgb, var(--accent) 20%, var(--bg))";\n`,
