@@ -14,7 +14,7 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// testBinaryFiles is a folder of two workloads and its registrations file.
+// testBinaryFiles is a folder of two workloads and its registrations folder.
 var testBinaryFiles = map[string]string{
 	"repo/api/deployment.yaml": `apiVersion: apps/v1
 kind: Deployment
@@ -26,21 +26,25 @@ kind: Deployment
 metadata: {name: front, namespace: shop}
 spec: {template: {metadata: {labels: {app: front}}, spec: {containers: [{name: app}]}}}
 `,
-	"registrations.yaml": `apiVersion: suiro/v1
-kind: Registrations
-environments:
-  - {name: lab}
-applications:
-  - name: api
-    team: payments
-    environment: lab
-    source: {repoURL: "https://github.com/acme/shop", path: api, targetRevision: main, render: plain}
-    destination: {namespace: payments}
-  - name: front
-    team: shop
-    environment: lab
-    source: {repoURL: "https://github.com/acme/shop", path: front, targetRevision: main, render: plain}
-    destination: {namespace: shop}
+	"registrations/environments/lab.yaml": `apiVersion: suiro/v1
+kind: Environment
+name: lab
+`,
+	"registrations/applications/payments/api.yaml": `apiVersion: suiro/v1
+kind: Application
+name: api
+team: payments
+environment: lab
+source: {repoURL: "https://github.com/acme/shop", path: api, targetRevision: main, render: plain}
+destination: {namespace: payments}
+`,
+	"registrations/applications/shop/front.yaml": `apiVersion: suiro/v1
+kind: Application
+name: front
+team: shop
+environment: lab
+source: {repoURL: "https://github.com/acme/shop", path: front, targetRevision: main, render: plain}
+destination: {namespace: shop}
 `,
 }
 
@@ -67,7 +71,7 @@ func TestBuiltBinaryAnalyzesAFolder(t *testing.T) {
 
 	run := exec.CommandContext(ctx, binary, "analyze", //nolint:gosec // the binary built above
 		"--dir", filepath.Join(tmp, "repo"),
-		"--registrations", filepath.Join(tmp, "registrations.yaml"),
+		"--registrations", filepath.Join(tmp, "registrations"),
 		"--format", "json")
 	var stdout, stderr bytes.Buffer
 	run.Stdout, run.Stderr = &stdout, &stderr

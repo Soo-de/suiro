@@ -61,7 +61,7 @@ bin/suiro explain --environment lab --path "<a row's key from suiro paths>"
 ```
 
 Local mode analyzes in process: `bin/suiro analyze --bundle bin/bundles/<scenario>.json` (`make bundles` writes the
-bundles) or `bin/suiro analyze --dir <folder> --registrations <file>`. It is a test and output tool that knows no rule
+bundles) or `bin/suiro analyze --dir <folder> --registrations <folder>`. It is a test and output tool that knows no rule
 set or before side, and a cluster profile only from `--profile`.
 
 Every command explains itself with `-h`; the commands that print results print JSON with `--format json`.

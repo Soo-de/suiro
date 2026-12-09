@@ -16,20 +16,22 @@ import (
 
 const wantAnalyzeHelp = `Usage: suiro analyze --bundle <file> [--profile <file>] [--format table|json]
                      [--explain <path key>]
-       suiro analyze --dir <folder> --registrations <file> [--environment <name>]
-                     [--profile <file>] [--format table|json] [--explain <path key>]
+       suiro analyze --dir <folder> --registrations <folder>
+                     [--environment <name>] [--profile <file>] [--format table|json]
+                     [--explain <path key>]
 
 Analyzes a bundle file (the JSON of one model.Bundle), or the applications
-of a registrations file read from a folder, in process with the Kubernetes
-adapters and prints the analysis. Local mode is a test and output tool;
-asking the server is the real path. From a source checkout, "make bundles"
-writes one bundle per conformance scenario into bin/bundles/.
+of a registrations folder, read from a working tree, in process with the
+Kubernetes adapters and prints the analysis. Local mode is a test and output
+tool; asking the server is the real path. From a source checkout, "make
+bundles" writes one bundle per conformance scenario into bin/bundles/.
 
 With --dir the folder is read as one repository's working tree, files git
-would ignore included, and every application the registrations file lists
+would ignore included, and every application the registrations folder lists
 for the environment is rendered from it at its path, as git-collector
-renders it from git. The applications must be on one repository. Sources
-of kind aws are not read, nor, with --dir, the cluster source.
+renders it from git. Every file of the registrations folder must load and
+be in force, and the applications must be on one repository. Sources of
+kind aws are not read, nor, with --dir, the cluster source.
 
 Local mode knows no rule set or before side and ignores those a bundle
 carries: no forbidden or hygiene rule is checked and every finding is new.
@@ -40,9 +42,11 @@ undetermined (policy-enforcement-unknown), so no path is denied.
 Flags:
   --bundle <file>         bundle to analyze
   --dir <folder>          folder to read instead of a bundle
-  --registrations <file>  registrations file of the applications (with --dir)
+  --registrations <folder>
+                          registrations folder: one YAML file per environment
+                          and per application (with --dir)
   --environment <name>    environment to analyze (with --dir; required when
-                          the file declares more than one)
+                          the folder declares more than one)
   --profile <file>        cluster profile: YAML with the fields of the
                           server's cluster profile, as the Helm values hold it
   --format table|json     output format (default table)
