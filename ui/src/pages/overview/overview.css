@@ -175,6 +175,36 @@
   gap: 8px;
 }
 
+.ov-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.ov-part:first-child {
+  border-top: 0;
+}
+
+.ov-findings {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.ov-findings-row {
+  grid-template-columns: 260px minmax(0, 1fr) 160px;
+  min-height: 44px;
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+}
+
+.ov-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .ov .ov-button {
   height: 28px;
   padding: 0 10px;

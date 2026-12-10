@@ -3,9 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext } from "react-router";
 import { analysisQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
 import { classify, layersOf, type LayersCell } from "../../lib/status";
+import { formatWhen } from "../../lib/time";
 import type { ShellContext } from "../../shell/environment-shell";
 import { HeaderCard, type HeaderState } from "./header-card";
-import { loadErrorText, useLoadError } from "./model";
+import { commitOf, loadErrorText, useLoadError } from "./model";
+import { ResultSection } from "./result-section";
 import { SourcesSection } from "./sources-section";
 import "./overview.css";
 
@@ -54,6 +56,12 @@ export function OverviewPage() {
   else if (env && baseline.data) layers = layersOf(baseline.data);
   else layers = failed ? { kind: "unknown" } : { kind: "skeleton" };
 
+  let stale: string | undefined;
+  if (status?.kind === "failed-older") {
+    const commit = baseline.data && commitOf(baseline.data);
+    stale = `Not current · from ${formatWhen(status.baseline.createdAt, now)}${commit ? ` · commit ${commit}` : ""}`;
+  }
+
   return (
     <div className="ov">
       <div className="ov-title">
@@ -76,7 +84,15 @@ export function OverviewPage() {
           <div className="ov-block ov-block-result" aria-hidden="true" />
         </>
       ) : (
-        <SourcesSection sources={sources} waiting={status?.kind === "reading"} now={now} onRetry={() => void retry()} />
+        <>
+          <SourcesSection
+            sources={sources}
+            waiting={status?.kind === "reading"}
+            now={now}
+            onRetry={() => void retry()}
+          />
+          {baselineRef && <ResultSection data={baseline.data} stale={stale} />}
+        </>
       )}
     </div>
   );

@@ -1,0 +1,101 @@
+import type { AnalysisSummary, Finding } from "../../api/types";
+import { PathsBar } from "../../components/status";
+import { countsOf, formatCount, totalOf } from "../../lib/status";
+import { findingLabel, unexaminedText } from "./model";
+
+const MAX_FINDINGS = 20;
+
+function Paths({ data }: { data: AnalysisSummary }) {
+  const counts = countsOf(data);
+  return (
+    <div className="ov-part">
+      <span className="ov-lb">Paths</span>
+      {totalOf(counts) === 0 ? <span className="ov-muted">No paths</span> : <PathsBar counts={counts} size="page" />}
+    </div>
+  );
+}
+
+function Kind({ finding }: { finding: Finding }) {
+  const { text, note } = findingLabel(finding);
+  return (
+    <span role="cell">
+      {text}
+      {note && <span className="ov-muted">{` · ${note}`}</span>}
+    </span>
+  );
+}
+
+function Findings({ findings }: { findings: Finding[] }) {
+  const more = findings.length - MAX_FINDINGS;
+  return (
+    <div className="ov-part">
+      <span className="ov-lb">{`Findings · ${formatCount(findings.length)}`}</span>
+      {findings.length === 0 ? (
+        <span className="ov-muted">No findings.</span>
+      ) : (
+        <div className="ov-findings" role="table" aria-label="Findings">
+          <div className="ov-row ov-findings-row ov-row-head" role="row">
+            <span role="columnheader">Rule</span>
+            <span role="columnheader">Subject</span>
+            <span role="columnheader">Kind</span>
+          </div>
+          {findings.slice(0, MAX_FINDINGS).map((f, i) => (
+            // Rule and subject need not be unique, and the list of one analysis never reorders.
+            <div key={i} className="ov-row ov-findings-row" role="row">
+              <span className="ov-mono" role="cell">
+                {f.rule}
+              </span>
+              <span className="ov-mono" role="cell">
+                {f.subject}
+              </span>
+              <Kind finding={f} />
+            </div>
+          ))}
+        </div>
+      )}
+      {more > 0 && <span className="ov-muted">{`and ${formatCount(more)} more findings`}</span>}
+    </div>
+  );
+}
+
+function NotExamined({ values }: { values: string[] }) {
+  return (
+    <div className="ov-part">
+      <span className="ov-lb">Not examined</span>
+      <ul className="ov-list">
+        {values.map((v) => {
+          const { text, note } = unexaminedText(v);
+          return (
+            <li key={v}>
+              {text}
+              {note && <span className="ov-muted">{` · ${note}`}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      <span className="ov-muted">Allow does not mean traffic works; these parts were not checked.</span>
+    </div>
+  );
+}
+
+/**
+ * The shown analysis: paths, findings and what was left unchecked. A skeleton while `data` is loading; `stale`
+ * says which older analysis this is, when the latest one failed.
+ */
+export function ResultSection({ data, stale }: { data: AnalysisSummary | undefined; stale: string | undefined }) {
+  return (
+    <>
+      <h2>Result</h2>
+      {data ? (
+        <div className="ov-card">
+          {stale && <div className="ov-part ov-strong">{stale}</div>}
+          <Paths data={data} />
+          <Findings findings={data.findings} />
+          {data.unexamined.length > 0 && <NotExamined values={data.unexamined} />}
+        </div>
+      ) : (
+        <div className="ov-block ov-block-result" aria-hidden="true" />
+      )}
+    </>
+  );
+}
