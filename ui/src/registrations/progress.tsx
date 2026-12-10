@@ -1,7 +1,7 @@
 import { FailedIcon, PartialIcon } from "../components/icons";
 import { CurrentIcon, NextIcon, SuccessIcon } from "./icons";
 import type { Progress, StepId } from "./progress-model";
-import { useClock, useRegistrationProgress } from "./use-progress";
+import { useRegistrationProgress } from "./use-progress";
 import type { FollowedApplication } from "./progress-model";
 import "./registrations.css";
 
@@ -27,8 +27,8 @@ function StepIcon({ step, progress }: { step: Progress["steps"][number]; progres
   }
 }
 
-/** The four steps with their notes; `now` is what the times in the notes were formatted against. */
-export function ProgressSteps({ progress }: { progress: Progress; now: Date }) {
+/** The four steps with their notes, as `progressOf` wrote them. */
+export function ProgressSteps({ progress }: { progress: Progress }) {
   return (
     <ol className="reg-progress" aria-label="Progress">
       {progress.steps.map((step) => (
@@ -47,9 +47,7 @@ export function ProgressSteps({ progress }: { progress: Progress; now: Date }) {
 }
 
 function Followed(props: { environment: string; follow?: FollowedApplication[]; since?: string }) {
-  const progress = useRegistrationProgress(props);
-  const now = useClock();
-  return <ProgressSteps progress={progress} now={now} />;
+  return <ProgressSteps progress={useRegistrationProgress(props)} />;
 }
 
 /** The progress list of one environment; it reads its own data. */
