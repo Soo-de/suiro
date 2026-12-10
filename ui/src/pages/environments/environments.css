@@ -59,12 +59,19 @@
   gap: 8px;
   box-sizing: border-box;
   height: 48px;
+  container: brandrow / inline-size;
+}
+
+.env-brandrow > svg {
+  flex: none;
 }
 
 .env-brandrow-wordmark {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
 }
 
@@ -83,8 +90,23 @@
 
 .env-brandrow-meta {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 12px;
+}
+
+/* A tight brand row drops the Japanese name first, then the version (Settings shows it too). */
+@container brandrow (width < 290px) {
+  .env-brandrow-bar,
+  .env-brandrow-jp {
+    display: none;
+  }
+}
+
+@container brandrow (width < 230px) {
+  .env-brandrow-meta .app-version {
+    display: none;
+  }
 }
 
 .env-wordmark {
