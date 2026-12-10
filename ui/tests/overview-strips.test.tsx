@@ -252,7 +252,8 @@ describe("a new analysis arrives", () => {
     await resultShown();
     publish("environments");
     await until(() => expect(notice()).toHaveTextContent(`${NOTICE} ${when(AT)}`), 6000);
-    await advance(6000);
+    const first = Date.now();
+    // The second arrival lands on the next poll, well inside the first notice's 10 s.
     const a = fixture("analysis-1");
     a.id = 10;
     a.createdAt = AT10;
@@ -261,9 +262,11 @@ describe("a new analysis arrives", () => {
     list.items[0].baseline = { id: 10, status: "done", createdAt: AT10 };
     api.setList(list);
     await until(() => expect(notice()).toHaveTextContent(`${NOTICE} ${when(AT10)}`), 6000);
-    await advance(9000);
+    const second = Date.now();
+    expect(second - first).toBeLessThan(8000);
+    await advance(first + 10_500 - Date.now());
     expect(notice()).toHaveTextContent(`${NOTICE} ${when(AT10)}`);
-    await advance(1200);
+    await advance(second + 10_200 - Date.now());
     expect(lacks(NOTICE)).toBe(true);
   });
 
