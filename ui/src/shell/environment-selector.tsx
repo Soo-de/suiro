@@ -100,7 +100,14 @@ export function EnvironmentSelector({ current, list }: { current: string | undef
         title={current}
         onClick={() => (open ? setOpenAt(null) : show())}
       >
-        <span className="shell-select-name">{current ?? "Select environment"}</span>
+        {current === undefined ? (
+          <span className="shell-select-name">Select environment</span>
+        ) : (
+          <>
+            <span className="shell-select-label">Environment</span>
+            <span className="shell-select-name shell-select-current">{current}</span>
+          </>
+        )}
         <ChevronDownIcon />
       </button>
       {open && (

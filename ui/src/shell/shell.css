@@ -74,6 +74,14 @@
   border-radius: 4px;
 }
 
+.shell-select-label {
+  color: color-mix(in srgb, var(--on-bar) 62%, var(--bar));
+}
+
+.shell-select-current {
+  font-weight: 600;
+}
+
 .shell-select-name {
   max-width: 280px;
   overflow: hidden;
