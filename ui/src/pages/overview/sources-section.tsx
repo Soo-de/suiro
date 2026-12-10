@@ -1,9 +1,7 @@
-import type { UseQueryResult } from "@tanstack/react-query";
 import { describeError } from "../../api/errors";
 import type { RegisteredSource, SourceList } from "../../api/types";
 import { DashedIcon, DoneIcon, FailedIcon } from "../../components/icons";
 import { formatFullTime, formatWhen } from "../../lib/time";
-import { useLoadError } from "../../lib/use-load-error";
 import { shortSha, sourceView } from "./model";
 import { causeText, nextStep } from "./reasons";
 
@@ -102,20 +100,23 @@ function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
   );
 }
 
-/** The registered sources and how far each one was read. `waiting`: the environment has no analysis yet. */
+/**
+ * The registered sources and how far each one was read: rows once `data` is there, else the error block for
+ * `error`, else a skeleton. `waiting`: the environment has no analysis yet.
+ */
 export function SourcesSection(props: {
-  sources: UseQueryResult<SourceList>;
-  waiting: boolean;
+  data?: SourceList | undefined;
+  error?: unknown;
+  waiting?: boolean;
   now: Date;
   onRetry: () => void;
 }) {
-  const { sources, waiting, now, onRetry } = props;
-  const error = useLoadError(sources);
+  const { data, error, waiting = false, now, onRetry } = props;
   let body;
-  if (sources.data) {
+  if (data) {
     body =
-      sources.data.items.length > 0 ? (
-        <Table items={sources.data.items} now={now} />
+      data.items.length > 0 ? (
+        <Table items={data.items} now={now} />
       ) : (
         <div className="ov-card ov-pad ov-muted">
           {waiting
