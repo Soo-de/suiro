@@ -159,7 +159,8 @@ function Item({ env, current, onChoose }: { env: Environment; current: boolean; 
     <Link
       className="shell-menu-item"
       to={environmentPath(env.name)}
-      state={{ focusSelector: true } satisfies ShellHistoryState}
+      // Only a switch remounts the shell; choosing the shown environment keeps it, and `onChoose` focuses the button.
+      state={current ? undefined : ({ focusSelector: true } satisfies ShellHistoryState)}
       aria-current={current ? "page" : undefined}
       title={env.name}
       onClick={onChoose}
