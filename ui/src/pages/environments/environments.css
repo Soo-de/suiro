@@ -6,8 +6,7 @@
   position: relative;
   box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
-  min-height: 100vh;
+  height: 100%;
   background: var(--bar);
   color: var(--on-bar);
   font: 13px/20px var(--font-sans);
@@ -71,6 +70,8 @@
   gap: 16px;
   min-width: 0;
   padding: 40px 48px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .env-slot {
@@ -181,6 +182,7 @@
   display: grid;
   grid-template-columns: fit-content(200px) 144px 162px minmax(0, 1fr) 114px 16px;
   column-gap: 24px;
+  flex-shrink: 0;
   align-content: start;
   background: var(--surface);
   border: 1px solid var(--line);
