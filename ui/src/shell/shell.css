@@ -39,6 +39,21 @@
   text-decoration: none;
 }
 
+.shell-wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.shell-wordmark-bar {
+  font: 400 14px/1 var(--font-sans);
+  color: color-mix(in srgb, var(--on-bar) 62%, var(--bar));
+}
+
+.shell-wordmark-jp {
+  font: 600 14px/1 var(--font-jp);
+}
+
 .shell-brand:hover {
   color: var(--on-bar);
 }

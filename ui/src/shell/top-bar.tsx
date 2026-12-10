@@ -20,7 +20,13 @@ export function TopBar({ name, list }: { name: string | undefined; list: UseQuer
     <header className="shell-bar">
       <Link className="shell-brand" to="/environments" aria-label="Suiro, all environments">
         <Logo size={32} />
-        <span aria-hidden="true">suiro</span>
+        <span className="shell-wordmark" aria-hidden="true">
+          <span className="shell-wordmark-latin">suiro</span>
+          <span className="shell-wordmark-bar">│</span>
+          <span className="shell-wordmark-jp" lang="ja">
+            水路
+          </span>
+        </span>
       </Link>
       <span className="shell-spacer" />
       {canRegister && name !== undefined && (
