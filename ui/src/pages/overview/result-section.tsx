@@ -85,10 +85,12 @@ function NotExamined({ values }: { values: string[] }) {
 export function ResultSection({ data, stale }: { data?: AnalysisSummary | undefined; stale?: string | undefined }) {
   return (
     <>
-      <h2>Result</h2>
+      <div className="ov-section-title">
+        <h2>Result</h2>
+        {data && stale && <span className="ov-muted">{stale}</span>}
+      </div>
       {data ? (
         <div className="ov-card">
-          {stale && <div className="ov-part ov-strong">{stale}</div>}
           <Paths data={data} />
           <Findings findings={data.findings} />
           {data.unexamined.length > 0 && <NotExamined values={data.unexamined} />}
