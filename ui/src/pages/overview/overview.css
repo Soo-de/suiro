@@ -26,6 +26,18 @@
   font-weight: 600;
 }
 
+.ov-section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+.ov .ov-section-title h2 {
+  margin: 0;
+}
+
 .ov-card {
   background: var(--surface);
   border: 1px solid var(--line);
