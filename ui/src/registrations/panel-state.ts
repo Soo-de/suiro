@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { asValues } from "./pending-entry";
-import { EMPTY_VALUES, type RegisterValues } from "./values";
+import { useEffect, useState } from "react";
+import { asValues, EMPTY_VALUES, type RegisterValues } from "./values";
 
 export const PANEL_STATE_KEY = "suiro.registerPanel"; // sessionStorage
 
@@ -39,6 +38,5 @@ export function usePanelState(): [PanelState, UpdatePanelState] {
       // The state stays in memory.
     }
   }, [state]);
-  const update = useCallback<UpdatePanelState>((change) => setState(change), []);
-  return [state, update];
+  return [state, setState];
 }
