@@ -48,8 +48,8 @@ function useNow(): Date {
   return now;
 }
 
-// Below 1100 px the brand column gives way to a slim row at the top of the main column (see environments.css).
-const NARROW_QUERY = "(max-width: 1099.98px)";
+// Below 1200 px the brand column gives way to a slim row at the top of the main column (see environments.css).
+const NARROW_QUERY = "(max-width: 1199.98px)";
 
 function subscribeNarrow(onChange: () => void) {
   if (typeof window.matchMedia !== "function") return () => {};
@@ -79,10 +79,12 @@ function RegisterButton() {
       type="button"
       className="env-register"
       data-register-opener=""
+      aria-label="Register an application"
+      title="Register an application"
       onClick={() => void navigate({ search: registerSearch(params, { step: "details" }) })}
     >
       <PlusIcon />
-      Register an application
+      <span className="env-register-label">Register an application</span>
     </button>
   );
 }

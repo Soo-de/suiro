@@ -122,7 +122,11 @@
   color: var(--env-muted-bar);
 }
 
+/* Below the table's minimum width the whole column (header, search, table) scrolls sideways together. */
 .env-main {
+  --env-col-gap: 24px;
+  --env-table-min: calc(636px + 5 * var(--env-col-gap) + 34px);
+
   box-sizing: border-box;
   display: flex;
   flex: 999 1 560px;
@@ -130,8 +134,12 @@
   gap: 16px;
   min-width: 0;
   padding: 40px 48px;
-  overflow-y: auto;
+  overflow: auto;
   overscroll-behavior: contain;
+}
+
+.env-main > * {
+  min-width: var(--env-table-min);
 }
 
 .env-slot {
@@ -142,9 +150,11 @@
 
 .env-header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 12px;
+  white-space: nowrap;
+  container: env-header / inline-size;
 }
 
 .env-header h1 {
@@ -246,13 +256,12 @@
   grid-template-columns:
     minmax(120px, 200px) minmax(100px, 144px) minmax(150px, 240px) minmax(140px, 1fr)
     minmax(110px, 140px) 16px;
-  column-gap: 24px;
+  column-gap: var(--env-col-gap);
   flex-shrink: 0;
   align-content: start;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
-  overflow-x: auto;
   color: var(--text);
 }
 
@@ -552,6 +561,17 @@
   font-weight: 600;
 }
 
+/* Too narrow for the button's text: it keeps its icon, accessible name and title, at the row's right end. */
+@container env-header (width < 680px) {
+  .env-page .env-header .env-register {
+    padding: 0 6px;
+  }
+
+  .env-register-label {
+    display: none;
+  }
+}
+
 .env-empty-actions {
   display: flex;
   flex-direction: column;
@@ -636,39 +656,18 @@
   overflow: visible;
 }
 
+/* Tighter spacing keeps the columns' minimums beside the brand column down to 1200 px. */
 @media (width < 1280px) {
-  .env-sidebar {
-    flex: 0 0 280px;
-  }
-
-  /* Tighter spacing keeps the columns' minimums beside the 280 px brand column down to 1100 px. */
   .env-main {
+    --env-col-gap: 16px;
+
     padding-right: 24px;
     padding-left: 24px;
-  }
-
-  .env-card {
-    column-gap: 16px;
-  }
-
-  .env-logo {
-    width: 140px;
-    height: 140px;
-    margin-left: -20px;
-  }
-
-  .env-wordmark-latin {
-    font-size: 40px;
-  }
-
-  .env-wordmark-bar,
-  .env-wordmark-jp {
-    font-size: 26px;
   }
 }
 
 /* The brand column is not rendered here; the brand row takes the top of the main column. */
-@media (width < 1100px) {
+@media (width < 1200px) {
   .env-main {
     padding-top: 0;
   }
