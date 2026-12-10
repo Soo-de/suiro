@@ -173,7 +173,31 @@ describe("Retry in flight", () => {
     h.release(problem500);
   });
 
-  it.each(cases)("the %s error card stays while Retry is pending", async (_t, fail, held, calls, cell) => {
+  it("a second Retry resends no failed query while another retried one is in flight", async () => {
+    // D14: baseline and attempt summaries both fail; the attempt fails again fast while the baseline is held.
+    api.useList("environments-failed-attempt");
+    api.analyses.set(1, problem500);
+    api.analyses.set(25, problem500);
+    later();
+    renderPage({ path: "/e/cluster-namespaces" });
+    await until(() => expect(screen.getByRole("alert")).toHaveTextContent("(HTTP 500)"), 3000);
+    await until(() => expect(api.analysisCalls(25)).toBeGreaterThanOrEqual(1), 3000);
+    const h = hold();
+    api.analyses.set(1, h.reply);
+    const base = api.analysisCalls(1);
+    const attempt = api.analysisCalls(25);
+    await testOverviewClick(testOverviewButton("Retry"));
+    await advance(200);
+    expect(api.analysisCalls(1)).toBe(base + 1);
+    expect(api.analysisCalls(25)).toBe(attempt + 1);
+    await testOverviewClick(testOverviewButton("Retry"));
+    await advance(200);
+    expect(api.analysisCalls(1)).toBe(base + 1);
+    expect(api.analysisCalls(25)).toBe(attempt + 1);
+    h.release(problem500);
+  });
+
+  it.each(cases)("the %s error card stays while Retry is pending",async (_t, fail, held, calls, cell) => {
     const h = await retryHeld(fail, held);
     const n = calls();
     await testOverviewClick(testOverviewButton("Retry"));
