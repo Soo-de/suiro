@@ -20,14 +20,14 @@ import "./overview.css";
 function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <div className="ov-card ov-error" role="alert">
-      <FailedIcon className="ov-error-icon" />
-      <div className="ov-error-body">
+      <div className="ov-error-head">
+        <FailedIcon className="ov-error-icon" />
         <p className="ov-error-title">Could not load this analysis.</p>
-        <p className="ov-muted">{loadErrorText(error)}</p>
-        <button type="button" className="ov-button" onClick={onRetry}>
-          Retry
-        </button>
       </div>
+      <p className="ov-muted">{loadErrorText(error)}</p>
+      <button type="button" className="ov-button" onClick={onRetry}>
+        Retry
+      </button>
     </div>
   );
 }
