@@ -24,7 +24,7 @@ describe("keyboard", () => {
     renderPage();
     await waitList();
     const seen: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       await u.tab();
       seen.push(describeFocus());
     }
@@ -33,6 +33,7 @@ describe("keyboard", () => {
       "Needs attention",
       "Failed",
       "Waiting",
+      "Register an application",
       "search",
       "/e/expectations",
       "/e/kinds",

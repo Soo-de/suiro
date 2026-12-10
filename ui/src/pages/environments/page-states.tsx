@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
+import { Link, useSearchParams } from "react-router";
 import { EmptyGlyph, PartialIcon } from "../../components/icons";
+import { registerSearch } from "../../registrations/panel-url";
 import type { NoMatchReason } from "./model";
 
 // Per-row placeholder widths of the frame's loading card (A2), one entry per skeleton row.
@@ -49,8 +51,10 @@ export function Strip(props: { message: string; onRetry: () => void }) {
   );
 }
 
-/** The block shown when no environment exists and none is waiting; it has no actions until registration exists. */
+/** The block shown when no environment exists and none is waiting; its actions need the permission to register. */
 export function EmptyBlock(props: { canRegister: boolean }) {
+  const [params] = useSearchParams();
+  const register = { search: registerSearch(params, { step: "details" }) };
   return (
     <div className="env-empty">
       <EmptyGlyph />
@@ -59,6 +63,14 @@ export function EmptyBlock(props: { canRegister: boolean }) {
         <>
           <p>An environment appears here once it is declared in a registration file.</p>
           <p>Registrations live in your platform repository and are added by pull request.</p>
+          <div className="env-empty-actions">
+            <Link className="env-empty-primary" to={register} data-register-opener="">
+              Register an application
+            </Link>
+            <Link className="env-empty-how" to={register} data-register-opener="">
+              How registration works
+            </Link>
+          </div>
         </>
       ) : (
         <p>Ask a Suiro admin to register an application.</p>

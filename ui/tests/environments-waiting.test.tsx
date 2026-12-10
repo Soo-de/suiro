@@ -26,7 +26,7 @@ const filterBtn = (name: string) =>
   within(screen.getByRole("group", { name: "Filter environments" })).getByRole("button", { name });
 
 describe("waiting", () => {
-  it("shows a fresh pending registration first, without a link or Dismiss", async () => {
+  it("shows a fresh pending registration first, with a link to its status and no Dismiss", async () => {
     pend({ environment: "payments-dev", createdAt: ago(0) });
     renderPage();
     await waitList();
@@ -35,7 +35,7 @@ describe("waiting", () => {
     expect(within(li).getByText("Waiting for registration")).toBeInTheDocument();
     expect(within(li).getByText("Not in the server list yet")).toBeInTheDocument();
     expect(within(li).getByRole("img", { name: "No layers yet" })).toBeInTheDocument();
-    expect(within(li).queryByRole("link")).toBeNull();
+    expect(within(li).getByRole("link")).toHaveAttribute("href", "/environments?register=status&environment=payments-dev");
     expect(within(li).queryByRole("button")).toBeNull();
     expect(within(li).queryByText(HINT)).toBeNull();
   });
@@ -96,7 +96,7 @@ describe("waiting", () => {
     renderPage();
     await waitList();
     expect(rowNames()[0]).toBe("kinds");
-    expect(within(row("kinds")).queryByRole("link")).toBeNull();
+    expect(within(row("kinds")).getByRole("link")).toHaveAttribute("href", "/environments?register=status&environment=kinds");
     api.setList(fixture("environments"));
     await advance(5200);
     await until(() => within(row("kinds")).getByText("Partial"));
