@@ -437,6 +437,10 @@
   color: var(--link);
 }
 
+.reg-panel .reg-note-warning .reg-link {
+  height: 20px;
+}
+
 .reg-panel .reg-link:hover {
   color: var(--text);
   text-decoration: underline;
