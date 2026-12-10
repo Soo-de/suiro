@@ -24,7 +24,11 @@ function Paths({ cell }: { cell: PathsCell }) {
     case "dash":
       return <span className="env-muted">—</span>;
     case "text":
-      return <div className={cell.strong ? "env-note" : "env-muted"}>{cell.text}</div>;
+      return (
+        <div className={cell.strong ? "env-note" : "env-muted"} title={cell.text}>
+          {cell.text}
+        </div>
+      );
     case "bar":
       return <PathsBar counts={cell.counts} size="row" />;
   }
@@ -43,7 +47,11 @@ function Findings({ cell, onDismiss }: { cell: FindingsCell; onDismiss: () => vo
         </button>
       );
     case "text":
-      return <span className="env-muted">{cell.text}</span>;
+      return (
+        <span className="env-muted" title={cell.text}>
+          {cell.text}
+        </span>
+      );
     case "count":
       if (cell.count === 0) return <span className="env-muted">No open findings</span>;
       return (

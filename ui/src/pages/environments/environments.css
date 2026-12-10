@@ -240,7 +240,11 @@
 
 .env-card {
   display: grid;
-  grid-template-columns: fit-content(200px) 144px 162px minmax(0, 1fr) 114px 16px;
+
+  /* Minimum widths per column; past their sum the card scrolls sideways instead of squeezing the columns. */
+  grid-template-columns:
+    minmax(160px, 200px) minmax(120px, 144px) minmax(200px, 240px) minmax(220px, 1fr)
+    minmax(120px, 140px) 16px;
   column-gap: 24px;
   flex-shrink: 0;
   align-content: start;
@@ -573,6 +577,57 @@
 
 .env-card .env-name-link {
   color: var(--text);
+}
+
+/* One line per cell: text past its column ends with "…"; full text stays in the title or accessible name. */
+.env-head > *,
+.env-row > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.env-row > .ui-chips,
+.env-row .ui-status,
+.env-row .ui-status-wrap {
+  flex-wrap: nowrap;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.env-row .ui-chips > *,
+.env-row .ui-status > .ui-icon {
+  flex: none;
+}
+
+/* Block layout, so the legend line itself can end with "…"; the bar's label carries the full counts. */
+.env-row .ui-legend {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.env-row .ui-legend span {
+  margin-right: 8px;
+}
+
+.env-row .ui-status > span,
+.env-row .ui-status > time,
+.env-row .ui-chips > span:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.env-row .ui-status-wrap .ui-icon {
+  margin-top: 0;
+}
+
+.env-row > .env-dismiss {
+  overflow: visible;
 }
 
 @media (width < 1280px) {
