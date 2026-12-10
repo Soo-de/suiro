@@ -47,10 +47,11 @@ function trapTab(e: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
-const isBlank = (v: RegisterValues) =>
-  [v.newEnvironment, v.team, v.name, v.repoURL, v.path, v.targetRevision, v.valueFiles, v.namespace].every(
-    (s) => s === "",
-  );
+// The fields a user types; the environment choice and the render are left out, a page preselect sets them.
+const TYPED = (Object.keys(EMPTY_VALUES) as (keyof RegisterValues)[]).filter(
+  (k) => k !== "environmentMode" && k !== "existingEnvironment" && k !== "render",
+);
+const isBlank = (v: RegisterValues) => TYPED.every((k) => v[k] === "");
 
 // The step to show: files needs a valid form and status needs an environment.
 function shownStep(
