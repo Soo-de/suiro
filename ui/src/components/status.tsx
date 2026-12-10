@@ -37,22 +37,43 @@ export function LayersView({ cell }: { cell: LayersCell }) {
 
 const VERDICTS: (keyof Counts)[] = ["allow", "deny", "placement", "unknown"];
 
+/** Legend widths are bucketed by text length so the row's container query can pick full or compact form. */
+const FIT_STEP = 4;
+const FIT_MIN = 32;
+const FIT_MAX = 56;
 
-/** The paths per verdict as a bar with a legend; the bar's label carries the numbers for screen readers. */
+function fitBucket(texts: string[]): number {
+  const length = texts.reduce((n, t) => n + t.length, 0);
+  const bucket = Math.ceil(length / FIT_STEP) * FIT_STEP;
+  return Math.min(Math.max(bucket, FIT_MIN), FIT_MAX);
+}
+
+/**
+ * The paths per verdict as a bar with a legend; the bar's label carries the numbers for screen readers.
+ * In a row the legend drops its words when the cell is too narrow (see status.css).
+ */
 export function PathsBar({ counts, size }: { counts: Counts; size: "row" | "page" }) {
-  const label = `Paths: ${VERDICTS.map((v) => `${formatCount(counts[v])} ${v}`).join(", ")}`;
+  const texts = VERDICTS.map((v) => `${formatCount(counts[v])} ${v}`);
+  const label = `Paths: ${texts.join(", ")}`;
+  const row = size === "row";
   return (
-    <div className={size === "page" ? "ui-paths-page" : undefined}>
+    <div
+      className={row ? "ui-paths-row" : "ui-paths-page"}
+      title={row ? label : undefined}
+      data-fit={row ? fitBucket(texts) : undefined}
+    >
       <div className="ui-bar" role="img" aria-label={label}>
         {VERDICTS.filter((v) => counts[v] > 0).map((v) => (
           <i key={v} className={`ui-seg-${v}`} style={{ flex: `${counts[v]} 0 0` }} />
         ))}
       </div>
       <div className="ui-legend" aria-hidden="true">
-        {VERDICTS.map((v) => (
+        {VERDICTS.map((v, i) => (
           <span key={v}>
             <i className={`ui-seg-${v}`} />
-            {`${formatCount(counts[v])} ${v}`}
+            <span className="ui-legend-text" data-count={formatCount(counts[v])}>
+              {texts[i]}
+            </span>
           </span>
         ))}
       </div>

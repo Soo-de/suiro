@@ -609,7 +609,7 @@
   text-overflow: ellipsis;
 }
 
-.env-row .ui-legend span {
+.env-row .ui-legend > span {
   margin-right: 8px;
 }
 
