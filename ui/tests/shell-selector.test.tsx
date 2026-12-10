@@ -1,9 +1,17 @@
 import "@testing-library/jest-dom/vitest";
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { fixture, hold, problem500, renderPage, until, where } from "./environments-helpers";
-import { testOverviewButton, testOverviewH1, testOverviewHas, testOverviewSetup, testOverviewSquash } from "./overview-helpers";
+import { LAST_ENVIRONMENT_KEY } from "../src/shell/last-environment";
+import { fixture, hold, nav, problem500, renderPage, until, where } from "./environments-helpers";
+import {
+  testOverviewButton,
+  testOverviewH1,
+  testOverviewH2,
+  testOverviewHas,
+  testOverviewSetup,
+  testOverviewSquash,
+} from "./overview-helpers";
 
 const api = testOverviewSetup();
 const LONG = "payments-platform-production-eu-west-1-blue-green";
@@ -126,6 +134,44 @@ describe("selector", () => {
     const next = await until(() => testOverviewButton("Environment expectations"));
     expectClosed(next);
     await until(() => expect(next).toHaveFocus());
+  });
+
+  it("coming Back to an entry reached through the selector does not focus the button", async () => {
+    const { u, button } = await openListed();
+    await u.click(items(button)[1]!);
+    const chosen = await until(() => testOverviewButton("Environment expectations"));
+    await until(() => expect(chosen).toHaveFocus());
+    await u.click(screen.getByRole("link", { name: "Suiro, all environments" }));
+    await until(() => testOverviewH1("Environments"));
+    await act(async () => nav.go(-1));
+    expect(where()).toBe("/e/expectations");
+    const back = await until(() => testOverviewButton("Environment expectations"));
+    await until(() => testOverviewH2("Result"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    expect(back).not.toHaveFocus();
+  });
+
+  it("stays open with its filter and focus when the list answers after a resumed arrival", async () => {
+    localStorage.setItem(LAST_ENVIRONMENT_KEY, "kinds");
+    const h = hold();
+    api.list = h.reply;
+    const u = userEvent.setup();
+    renderPage({ path: "/" });
+    await u.click(await until(() => testOverviewButton("Environment kinds")));
+    await u.type(filter(), "exp");
+    h.release({ body: fixture("environments") });
+    await until(() => expect(api.sourcesCalls()).toBeGreaterThan(0));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    expect(where()).toBe("/e/kinds");
+    const button = testOverviewButton("Environment kinds");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(filter()).toHaveValue("exp");
+    expect(menu(button).contains(document.activeElement)).toBe(true);
+    expect(hrefs(button)).toEqual(["/e/expectations"]);
   });
 
   it("All environments goes to the Environments page", async () => {
