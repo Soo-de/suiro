@@ -1,0 +1,62 @@
+{
+  "G1": {
+    "values": { "environmentMode": "new", "newEnvironment": "payments-dev", "existingEnvironment": "", "team": "payments", "name": "api", "repoURL": "https://github.com/acme/payments", "path": "deploy/chart", "targetRevision": "main", "render": "helm", "valueFiles": "values-dev.yaml", "namespace": "payments" },
+    "files": [
+      { "path": "environments/payments-dev.yaml", "golden": "G1/environment.yaml" },
+      { "path": "applications/payments/api.yaml", "golden": "G1/application.yaml" }
+    ]
+  },
+  "G2": {
+    "values": { "environmentMode": "existing", "newEnvironment": "", "existingEnvironment": "lab", "team": "shop", "name": "report", "repoURL": "https://github.com/acme/shop", "path": "", "targetRevision": "main", "render": "plain", "valueFiles": "", "namespace": "shop" },
+    "files": [{ "path": "applications/shop/report.yaml", "golden": "G2/application.yaml" }]
+  },
+  "G3": {
+    "values": { "environmentMode": "new", "newEnvironment": "payments-dev", "existingEnvironment": "", "team": "payments", "name": "api", "repoURL": "https://github.com/acme/payments", "path": "./overlays/dev", "targetRevision": "main", "render": "kustomize", "valueFiles": "values.yaml", "namespace": "payments" },
+    "files": [
+      { "path": "environments/payments-dev.yaml", "golden": "G1/environment.yaml" },
+      { "path": "applications/payments/api.yaml", "golden": "G3/application.yaml" }
+    ]
+  },
+  "G4": {
+    "values": { "environmentMode": "new", "newEnvironment": "payments-dev", "existingEnvironment": "", "team": "payments", "name": "api", "repoURL": "https://github.com/acme/payments", "path": "deploy/chart", "targetRevision": "main", "render": "helm", "valueFiles": "", "namespace": "payments" },
+    "files": [
+      { "path": "environments/payments-dev.yaml", "golden": "G1/environment.yaml" },
+      { "path": "applications/payments/api.yaml", "golden": "G4/application.yaml" }
+    ]
+  },
+  "G5": {
+    "values": { "environmentMode": "new", "newEnvironment": "payments-dev", "existingEnvironment": "", "team": "payments", "name": "api", "repoURL": "https://github.com/acme/payments", "path": "deploy/chart", "targetRevision": "main", "render": "helm", "valueFiles": " values.yaml , ,values-dev.yaml, ", "namespace": "payments" },
+    "files": [
+      { "path": "environments/payments-dev.yaml", "golden": "G1/environment.yaml" },
+      { "path": "applications/payments/api.yaml", "golden": "G5/application.yaml" }
+    ]
+  },
+  "G6": {
+    "values": { "environmentMode": "new", "newEnvironment": "on", "existingEnvironment": "", "team": "yes", "name": "no", "repoURL": "https://github.com/acme/null", "path": "0755", "targetRevision": "1.0", "render": "helm", "valueFiles": "~, 1e3, 0x1F, 2001-12-14, .inf, y, off, true, null", "namespace": "123" },
+    "files": [
+      { "path": "environments/on.yaml", "golden": "G6/environment.yaml" },
+      { "path": "applications/yes/no.yaml", "golden": "G6/application.yaml" }
+    ]
+  },
+  "G7": {
+    "values": { "environmentMode": "new", "newEnvironment": "ödeme ortamı", "existingEnvironment": "", "team": "a\"b\\c", "name": "x: y #z", "repoURL": "https://GitHub.com:443/Acme/Pay.ments.git/", "path": "deploy/my chart/", "targetRevision": "release/2026.12", "render": "plain", "valueFiles": "", "namespace": "ns\tone" },
+    "files": [
+      { "path": "environments/ödeme-ortamı.yaml", "golden": "G7/environment.yaml" },
+      { "path": "applications/a-b-c/x--y--z.yaml", "golden": "G7/application.yaml" }
+    ]
+  },
+  "G8": {
+    "values": { "environmentMode": "new", "newEnvironment": ".hidden", "existingEnvironment": "", "team": "..", "name": ".", "repoURL": "https://github.com/acme/payments", "path": "deploy/chart", "targetRevision": "main", "render": "helm", "valueFiles": "values-dev.yaml", "namespace": "payments" },
+    "files": [
+      { "path": "environments/_.hidden.yaml", "golden": "G8/environment.yaml" },
+      { "path": "applications/_../_..yaml", "golden": "G8/application.yaml" }
+    ]
+  },
+  "G9": {
+    "values": { "environmentMode": "new", "newEnvironment": "  payments-dev  ", "existingEnvironment": "", "team": "  payments  ", "name": "  api  ", "repoURL": "  https://github.com/acme/payments  ", "path": "  deploy/chart  ", "targetRevision": "  main  ", "render": "helm", "valueFiles": "  values-dev.yaml  ", "namespace": "  payments  " },
+    "files": [
+      { "path": "environments/payments-dev.yaml", "golden": "G1/environment.yaml" },
+      { "path": "applications/payments/api.yaml", "golden": "G1/application.yaml" }
+    ]
+  }
+}
