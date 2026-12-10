@@ -5,9 +5,11 @@ import { usePermissions } from "../../app/permissions";
 import { analysisKey, analysisQuery, environmentsQuery } from "../../api/queries";
 import type { AnalysisSummary } from "../../api/types";
 import { formatSince } from "../../lib/time";
+import { useNavigate, useSearchParams } from "react-router";
+import { registerSearch } from "../../registrations/panel-url";
 import { removePendingRegistrations, usePendingRegistrations } from "../../registrations/pending";
 import { EnvironmentRow } from "./environment-row";
-import { ClearIcon, RefreshIcon, SearchIcon } from "../../components/icons";
+import { ClearIcon, PlusIcon, RefreshIcon, SearchIcon } from "../../components/icons";
 import {
   FILTERS,
   environmentRow,
@@ -49,6 +51,23 @@ function useNow(): Date {
 function errorMessage(error: unknown, hasData: boolean): string {
   const base = describeError(error);
   return hasData ? `${base} The list may be out of date.` : base;
+}
+
+/** Opens the register panel over this page. */
+function RegisterButton() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  return (
+    <button
+      type="button"
+      className="env-register"
+      data-register-opener=""
+      onClick={() => void navigate({ search: registerSearch(params, { step: "details" }) })}
+    >
+      <PlusIcon />
+      Register an application
+    </button>
+  );
 }
 
 export function EnvironmentsPage() {
@@ -164,6 +183,7 @@ export function EnvironmentsPage() {
                 ))}
               </div>
               <div className="env-spacer" />
+              {canRegister && <RegisterButton />}
             </div>
             <div className="env-search">
               <SearchIcon />

@@ -1,5 +1,7 @@
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { usePermissions } from "../../app/permissions";
 import { ChevronIcon } from "../../components/icons";
+import { registerSearch } from "../../registrations/panel-url";
 import { formatCount } from "../../lib/status";
 import { LayersView, PathsBar, StatusLine } from "../../components/status";
 import { isWaiting, type FindingsCell, type PathsCell, type Row } from "./model";
@@ -53,20 +55,33 @@ function Findings({ cell, onDismiss }: { cell: FindingsCell; onDismiss: () => vo
   }
 }
 
-/** One environment in the list. A Waiting row is a plain block: it has no link until the register panel exists. */
+/** One environment in the list. A Waiting row is a plain block; its name links to the registration's status. */
 export function EnvironmentRow(props: { row: Row; now: Date; onDismiss: (name: string) => void }) {
   const { row, now } = props;
   const waiting = isWaiting(row);
+  const { canRegister } = usePermissions();
+  const [params] = useSearchParams();
+  const statusLink = waiting && canRegister;
   const content = (
     <>
-      <span className="env-name" title={row.name}>
-        {row.name}
-      </span>
+      {statusLink ? (
+        <Link
+          className="env-name env-name-link"
+          title={row.name}
+          to={{ search: registerSearch(params, { step: "status", environment: row.name }) }}
+        >
+          {row.name}
+        </Link>
+      ) : (
+        <span className="env-name" title={row.name}>
+          {row.name}
+        </span>
+      )}
       <LayersView cell={row.layers} />
       <LastAnalysis row={row} now={now} />
       <Paths cell={row.paths} />
       <Findings cell={row.findings} onDismiss={() => props.onDismiss(row.name)} />
-      {waiting ? <span /> : <ChevronIcon />}
+      {waiting && !statusLink ? <span /> : <ChevronIcon />}
     </>
   );
   return (

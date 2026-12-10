@@ -10,8 +10,6 @@ const NO_CONTROLS = () => {
   expect(screen.queryByRole("textbox", { name: "Search environments" })).toBeNull();
   expect(screen.queryByText(/^Updated /)).toBeNull();
   expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
-  expect(screen.queryByText("Register an application")).toBeNull();
-  expect(screen.queryByText("How registration works")).toBeNull();
 };
 
 describe("empty", () => {
