@@ -44,7 +44,7 @@ function FileBlock(props: { file: RegistrationFile; onCopied: (path: string) => 
       {refused && (
         <div className="reg-note reg-note-warning" role="status">
           <PartialIcon />
-          <span>Your browser did not allow copying. The text below is selected; copy it with the keyboard.</span>
+          <span className="reg-note-text">Your browser did not allow copying. The text below is selected; copy it with the keyboard.</span>
         </div>
       )}
     </section>

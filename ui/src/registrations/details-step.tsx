@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { EnvironmentList } from "../api/types";
-import { PartialIcon } from "../components/icons";
+import { ChevronDownIcon, PartialIcon } from "../components/icons";
 import { Field, RadioGroup, TextField } from "./fields";
 import { InfoIcon } from "./icons";
 import { validate, type FieldName } from "./validate";
@@ -111,126 +111,183 @@ export function DetailsStep(props: {
     error: shown(field),
   });
 
+  const takenNote = "reg-taken-note";
+
   return (
     <>
       <div ref={body} className="reg-body">
-        <RadioGroup label="Environment" options={MODES} value={values.environmentMode} onSelect={setMode} checkedRef={modeRef} />
-        {!existing ? (
-          <>
-            <TextField
-              field="environment"
-              label="Environment name"
-              placeholder="e.g. payments-dev"
-              help={'Shown in the environment list. It cannot contain "/".'}
-              value={values.newEnvironment}
-              onChange={(newEnvironment) => onChange({ newEnvironment })}
-              onBlur={() => leave("environment")}
-              error={shown("environment")}
-            />
-            {showTaken && (
-              <div className="reg-note reg-note-warning" role="status">
-                <PartialIcon />
-                <span>
-                  {`An environment named ${values.newEnvironment.trim()} already exists. Choose Existing environment to add the application to it, or pick another name.`}
+        <section className="reg-section">
+          <div className="reg-field">
+            <div className="reg-label" aria-hidden="true">
+              Environment<span>*</span>
+            </div>
+            <RadioGroup label="Environment" options={MODES} value={values.environmentMode} onSelect={setMode} checkedRef={modeRef} />
+          </div>
+          {!existing ? (
+            <>
+              <TextField
+                field="environment"
+                label="Environment name"
+                placeholder="e.g. payments-dev"
+                help={showTaken ? undefined : 'Shown in the environment list. It cannot contain "/".'}
+                {...(showTaken && { describedBy: takenNote })}
+                value={values.newEnvironment}
+                onChange={(newEnvironment) => onChange({ newEnvironment })}
+                onBlur={() => leave("environment")}
+                error={shown("environment")}
+              />
+              {showTaken && (
+                <div id={takenNote} className="reg-note reg-note-warning" role="status">
+                  <PartialIcon />
+                  <span className="reg-note-text">
+                    {`An environment named ${values.newEnvironment.trim()} already exists. Choose Existing environment to add the application to it, or pick another name.`}
+                    <br />
+                    <button
+                      type="button"
+                      className="reg-link"
+                      onClick={() => {
+                        forget("environment");
+                        onChange({ environmentMode: "existing", existingEnvironment: values.newEnvironment.trim() });
+                        focusSelect.current = true;
+                      }}
+                    >
+                      {`Use existing ${values.newEnvironment.trim()}`}
+                    </button>
+                  </span>
+                </div>
+              )}
+            </>
+          ) : unavailable ? (
+            <>
+              <TextField
+                field="environment"
+                label="Environment name"
+                placeholder="e.g. lab"
+                help={EXISTING_HELP}
+                value={values.existingEnvironment}
+                onChange={(existingEnvironment) => onChange({ existingEnvironment })}
+                onBlur={() => leave("environment")}
+                error={shown("environment")}
+              />
+              <div className="reg-note" role="status">
+                <InfoIcon />
+                <span className="reg-note-text">
+                  The environment list could not be loaded. Type the name exactly as registered.
                 </span>
-                <button
-                  type="button"
-                  className="reg-button"
-                  onClick={() => {
-                    forget("environment");
-                    onChange({ environmentMode: "existing", existingEnvironment: values.newEnvironment.trim() });
-                    focusSelect.current = true;
-                  }}
-                >
-                  {`Use existing ${values.newEnvironment.trim()}`}
+                <button type="button" className="reg-link" onClick={() => void list.refetch()}>
+                  Retry
                 </button>
               </div>
-            )}
-          </>
-        ) : unavailable ? (
-          <>
-            <TextField
+            </>
+          ) : (
+            <Field
               field="environment"
-              label="Environment name"
-              help={EXISTING_HELP}
-              value={values.existingEnvironment}
-              onChange={(existingEnvironment) => onChange({ existingEnvironment })}
-              onBlur={() => leave("environment")}
+              label="Environment"
+              help={
+                pageEnvironment !== undefined && names?.includes(pageEnvironment)
+                  ? `Opened from ${pageEnvironment}. The application is added to the environment you pick.`
+                  : EXISTING_HELP
+              }
               error={shown("environment")}
-            />
-            <div className="reg-note" role="status">
-              <InfoIcon />
-              <span>The environment list could not be loaded. Type the name exactly as registered.</span>
-              <button type="button" className="reg-button" onClick={() => void list.refetch()}>
-                Retry
-              </button>
-            </div>
-          </>
-        ) : (
-          <Field
-            field="environment"
-            label="Environment"
-            help={
-              pageEnvironment !== undefined && names?.includes(pageEnvironment)
-                ? `Opened from ${pageEnvironment}. The application is added to the environment you pick.`
-                : EXISTING_HELP
-            }
-            error={shown("environment")}
-          >
-            {(control) => (
-              <select
-                {...control}
-                disabled={names === undefined}
-                value={names === undefined ? "" : chosen}
-                onChange={(e) => onChange({ existingEnvironment: e.target.value })}
-                onBlur={() => leave("environment")}
-              >
-                {names === undefined ? (
-                  <option value="">Loading environments…</option>
-                ) : names.length === 0 ? (
-                  <option value="" disabled>
-                    No environments yet
-                  </option>
-                ) : (
-                  <>
-                    <option value="">Choose an environment</option>
-                    {names.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
+            >
+              {(control) => (
+                <div className="reg-select">
+                  <select
+                    {...control}
+                    disabled={names === undefined}
+                    value={names === undefined ? "" : chosen}
+                    onChange={(e) => onChange({ existingEnvironment: e.target.value })}
+                    onBlur={() => leave("environment")}
+                  >
+                    {names === undefined ? (
+                      <option value="">Loading environments…</option>
+                    ) : names.length === 0 ? (
+                      <option value="" disabled>
+                        No environments yet
                       </option>
-                    ))}
-                  </>
-                )}
-              </select>
-            )}
-          </Field>
-        )}
-        <TextField {...text("team")} label="Team" placeholder="e.g. shop" />
-        <TextField {...text("name")} label="Name" placeholder="e.g. report" />
-        <TextField {...text("repoURL")} label="Repository URL" placeholder="https://github.com/owner/repository" />
-        <TextField
-          {...text("path")}
-          label="Path in the repository"
-          optional
-          placeholder="e.g. deploy/report"
-          help="The folder with the manifests or chart; empty for the repository root."
-        />
-        <TextField {...text("targetRevision")} label="Branch or tag" placeholder="e.g. main" />
-        <div className="reg-field">
-          <div className="reg-label" aria-hidden="true">
-            Render as
+                    ) : (
+                      <>
+                        <option value="">Choose an environment</option>
+                        {names.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </>
+                    )}
+                  </select>
+                  <ChevronDownIcon />
+                </div>
+              )}
+            </Field>
+          )}
+        </section>
+        <section className="reg-section">
+          <h3>Application</h3>
+          <div className="reg-pair">
+            <TextField {...text("team")} label="Team" placeholder="e.g. shop" help="The team that owns it." />
+            <TextField {...text("name")} label="Name" placeholder="e.g. report" help="Shown as team/name." />
           </div>
-          <RadioGroup label="Render as" options={RENDERS} value={values.render} onSelect={(render) => onChange({ render })} />
-        </div>
-        {values.render === "helm" && (
+        </section>
+        <section className="reg-section">
+          <h3>Source</h3>
           <TextField
-            {...text("valueFiles")}
-            label="Helm value files"
-            optional
-            help="Relative to the path, separated by commas, applied in order."
+            {...text("repoURL")}
+            mono
+            label="Repository URL"
+            placeholder="https://github.com/owner/repository"
+            help="The https clone address."
           />
-        )}
-        <TextField {...text("namespace")} label="Namespace" placeholder="e.g. shop" />
+          <div className="reg-note">
+            <InfoIcon />
+            <span className="reg-note-text">
+              Suiro reads the repository through its GitHub App. The app must be installed on this repository.
+            </span>
+          </div>
+          <div className="reg-pair">
+            <TextField
+              {...text("path")}
+              mono
+              label="Path in the repository"
+              optional
+              placeholder="e.g. deploy/report"
+              help="The folder with the manifests or chart; empty for the repository root."
+            />
+            <TextField
+              {...text("targetRevision")}
+              mono
+              label="Branch or tag"
+              placeholder="e.g. main"
+              help="What Suiro reads."
+            />
+          </div>
+          <div className="reg-field">
+            <div className="reg-label" aria-hidden="true">
+              Render as<span>*</span>
+            </div>
+            <RadioGroup label="Render as" options={RENDERS} value={values.render} onSelect={(render) => onChange({ render })} />
+            <p className="reg-help">How the folder becomes Kubernetes objects.</p>
+          </div>
+          {values.render === "helm" && (
+            <TextField
+              {...text("valueFiles")}
+              mono
+              label="Helm value files"
+              optional
+              help="Relative to the path, separated by commas, applied in order."
+            />
+          )}
+        </section>
+        <section className="reg-section">
+          <h3>Destination</h3>
+          <TextField
+            {...text("namespace")}
+            mono
+            label="Namespace"
+            placeholder="e.g. shop"
+            help="The Kubernetes namespace it deploys into."
+          />
+        </section>
       </div>
       <div className="reg-footer">
         <button type="button" className="reg-button reg-left" onClick={props.onStartOver}>
