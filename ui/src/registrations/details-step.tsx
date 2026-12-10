@@ -47,23 +47,22 @@ export function DetailsStep(props: {
   const existing = values.environmentMode === "existing";
   // A choice the list does not offer counts as no choice.
   const chosen = names && !names.includes(values.existingEnvironment) ? "" : values.existingEnvironment;
-  const checked = names && existing ? { ...values, existingEnvironment: chosen } : values;
-  const { errors, nameTaken, tooLarge } = validate(checked, unavailable ? undefined : (names ?? []));
+  const validatedValues = names && existing ? { ...values, existingEnvironment: chosen } : values;
+  const { errors, nameTaken, tooLarge } = validate(validatedValues, unavailable ? undefined : (names ?? []));
 
   const [left, setLeft] = useState<ReadonlySet<FieldName>>(new Set());
   const leave = (field: FieldName) => setLeft((s) => new Set(s).add(field));
+  const forget = (field: FieldName) => setLeft((s) => new Set([...s].filter((f) => f !== field)));
   const shown = (field: FieldName) => (left.has(field) ? errors[field] : undefined);
   const errorCount = FIELDS.filter((f) => shown(f) !== undefined).length;
 
   // A name that is already taken when the list arrives is reported without waiting for the field to be left.
   const listArrived = names !== undefined;
-  const takenNow = useRef(nameTaken);
-  useEffect(() => {
-    takenNow.current = nameTaken;
-  });
-  useEffect(() => {
-    if (listArrived && takenNow.current) setLeft((s) => new Set(s).add("environment"));
-  }, [listArrived]);
+  const [sawList, setSawList] = useState(false);
+  if (listArrived !== sawList) {
+    setSawList(listArrived);
+    if (listArrived && nameTaken) leave("environment");
+  }
   const showTaken = nameTaken && left.has("environment");
 
   const reason =
@@ -92,16 +91,17 @@ export function DetailsStep(props: {
 
   function setMode(environmentMode: RegisterValues["environmentMode"]) {
     if (environmentMode === values.environmentMode) return;
-    setLeft((s) => new Set([...s].filter((f) => f !== "environment")));
+    forget("environment");
     onChange({ environmentMode });
   }
 
+  // Set by "Use existing"; the select exists only once the mode has switched.
   const focusSelect = useRef(false);
   useEffect(() => {
     if (!focusSelect.current || !existing) return;
     focusSelect.current = false;
     body.current?.querySelector<HTMLElement>('[data-field="environment"]')?.focus();
-  });
+  }, [existing]);
 
   const text = (field: Exclude<FieldName, "environment">) => ({
     field,
@@ -137,7 +137,7 @@ export function DetailsStep(props: {
                   type="button"
                   className="reg-button"
                   onClick={() => {
-                    setLeft((s) => new Set([...s].filter((f) => f !== "environment")));
+                    forget("environment");
                     onChange({ environmentMode: "existing", existingEnvironment: values.newEnvironment.trim() });
                     focusSelect.current = true;
                   }}
