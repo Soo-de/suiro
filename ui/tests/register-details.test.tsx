@@ -71,6 +71,22 @@ describe("details step", () => {
     await until(() => h.testRegNote(TAKEN));
   });
 
+  it("M7: the note appears when the list arrives while the name field still has focus", async () => {
+    const held = hold();
+    api.list = held.reply;
+    const u = await open();
+    const box = h.testRegBox("Environment name");
+    await u.type(box, "lab");
+    expect(box).toHaveFocus();
+    expect(h.testRegQueryNote(TAKEN)).toBeNull();
+    expect(h.testRegDisabled(cont())).toBe(false);
+    held.release({ body: h.testRegLabList() });
+    await until(() => h.testRegNote(TAKEN));
+    expect(box).toHaveFocus();
+    expect(h.testRegDisabled(cont())).toBe(true);
+    await h.testRegHas("Choose another name or use the existing environment.");
+  });
+
   it("M7: a name differing in case is not taken", async () => {
     api.setList(h.testRegLabList());
     const u = await open();
