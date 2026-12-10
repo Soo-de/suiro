@@ -6,6 +6,7 @@ import { formatWhen } from "../src/lib/time";
 import { advance, fakeClock, fixture, hold, renderPage, setVisibility, until, type Doc } from "./environments-helpers";
 import {
   testOverviewButton,
+  testOverviewClick,
   testOverviewH2,
   testOverviewHas,
   testOverviewLacks,
@@ -203,6 +204,23 @@ describe("empty, pending and errors", () => {
     await u.click(testOverviewButton("Retry"));
     await until(() => has("data/store"));
     expect(lacks(LOAD_ERROR)).toBe(true);
+  });
+
+  it("Retry refetches only the sources, not the list or the summary", async () => {
+    api.sources.set(ENV, testOverviewProblem("sources-cluster-namespaces-error", 500));
+    later();
+    renderPage({ path: "/e/" + ENV });
+    await until(() => has(LOAD_ERROR), 2000);
+    await until(() => screen.getByRole("img", { name: /^Paths:/ }), 2000);
+    api.setSources(ENV, fixture("sources-cluster-namespaces-connected"));
+    const list = api.listCalls();
+    const analyses = api.analysisCalls();
+    const sources = api.sourcesCalls();
+    await testOverviewClick(testOverviewButton("Retry"));
+    await until(() => has("data/store"), 1000);
+    expect(api.sourcesCalls()).toBe(sources + 1);
+    expect(api.listCalls()).toBe(list);
+    expect(api.analysisCalls()).toBe(analyses);
   });
 
   it("404 shows the same error block", async () => {

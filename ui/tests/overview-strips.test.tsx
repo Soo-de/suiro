@@ -190,6 +190,19 @@ describe("partial", () => {
     expect(lacks("shop/extra-two")).toBe(true);
   });
 
+  it("an unknown status has no partial strip", async () => {
+    const list = fixture("environments");
+    list.items[0].baseline.status = "no_preview";
+    api.setList(list);
+    const a = fixture("analysis-1");
+    a.status = "no_preview";
+    api.setAnalysis(1, a);
+    open();
+    await resultShown();
+    await until(() => screen.getByText("no_preview"));
+    expect(lacks("The result is partial.")).toBe(true);
+  });
+
   it("a done result with only warnings has no strip", async () => {
     open("expectations");
     await resultShown();
@@ -231,6 +244,29 @@ describe("a new analysis arrives", () => {
     has("Findings · 3");
   });
 
+  it("each arrival gets its own 10 s", async () => {
+    const AT10 = "2026-12-09T08:00:00Z";
+    expect(when(AT10)).not.toBe(when(AT));
+    later();
+    open();
+    await resultShown();
+    publish("environments");
+    await until(() => expect(notice()).toHaveTextContent(`${NOTICE} ${when(AT)}`), 6000);
+    await advance(6000);
+    const a = fixture("analysis-1");
+    a.id = 10;
+    a.createdAt = AT10;
+    api.setAnalysis(10, a);
+    const list = fixture("environments");
+    list.items[0].baseline = { id: 10, status: "done", createdAt: AT10 };
+    api.setList(list);
+    await until(() => expect(notice()).toHaveTextContent(`${NOTICE} ${when(AT10)}`), 6000);
+    await advance(9000);
+    expect(notice()).toHaveTextContent(`${NOTICE} ${when(AT10)}`);
+    await advance(1200);
+    expect(lacks(NOTICE)).toBe(true);
+  });
+
   it("also when the first analysis arrives during the visit", async () => {
     later();
     api.useList("environments-no-analysis");
@@ -262,6 +298,19 @@ describe("data out of date", () => {
     api.setList(fixture("environments"));
     await advance(5200);
     await until(() => expect(lacks("Showing data from")).toBe(true));
+  });
+
+  it("never dates the data after now when it arrives between clock ticks", async () => {
+    // Mounted at 23:59:50: successful polls cross midnight before a 30 s tick can move the page's clock.
+    fakeClock(new Date(2026, 11, 9, 23, 59, 50));
+    open();
+    await resultShown();
+    await advance(15_500);
+    api.list = "network";
+    await advance(5000);
+    await until(() => has("Showing data from"), 1500);
+    expect(note()).toMatch(/Can't reach the Suiro server\. Showing data from 00:00\./);
+    expect(lacks("Showing data from 10 Dec")).toBe(true);
   });
 
   it("names an HTTP error", async () => {
