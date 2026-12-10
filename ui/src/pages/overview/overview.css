@@ -29,8 +29,9 @@
 .ov-section-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
   margin-top: 0;
 }
 
