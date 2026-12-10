@@ -71,7 +71,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 28px;
   padding: 0 10px;
   background: var(--shell-box-bg);
   border: 1px solid var(--shell-box-line);
@@ -82,11 +82,8 @@
   color: color-mix(in srgb, var(--on-bar) 62%, var(--bar));
 }
 
-.shell-select-current {
-  font-weight: 600;
-}
-
 .shell-select-name {
+  font-weight: 500;
   max-width: 280px;
   overflow: hidden;
   white-space: nowrap;
