@@ -182,22 +182,7 @@
   min-height: 56px;
 }
 
-/* One line per cell, and per line in a stacked cell: text past the column ends with "…". */
-.ov-table [role="cell"],
-.ov-table [role="columnheader"],
-.ov-table [role="cell"] > *,
-.ov-state > span {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.ov-table .ov-name,
-.ov-table .ov-stack {
-  overflow-wrap: normal;
-}
-
+/* This is the detail view, so text wraps instead of being cut; the minimum widths keep the columns apart. */
 .ov-state > .ui-icon {
   flex: none;
 }
@@ -250,6 +235,7 @@
   min-width: calc(200px + 240px + 140px + 2 * 12px + 2 * 12px);
   min-height: 44px;
   padding: 4px 12px;
+  overflow-wrap: anywhere;
 }
 
 .ov-list {
