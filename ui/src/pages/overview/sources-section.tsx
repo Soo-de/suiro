@@ -89,7 +89,7 @@ function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
           </span>
           <div className="ov-stack" role="cell">
             <span className="ov-mono ov-muted">{s.repoURL}</span>
-            <span>{`${s.path === "." ? "(root)" : s.path} · ${s.targetRevision}`}</span>
+            <span className="ov-mono">{`${s.path === "." ? "(root)" : s.path} · ${s.targetRevision}`}</span>
           </div>
           <div className="ov-stack" role="cell">
             <State source={s} now={now} />
