@@ -552,3 +552,71 @@ func TestReadsReloadIdenticalApplicationTakesOver(t *testing.T) {
 	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
 	testRegDirIdenticalTakeover(t, h, "applications/t/a.yaml", "applications/t/b.yaml", `source ID "t/a" is already used by`)
 }
+
+// testRegDirGoneQuietly requires rel to be gone from RegistrationFiles after
+// one tick, with prod and t/a alone still in force, no Changed, no Watch and
+// no "registrations reloaded".
+func testRegDirGoneQuietly(t *testing.T, h *testReadsHarness, rel string) {
+	t.Helper()
+	if f, ok := testRegDirListed(h, rel); ok {
+		t.Errorf("%s = %+v is still listed one tick after its deletion", rel, f)
+	}
+	testReadsUnchanged(t, h)
+	testRegDirInForce(t, h.r.RegistrationFiles(), "environments/prod.yaml", "applications/t/a.yaml")
+	if got := h.logs.named("registrations reloaded"); len(got) != 0 {
+		t.Errorf("reload logged for the deletion of %s: %v", rel, got)
+	}
+}
+
+func TestReadsReloadRemovedRefusedFile(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	const bad = "teams/bad.yaml"
+	testRegDirPut(t, h, bad, testRegDirBadEnv)
+	h.start(t)
+	r := testReadsReload(t, h)
+	h.changed.take()
+	r.tick(t)
+	if f, ok := testRegDirListed(h, bad); !ok || f.Refused == "" || f.InForce() {
+		t.Fatalf("%s = %+v (listed %v), want listed and refused", bad, f, ok)
+	}
+
+	testRegDirRemove(t, h, bad)
+	r.tick(t)
+	testRegDirGoneQuietly(t, h, bad)
+}
+
+func TestReadsReloadRemovedDanglingSymlink(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	testRegDirLinkTo(t, filepath.Join(h.path, "missing.yaml"), filepath.Join(h.path, "a.yaml"))
+	h.start(t)
+	r := testReadsReload(t, h)
+	h.changed.take()
+	r.tick(t)
+	testRegDirStillDangling(t, h, 1)
+
+	testRegDirRemove(t, h, "a.yaml")
+	r.tick(t)
+	testRegDirGoneQuietly(t, h, "a.yaml")
+}
+
+func TestReadsReloadRemovedLeftOutFile(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	h.start(t)
+	h.cloud.nextWatch(t)
+	r := testReadsReload(t, h)
+	h.changed.take()
+	const newcomer = "teams/prod.yaml"
+
+	testRegDirPut(t, h, newcomer, testRegDirEnv("prod")+"cluster: {}\n")
+	r.tick(t)
+	testRegDirLeftOut(t, h.r.RegistrationFiles(), newcomer, `environment "prod" is already declared by environments/prod.yaml`)
+	testReadsUnchanged(t, h)
+
+	testRegDirRemove(t, h, newcomer)
+	r.tick(t)
+	testRegDirGoneQuietly(t, h, newcomer)
+	h.cloud.noWatch(t)
+	if got := testReadsViewIDs(h.view(t, "prod")); slices.Contains(got, "cluster/prod") {
+		t.Errorf("View(prod) sources = %q hold the deleted newcomer's cluster/prod", got)
+	}
+}
