@@ -1,4 +1,6 @@
 import { useId, type ReactNode } from "react";
+import type { StatusKind } from "../lib/status";
+import "./icons.css";
 
 const PAPER_PATHS = [
   "M4 20 C28 27 92 27 116 12 L115 19 C94 34 30 35 7 28 Z",
@@ -8,16 +10,20 @@ const PAPER_PATHS = [
   "M57 33 L63 33 L62 51 L58 51 Z",
 ];
 
-/** The brand mark: the paper strokes with the red copy clipped to the cut line. */
-export function Logo() {
+/**
+ * The brand mark: the paper strokes with the red copy clipped to the cut line. `paper="current"` draws the
+ * strokes in the text color.
+ */
+export function Logo(props: { size?: number; className?: string; paper?: "brand" | "current" }) {
+  const { size = 200, className, paper = "brand" } = props;
   const clipId = useId();
   return (
     <svg
-      className="env-logo"
+      className={className}
       role="img"
       aria-label="Suiro"
-      width="200"
-      height="200"
+      width={size}
+      height={size}
       viewBox="0 0 120 120"
     >
       <g transform="translate(60 61) scale(0.72) translate(-60 -60)">
@@ -27,12 +33,12 @@ export function Logo() {
           </clipPath>
         </defs>
         <g transform="translate(4.8 4.8) scale(0.92)">
-          <g className="env-logo-paper">
+          <g className={paper === "current" ? "ui-logo-paper-current" : "ui-logo-paper"}>
             {PAPER_PATHS.map((d) => (
               <path key={d} d={d} />
             ))}
           </g>
-          <g className="env-logo-red" clipPath={`url(#${clipId})`}>
+          <g className="ui-logo-red" clipPath={`url(#${clipId})`}>
             {PAPER_PATHS.map((d) => (
               <path key={d} d={d} />
             ))}
@@ -58,7 +64,7 @@ function GateRects() {
 /** The gate glyph between the two layer chips. */
 export function GateGlyph() {
   return (
-    <svg className="env-gate" aria-hidden="true" width="14" height="16" viewBox="0 0 28 32">
+    <svg className="ui-gate" aria-hidden="true" width="14" height="16" viewBox="0 0 28 32">
       <GateRects />
     </svg>
   );
@@ -98,27 +104,27 @@ function Icon(props: { size?: number; children: ReactNode; className?: string })
   );
 }
 
-export function DoneIcon() {
+export function DoneIcon(props: { className?: string }) {
   return (
-    <Icon className="env-icon env-icon-done">
+    <Icon className={`ui-icon ui-icon-done ${props.className ?? ""}`}>
       <circle cx="8" cy="8" r="5.5" />
       <path d="m5.6 8.2 1.7 1.7 3.1-3.6" />
     </Icon>
   );
 }
 
-export function PartialIcon() {
+export function PartialIcon(props: { className?: string }) {
   return (
-    <Icon className="env-icon env-icon-partial">
+    <Icon className={`ui-icon ui-icon-partial ${props.className ?? ""}`}>
       <path d="M8 2.5 14 13H2L8 2.5Z" />
       <path d="M8 6.5v3M8 11.2v.1" />
     </Icon>
   );
 }
 
-export function FailedIcon() {
+export function FailedIcon(props: { className?: string }) {
   return (
-    <Icon className="env-icon env-icon-failed">
+    <Icon className={`ui-icon ui-icon-failed ${props.className ?? ""}`}>
       <circle cx="8" cy="8" r="5.5" />
       <path d="m6.1 6.1 3.8 3.8M9.9 6.1 6.1 9.9" />
     </Icon>
@@ -127,8 +133,67 @@ export function FailedIcon() {
 
 export function DashedIcon(props: { className?: string }) {
   return (
-    <Icon className={`env-icon env-icon-dashed ${props.className ?? ""}`}>
+    <Icon className={`ui-icon ui-icon-dashed ${props.className ?? ""}`}>
       <circle cx="8" cy="8" r="5.5" strokeDasharray="2.6 2.6" />
+    </Icon>
+  );
+}
+
+/** The icon of a status; reading, waiting and unrecognised statuses share the dashed circle. */
+export function StatusIcon({ kind, className }: { kind: StatusKind | "waiting"; className?: string }) {
+  switch (kind) {
+    case "done":
+      return <DoneIcon className={className} />;
+    case "partial":
+      return <PartialIcon className={className} />;
+    case "failed-first":
+    case "failed-older":
+      return <FailedIcon className={className} />;
+    default:
+      return <DashedIcon className={className} />;
+  }
+}
+
+export function PlusIcon() {
+  return (
+    <Icon>
+      <path d="M8 3.5v9M3.5 8h9" />
+    </Icon>
+  );
+}
+
+export function ChevronDownIcon() {
+  return (
+    <Icon>
+      <path d="m4 6 4 4 4-4" />
+    </Icon>
+  );
+}
+
+export function CheckIcon() {
+  return (
+    <Icon>
+      <path d="m3.5 8.5 3 3 6-7" />
+    </Icon>
+  );
+}
+
+export function GridIcon() {
+  return (
+    <Icon>
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+    </Icon>
+  );
+}
+
+export function OverviewIcon() {
+  return (
+    <Icon>
+      <path d="M2.5 13.5h11" />
+      <path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" />
     </Icon>
   );
 }

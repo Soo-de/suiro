@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { EmptyGlyph, PartialIcon } from "./icons";
+import { EmptyGlyph, PartialIcon } from "../../components/icons";
 import type { NoMatchReason } from "./model";
 
 // Per-row placeholder widths of the frame's loading card (A2), one entry per skeleton row.
