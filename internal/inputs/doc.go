@@ -1,12 +1,13 @@
 // Package inputs keeps the list of sources to analyze, loaded from the
 // registrations folder (model.EnvironmentFile and model.ApplicationFile, one
-// per file) mounted from the platform repository. It watches the collectors through rpc.Collector,
-// fetches a snapshot only when an announced digest differs from the held
-// one, stores reads, assembles a model.Bundle per baseline and per open
-// pull request, and calls core.Analyzer. The environment whose registration
-// sets cluster gets one more source, "cluster/<environment>", read by
-// cloud-collector; it raises model.ReasonClusterReadStale once its last
-// complete read is older than the configured limit.
+// per file) mounted from the platform repository. It watches the collectors
+// through rpc.Collector, fetches a snapshot only when an announced digest
+// differs from the held one, stores reads, assembles a model.Bundle per
+// baseline and per open pull request, and calls core.Analyzer. The
+// environment whose registration sets cluster gets one more source,
+// "cluster/<environment>", read by cloud-collector; it raises
+// model.ReasonClusterReadStale once its last complete read is older than the
+// configured limit.
 //
 // LoadRegistrationsFolder reads a registrations folder file by file, only
 // through the fs.FS it is given; the server's Reads and the CLI share its
