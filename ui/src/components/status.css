@@ -109,3 +109,87 @@
   font-size: 13px;
   line-height: 20px;
 }
+
+/* A row's legend is its own container: when the cell is narrower than its full legend
+   (squares and gaps plus about 7 px per character, bucketed in status.tsx), only squares and numbers show. */
+.ui-paths-row {
+  container: paths / inline-size;
+  min-width: 0;
+}
+
+@container paths (width < 300px) {
+  .ui-paths-row[data-fit="32"] .ui-legend-text {
+    font-size: 0;
+  }
+
+  .ui-paths-row[data-fit="32"] .ui-legend-text::before {
+    content: attr(data-count);
+    font-size: 12px;
+  }
+}
+
+@container paths (width < 328px) {
+  .ui-paths-row[data-fit="36"] .ui-legend-text {
+    font-size: 0;
+  }
+
+  .ui-paths-row[data-fit="36"] .ui-legend-text::before {
+    content: attr(data-count);
+    font-size: 12px;
+  }
+}
+
+@container paths (width < 356px) {
+  .ui-paths-row[data-fit="40"] .ui-legend-text {
+    font-size: 0;
+  }
+
+  .ui-paths-row[data-fit="40"] .ui-legend-text::before {
+    content: attr(data-count);
+    font-size: 12px;
+  }
+}
+
+@container paths (width < 384px) {
+  .ui-paths-row[data-fit="44"] .ui-legend-text {
+    font-size: 0;
+  }
+
+  .ui-paths-row[data-fit="44"] .ui-legend-text::before {
+    content: attr(data-count);
+    font-size: 12px;
+  }
+}
+
+@container paths (width < 412px) {
+  .ui-paths-row[data-fit="48"] .ui-legend-text {
+    font-size: 0;
+  }
+
+  .ui-paths-row[data-fit="48"] .ui-legend-text::before {
+    content: attr(data-count);
+    font-size: 12px;
+  }
+}
+
+@container paths (width < 440px) {
+  .ui-paths-row[data-fit="52"] .ui-legend-text {
+    font-size: 0;
+  }
+
+  .ui-paths-row[data-fit="52"] .ui-legend-text::before {
+    content: attr(data-count);
+    font-size: 12px;
+  }
+}
+
+@container paths (width < 468px) {
+  .ui-paths-row[data-fit="56"] .ui-legend-text {
+    font-size: 0;
+  }
+
+  .ui-paths-row[data-fit="56"] .ui-legend-text::before {
+    content: attr(data-count);
+    font-size: 12px;
+  }
+}
