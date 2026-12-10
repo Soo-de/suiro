@@ -1,4 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { AlertIcon } from "./icons";
 import type { FieldName } from "./validate";
 
 type Control = {
@@ -14,12 +15,15 @@ export function Field(props: {
   field: FieldName;
   label: string;
   optional?: boolean;
-  help?: string;
+  help?: string | undefined;
+  /** Names the element that describes the control in place of the help line, such as a note under the field. */
+  describedBy?: string;
   error?: string | undefined;
   children: (control: Control) => ReactNode;
 }) {
   const id = useId();
   const note = props.error ?? props.help;
+  const describedBy = note ? `${id}-note` : props.describedBy;
   return (
     <div className="reg-field">
       {/* The mark stays outside the label, so the accessible name is the label alone. */}
@@ -31,13 +35,20 @@ export function Field(props: {
         id,
         "data-field": props.field,
         "aria-invalid": props.error ? true : undefined,
-        "aria-describedby": note ? `${id}-note` : undefined,
+        "aria-describedby": describedBy,
         required: !props.optional,
       })}
-      {note && (
-        <p id={`${id}-note`} className={props.error ? "reg-error" : "reg-help"}>
-          {note}
+      {props.error ? (
+        <p id={`${id}-note`} className="reg-error">
+          <AlertIcon />
+          <span>{props.error}</span>
         </p>
+      ) : (
+        props.help && (
+          <p id={`${id}-note`} className="reg-help">
+            {props.help}
+          </p>
+        )
       )}
     </div>
   );
@@ -51,16 +62,20 @@ export function TextField(props: {
   onBlur: () => void;
   placeholder?: string;
   optional?: boolean;
-  help?: string;
+  help?: string | undefined;
+  describedBy?: string;
+  /** Code-like values are typed in the mono font. */
+  mono?: boolean;
   error?: string | undefined;
 }) {
-  const { value, onChange, onBlur, placeholder, ...field } = props;
+  const { value, onChange, onBlur, placeholder, mono, ...field } = props;
   return (
     <Field {...field}>
       {(control) => (
         <input
           {...control}
           type="text"
+          className={mono ? "reg-mono-input" : undefined}
           autoComplete="off"
           spellCheck={false}
           placeholder={placeholder}
@@ -95,7 +110,7 @@ export function RadioGroup<T extends string>(props: {
     group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
   }
   return (
-    <div ref={group} className="reg-radios" role="radiogroup" aria-label={props.label}>
+    <div ref={group} className="reg-segments" role="radiogroup" aria-label={props.label}>
       {props.options.map((option, i) => {
         const checked = option.value === props.value;
         return (

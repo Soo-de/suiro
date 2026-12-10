@@ -53,3 +53,12 @@ export function NextIcon() {
     </Icon>
   );
 }
+
+export function AlertIcon() {
+  return (
+    <Icon className="reg-icon">
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 5v3.4M8 10.6v.1" />
+    </Icon>
+  );
+}

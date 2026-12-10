@@ -92,7 +92,7 @@ export function StatusStep(props: {
         {listError && (
           <div className="reg-note reg-note-warning" role="status">
             <PartialIcon />
-            <span>{`${describeError(listError)}${stale ? " The progress may be out of date." : ""}`}</span>
+            <span className="reg-note-text">{`${describeError(listError)}${stale ? " The progress may be out of date." : ""}`}</span>
           </div>
         )}
         {finished ? (
@@ -116,7 +116,7 @@ export function StatusStep(props: {
         {late && (
           <div className="reg-note reg-note-warning" role="status">
             <PartialIcon />
-            <span>Taking longer than expected. The file may have been rejected; check the pull request and the server log.</span>
+            <span className="reg-note-text">Taking longer than expected. The file may have been rejected; check the pull request and the server log.</span>
           </div>
         )}
         <ProgressSteps progress={progress} />
