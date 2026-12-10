@@ -45,6 +45,15 @@ export function readTheme(): ThemeId {
   }
 }
 
+/**
+ * The theme the page shows now. `<html data-theme>` is the page's own record of it, so a choice holds across pages
+ * and window sizes even when storage is blocked; before anything set it, the stored theme.
+ */
+export function currentTheme(): ThemeId {
+  const shown = document.documentElement.getAttribute("data-theme");
+  return isThemeId(shown) ? shown : readTheme();
+}
+
 const listeners = new Set<(id: ThemeId) => void>();
 
 /** Calls `listener` whenever the theme changes, here or in another tab; returns the unsubscribe function. */

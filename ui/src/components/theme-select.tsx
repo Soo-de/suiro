@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { THEMES, applyTheme, isThemeId, readTheme, subscribeTheme } from "../theme/theme";
+import { useEffect, useSyncExternalStore } from "react";
+import { THEMES, applyTheme, currentTheme, isThemeId, subscribeTheme } from "../theme/theme";
 import "./app-meta.css";
 
 const GROUPS = [
@@ -9,12 +9,10 @@ const GROUPS = [
 
 /** The theme menu: shows the current theme and switches the whole page on change. */
 export function ThemeSelect() {
-  const [theme, setTheme] = useState(readTheme);
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme);
   useEffect(() => {
     // The same as the early script in index.html, for a page loaded without it.
-    document.documentElement.setAttribute("data-theme", theme);
-    return subscribeTheme(setTheme);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once at mount; later changes arrive through subscribeTheme
+    document.documentElement.setAttribute("data-theme", currentTheme());
   }, []);
   return (
     <select
