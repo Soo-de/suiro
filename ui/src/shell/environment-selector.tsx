@@ -5,7 +5,7 @@ import { describeError } from "../api/errors";
 import type { Environment, EnvironmentList } from "../api/types";
 import { CheckIcon, ChevronDownIcon, GridIcon, StatusIcon } from "../components/icons";
 import { classify, matchesName, statusLabel } from "../lib/status";
-import { environmentPath, readShellState, type ShellHistoryState } from "./navigation";
+import { environmentPath, readShellState, useDropShellMark, type ShellHistoryState } from "./navigation";
 
 /**
  * The environment switcher of the top bar: a disclosure with a filter and one link per listed environment, in
@@ -13,19 +13,27 @@ import { environmentPath, readShellState, type ShellHistoryState } from "./navig
  */
 export function EnvironmentSelector({ current, list }: { current: string | undefined; list: UseQueryResult<EnvironmentList> }) {
   const location = useLocation();
-  // Open only at the history entry it was opened on, so any navigation closes it.
+  // Open only at the address it was opened on, so a route change closes it. Not the history entry: dropping
+  // a mark from the entry replaces it without going anywhere.
+  const here = `${location.pathname}${location.search}${location.hash}`;
   const [openAt, setOpenAt] = useState<string | null>(null);
-  const open = openAt === location.key;
+  const open = openAt === here;
   const [filter, setFilter] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const menuId = useId();
 
-  // Switching environments remounts the shell, so the chosen link asks the new button to take focus.
+  // Switching environments remounts the shell, so the chosen link asks the new button to take focus. The ask
+  // is dropped once served, so Back, Forward or a reload to this entry leaves focus alone.
   const [takeFocus] = useState(() => readShellState(location.state).focusSelector === true);
+  const dropMark = useDropShellMark();
   useEffect(() => {
-    if (takeFocus) button.current?.focus();
+    if (!takeFocus) return;
+    button.current?.focus();
+    dropMark("focusSelector");
+    // Once, at mount: dropping the mark changes `dropMark`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [takeFocus]);
 
   useEffect(() => {
@@ -40,7 +48,7 @@ export function EnvironmentSelector({ current, list }: { current: string | undef
 
   function show() {
     setFilter("");
-    setOpenAt(location.key);
+    setOpenAt(here);
   }
 
   function choose(e: MouseEvent) {
