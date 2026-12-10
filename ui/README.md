@@ -19,8 +19,8 @@ Scenarios for mock mode: `default`, `empty`, `no-analysis`, `first-failed`, `fai
 `no-applications`, `sources-error`, `sources-access-error`, `sources-read-error`, `analyzing`, `register-done`,
 `register-partial`, `register-failed`.
 
-`?role=viewer` in mock mode hides what a user who may not register cannot use (the register buttons and panel,
-the Waiting row links).
+`?role=viewer` in mock mode hides what a user who may not register cannot use (the register buttons and panel, the
+Waiting row links, the top bar's Register button).
 
 The register panel is opened by the URL: `?register=details|files|status`, with `&environment=<name>` on the status
 step.
