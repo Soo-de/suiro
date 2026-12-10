@@ -99,7 +99,9 @@ export function StatusLine(props: {
   return (
     <div className={`ui-status${wrap ? " ui-status-wrap" : ""}`}>
       <StatusIcon kind={kind} />
-      <span className={labelClass}>{label}</span>
+      <span className={labelClass} title={label}>
+        {label}
+      </span>
       {time && (
         <time className="ui-status-muted" dateTime={time} title={formatFullTime(time)}>
           {`· ${formatWhen(time, now)}`}

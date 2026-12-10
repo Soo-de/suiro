@@ -241,10 +241,11 @@
 .env-card {
   display: grid;
 
-  /* Minimum widths per column; past their sum the card scrolls sideways instead of squeezing the columns. */
+  /* Minimum widths per column; past their sum the card scrolls sideways instead of squeezing the columns.
+     Paths is the flexible track, so it gives up its width first, then the others shrink together. */
   grid-template-columns:
-    minmax(160px, 200px) minmax(120px, 144px) minmax(200px, 240px) minmax(220px, 1fr)
-    minmax(120px, 140px) 16px;
+    minmax(120px, 200px) minmax(100px, 144px) minmax(150px, 240px) minmax(140px, 1fr)
+    minmax(110px, 140px) 16px;
   column-gap: 24px;
   flex-shrink: 0;
   align-content: start;
@@ -596,7 +597,7 @@
   white-space: nowrap;
 }
 
-.env-row .ui-chips > *,
+.env-row .ui-chips > :not(span),
 .env-row .ui-status > .ui-icon {
   flex: none;
 }
@@ -615,11 +616,16 @@
 
 .env-row .ui-status > span,
 .env-row .ui-status > time,
-.env-row .ui-chips > span:last-child {
+.env-row .ui-chips > span {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* In Last analysis the time is cut first; the label shrinks only once the time is gone. */
+.env-row .ui-status > time {
+  flex-shrink: 1000;
 }
 
 .env-row .ui-status-wrap .ui-icon {
@@ -633,6 +639,16 @@
 @media (width < 1280px) {
   .env-sidebar {
     flex: 0 0 280px;
+  }
+
+  /* Tighter spacing keeps the columns' minimums beside the 280 px brand column down to 1100 px. */
+  .env-main {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .env-card {
+    column-gap: 16px;
   }
 
   .env-logo {
@@ -655,5 +671,10 @@
 @media (width < 1100px) {
   .env-main {
     padding-top: 0;
+  }
+
+  /* The title sits right under the slim brand row; an error strip still takes this place. */
+  .env-slot {
+    display: none;
   }
 }
