@@ -1,0 +1,50 @@
+.reg-icon {
+  flex: none;
+}
+
+.reg-icon-success {
+  color: var(--status-allow);
+}
+
+.reg-icon-current {
+  color: var(--link);
+}
+
+.reg-icon-next {
+  color: var(--muted);
+}
+
+.reg-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.reg-progress-step {
+  display: flex;
+  gap: 10px;
+}
+
+.reg-progress-step > svg {
+  margin-top: 2px;
+}
+
+.reg-progress-title {
+  font-weight: 600;
+}
+
+.reg-progress-next .reg-progress-title {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.reg-progress p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
