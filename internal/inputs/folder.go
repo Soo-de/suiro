@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 
@@ -39,7 +40,8 @@ func LoadRegistrationsFolder(fsys fs.FS) (*Registrations, []RegistrationFile, er
 		return nil, nil, err
 	}
 	folder := newRegistrationFolder(nil)
-	regs, _, err := folder.update(scanned)
+	folder.update(scanned)
+	regs, err := folder.records()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -155,9 +157,42 @@ type folderEvent struct {
 	text    string
 }
 
-// update takes a scan and returns the records in force after it and the
-// events to log, in path order. Only files whose content changed are parsed.
-func (f *registrationFolder) update(scanned []scannedFile) (*Registrations, []folderEvent, error) {
+// folderChange is what an update changed.
+type folderChange struct {
+	files  bool // what list returns
+	edited bool // a file took a new valid version
+	moved  bool // a path came into force or left it, even with the same record
+}
+
+// update takes a scan and returns what it changed and the events to log, in
+// path order. Only files whose content changed are parsed.
+func (f *registrationFolder) update(scanned []scannedFile) (folderChange, []folderEvent) {
+	change, events := f.intake(scanned)
+	leftOut, inForce := resolve(f.files, f.inForce)
+	change.moved = !maps.Equal(f.inForce, inForce)
+	f.inForce = inForce
+	for _, p := range sortedKeys(f.files) {
+		ff := f.files[p]
+		reason := leftOut[p]
+		if reason == ff.leftOut {
+			continue
+		}
+		if reason != "" {
+			events = append(events, folderEvent{path: p, text: reason})
+		}
+		ff.leftOut = reason
+		change.files = true
+	}
+	change.files = change.files || change.moved
+	slices.SortStableFunc(events, func(a, b folderEvent) int { return strings.Compare(a.path, b.path) })
+	return change, events
+}
+
+// intake takes the scanned files in: a file with new content is parsed and
+// accepted or refused, a read error refuses it, a file gone from the scan is
+// dropped. It returns the refusals as events.
+func (f *registrationFolder) intake(scanned []scannedFile) (folderChange, []folderEvent) {
+	var change folderChange
 	var events []folderEvent
 	seen := make(map[string]bool, len(scanned))
 	for _, s := range scanned {
@@ -166,11 +201,13 @@ func (f *registrationFolder) update(scanned []scannedFile) (*Registrations, []fo
 		if ff == nil {
 			ff = &folderFile{}
 			f.files[s.path] = ff
+			change.files = true
 		}
 		if s.err != nil {
 			if text := s.err.Error(); text != ff.refused {
 				ff.refused = text
 				events = append(events, folderEvent{path: s.path, refused: true, text: text})
+				change.files = true
 			}
 			ff.decoded = false
 			continue
@@ -180,6 +217,7 @@ func (f *registrationFolder) update(scanned []scannedFile) (*Registrations, []fo
 			continue
 		}
 		ff.sum, ff.decoded = sum, true
+		change.files = true
 		g, err := parseRegistration(s.data)
 		if err == nil && f.accept != nil {
 			err = f.accept(g)
@@ -190,39 +228,29 @@ func (f *registrationFolder) update(scanned []scannedFile) (*Registrations, []fo
 			continue
 		}
 		ff.valid, ff.refused = &g, ""
+		change.edited = true
 	}
 	for p := range f.files {
 		if !seen[p] {
 			delete(f.files, p)
+			change.files = true
 		}
 	}
+	return change, events
+}
 
-	leftOut, inForce := resolve(f.files, f.inForce)
-	f.inForce = inForce
+// records derives the records in force.
+func (f *registrationFolder) records() (*Registrations, error) {
 	var envs []model.EnvironmentSpec
 	var apps []model.ApplicationSpec
-	for _, p := range sortedKeys(f.files) {
-		ff := f.files[p]
-		reason := leftOut[p]
-		if reason != "" && reason != ff.leftOut {
-			events = append(events, folderEvent{path: p, text: reason})
-		}
-		ff.leftOut = reason
-		if _, ok := inForce[p]; !ok {
-			continue
-		}
-		if ff.valid.env != nil {
-			envs = append(envs, *ff.valid.env)
+	for _, p := range sortedKeys(f.inForce) {
+		if g := f.files[p].valid; g.env != nil {
+			envs = append(envs, *g.env)
 		} else {
-			apps = append(apps, *ff.valid.app)
+			apps = append(apps, *g.app)
 		}
 	}
-	slices.SortStableFunc(events, func(a, b folderEvent) int { return strings.Compare(a.path, b.path) })
-	regs, err := derive(envs, apps)
-	if err != nil {
-		return nil, nil, err
-	}
-	return regs, events, nil
+	return derive(envs, apps)
 }
 
 // list returns every file, sorted by Path.

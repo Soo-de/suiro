@@ -127,15 +127,13 @@ func NewReads(ctx context.Context, c ReadsConfig) (*Reads, error) {
 	if err != nil {
 		return nil, fmt.Errorf("inputs: read the registrations folder: %w", err)
 	}
-	regs, events, err := r.folder.update(scanned)
-	if err != nil {
-		return nil, err
-	}
+	_, events := r.folder.update(scanned)
 	r.logEvents(events)
-	sources, err := r.sourcesOf(regs)
+	regs, err := r.folder.records()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("inputs: derive the registrations: %w", err)
 	}
+	sources := r.sourcesOf(regs)
 	r.regs, r.files = regs, r.folder.list()
 	for _, src := range sources {
 		r.entries[src.ID] = &sourceEntry{src: src}
@@ -197,17 +195,13 @@ func (r *Reads) acceptSources(g registration) error {
 }
 
 // sourcesOf returns the sources of every environment of regs, sorted by ID.
-func (r *Reads) sourcesOf(regs *Registrations) ([]model.Source, error) {
+func (r *Reads) sourcesOf(regs *Registrations) []model.Source {
 	var sources []model.Source
-	for _, env := range regs.Environments() {
-		list, err := regs.Sources(env, r.profiles[env])
-		if err != nil {
-			return nil, err
-		}
-		sources = append(sources, list...)
+	for _, env := range regs.names {
+		sources = append(sources, regs.environments[env].sourcesWith(r.profiles[env])...)
 	}
 	slices.SortFunc(sources, func(a, b model.Source) int { return cmp.Compare(a.ID, b.ID) })
-	return sources, nil
+	return sources
 }
 
 // logEvents logs each new refusal and left-out reason of a scan.

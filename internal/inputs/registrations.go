@@ -164,6 +164,12 @@ func (r *Registrations) Sources(environment string, profile model.ClusterProfile
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownEnvironment, environment)
 	}
+	return e.sourcesWith(profile), nil
+}
+
+// sourcesWith returns the caller's own copy of e's sources, with the aws
+// source keeping profile's tag keys.
+func (e environment) sourcesWith(profile model.ClusterProfile) []model.Source {
 	out := make([]model.Source, len(e.sources))
 	for i, src := range e.sources {
 		out[i] = cloneSource(src)
@@ -171,7 +177,7 @@ func (r *Registrations) Sources(environment string, profile model.ClusterProfile
 			out[i].KeptTagKeys = sortedSet(profile.KeptTagKeys)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // Problems returns the registration-overlap warnings of environment, sorted
