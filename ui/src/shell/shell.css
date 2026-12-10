@@ -170,6 +170,11 @@
   outline-offset: 2px;
 }
 
+.shell .shell-bar .shell-menu :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
 .shell-selector {
   position: relative;
 }
@@ -264,9 +269,4 @@
   align-items: center;
   gap: 4px;
   font-weight: 400;
-}
-
-.shell .shell-bar .shell-menu :focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
 }
