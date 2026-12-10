@@ -1,9 +1,12 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { usePermissions } from "../app/permissions";
-import { ChevronDownIcon, Logo, OverviewIcon, PlusIcon } from "../components/icons";
+import type { EnvironmentList } from "../api/types";
+import { Logo, OverviewIcon, PlusIcon } from "../components/icons";
+import { EnvironmentSelector } from "./environment-selector";
 
 /** The dark bar. Without a `name` (no such environment) there is nothing to register into. */
-export function TopBar({ name }: { name: string | undefined }) {
+export function TopBar({ name, list }: { name: string | undefined; list: UseQueryResult<EnvironmentList> }) {
   const { canRegister } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
@@ -25,15 +28,7 @@ export function TopBar({ name }: { name: string | undefined }) {
           Register an application
         </button>
       )}
-      <button
-        type="button"
-        className="shell-select"
-        aria-label={name === undefined ? "Select environment" : `Environment ${name}`}
-        title={name}
-      >
-        <span className="shell-select-name">{name ?? "Select environment"}</span>
-        <ChevronDownIcon />
-      </button>
+      <EnvironmentSelector current={name} list={list} />
     </header>
   );
 }

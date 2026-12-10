@@ -45,7 +45,7 @@ function Shell({ name }: { name: string }) {
 
   return (
     <div className="shell">
-      <TopBar name={missing ? undefined : name} />
+      <TopBar name={missing ? undefined : name} list={list} />
       <div className="shell-body">
         {missing ? (
           <MissingEnvironment name={name} removed={removed} />
