@@ -21,9 +21,24 @@
   --radius-md: 8px;
 }
 
+/* The document itself never scrolls: each page fills the viewport and scrolls its content areas inside.
+   The background sits on html and body as well, so no overscroll or gap ever shows another color. */
+html,
+body,
+#root,
+#root > div {
+  height: 100%;
+}
+
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+}
+
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-weight: 400;
