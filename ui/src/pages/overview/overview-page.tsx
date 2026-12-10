@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext } from "react-router";
-import { analysisQuery } from "../../api/queries";
+import { analysisQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
 import { classify, layersOf, type LayersCell } from "../../lib/status";
 import type { ShellContext } from "../../shell/environment-shell";
 import { HeaderCard, type HeaderState } from "./header-card";
-import { loadErrorText } from "./model";
+import { loadErrorText, useLoadError } from "./model";
+import { SourcesSection } from "./sources-section";
 import "./overview.css";
 
 const CLOCK_TICK_MS = 30_000;
@@ -22,23 +23,26 @@ function useNow(atLeast: number): Date {
 
 export function OverviewPage() {
   const { name, env, list } = useOutletContext<ShellContext>();
-  const now = useNow(list.dataUpdatedAt);
   const status = env && classify(env);
   const baselineRef = status && "baseline" in status ? status.baseline : undefined;
   const baseline = useQuery({ ...analysisQuery(baselineRef?.id ?? 0), enabled: baselineRef !== undefined });
+  const sources = useQuery({ ...sourcesQuery(name), refetchInterval: SOURCES_POLL_MS, enabled: env !== undefined });
+  const now = useNow(Math.max(list.dataUpdatedAt, sources.dataUpdatedAt));
 
-  // A refetch clears the error of a query without data; the last failure keeps the card up until it answers.
-  const needed = !env ? list : baselineRef ? baseline : undefined;
-  const failed = needed !== undefined && !needed.data && needed.errorUpdatedAt > 0;
-  const [lastError, setLastError] = useState<unknown>(null);
-  if (needed?.error && needed.error !== lastError) setLastError(needed.error);
+  // The page cannot do without the list and then the summary of the shown result.
+  const listError = useLoadError(list);
+  const baselineError = useLoadError(baseline);
+  const error = !env ? listError : baselineRef ? baselineError : undefined;
+  const failed = error !== undefined;
 
   const inFlight = useRef(false);
   async function retry() {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      await Promise.all([list, baseline].filter((q) => q.isError).map((q) => q.refetch({ cancelRefetch: false })));
+      await Promise.all(
+        [list, baseline, sources].filter((q) => q.isError).map((q) => q.refetch({ cancelRefetch: false })),
+      );
     } finally {
       inFlight.current = false;
     }
@@ -59,7 +63,7 @@ export function OverviewPage() {
       {failed ? (
         <div className="ov-card ov-error" role="alert">
           <p className="ov-error-title">Could not load this analysis.</p>
-          <p className="ov-muted">{loadErrorText(lastError)}</p>
+          <p className="ov-muted">{loadErrorText(error)}</p>
           <button type="button" className="ov-button" onClick={() => void retry()}>
             Retry
           </button>
@@ -71,7 +75,9 @@ export function OverviewPage() {
           <h2>Result</h2>
           <div className="ov-block ov-block-result" aria-hidden="true" />
         </>
-      ) : null}
+      ) : (
+        <SourcesSection sources={sources} waiting={status?.kind === "reading"} now={now} onRetry={() => void retry()} />
+      )}
     </div>
   );
 }
