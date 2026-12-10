@@ -7,7 +7,7 @@ import appYaml from "./golden/registrations/G1/application.yaml?raw";
 import envYaml from "./golden/registrations/G1/environment.yaml?raw";
 import * as h from "./register-helpers";
 
-h.testRegSetup();
+const api = h.testRegSetup();
 
 const ENV_PATH = "environments/payments-dev.yaml";
 const APP_PATH = "applications/payments/api.yaml";
@@ -161,6 +161,23 @@ describe("files step", () => {
     await until(() => h.testRegControl("I've added the files"));
     await u.click(h.testRegControl("I've added the files"));
     await until(() => expect(pending().map((e) => e.environment).sort()).toEqual(["other", "payments-test"]));
+  });
+
+  it("a typo fixed by switching to an existing environment leaves no entry for the typed name", async () => {
+    api.setList(h.testRegLabList());
+    const { u } = await open({ ...h.testRegNew, newEnvironment: "labb" });
+    await u.click(copy("applications/payments/api.yaml"));
+    await until(() => expect(pending().map((e) => e.environment)).toEqual(["labb"]));
+    await u.click(h.testRegControl("Back"));
+    await until(() => h.testRegRadio("Existing environment"));
+    await u.click(h.testRegRadio("Existing environment"));
+    await until(() => expect(h.testRegSelect()).toBeEnabled());
+    await u.selectOptions(h.testRegSelect(), "lab");
+    await u.click(h.testRegControl("Continue"));
+    await until(() => h.testRegControl("I've added the files"));
+    await u.click(h.testRegControl("I've added the files"));
+    await until(() => expect(where()).toBe("/environments?register=status&environment=lab"));
+    expect(pending().map((e) => e.environment)).not.toContain("labb");
   });
 
   it("Start over keeps the entry written earlier, also after the next registration", async () => {
