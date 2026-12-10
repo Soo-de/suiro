@@ -127,6 +127,19 @@
   font-weight: 600;
 }
 
+.shell-nav-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.shell-nav-meta .app-theme {
+  width: 100%;
+}
+
 .shell-main {
   box-sizing: border-box;
   flex: 1;

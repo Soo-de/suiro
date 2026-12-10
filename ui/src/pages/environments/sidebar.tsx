@@ -1,11 +1,22 @@
 import { Logo } from "../../components/icons";
+import { ThemeSelect } from "../../components/theme-select";
+import { VersionLabel } from "../../components/version-label";
 
-/** The brand column: logo, wordmark and tagline. It carries no version: nothing readable gives one. */
+function Meta({ className }: { className: string }) {
+  return (
+    <div className={className}>
+      <VersionLabel />
+      <ThemeSelect />
+    </div>
+  );
+}
+
+/** The brand column: logo, wordmark and tagline centred, the version and theme select at its foot. */
 export function Sidebar() {
   return (
-    <>
-      <Logo className="env-logo" size={200} />
-      <div className="env-sidebar">
+    <div className="env-sidebar">
+      <div className="env-brand">
+        <Logo className="env-logo" size={200} />
         <div className="env-wordmark">
           <span className="env-wordmark-latin">suiro</span>
           <span className="env-wordmark-bar" aria-hidden="true">
@@ -20,6 +31,27 @@ export function Sidebar() {
           is merged.
         </p>
       </div>
-    </>
+      <Meta className="env-sidebar-footer" />
+    </div>
+  );
+}
+
+/** The slim row that replaces the brand column on narrow windows. */
+export function BrandRow() {
+  return (
+    <div className="env-brandrow">
+      <Logo size={24} />
+      <span className="env-brandrow-wordmark">
+        <span className="env-brandrow-latin">suiro</span>
+        <span className="env-brandrow-bar" aria-hidden="true">
+          │
+        </span>
+        <span className="env-brandrow-jp" lang="ja">
+          水路
+        </span>
+      </span>
+      <span className="env-spacer" />
+      <Meta className="env-brandrow-meta" />
+    </div>
   );
 }

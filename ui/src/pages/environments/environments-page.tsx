@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { describeError } from "../../api/errors";
 import { usePermissions } from "../../app/permissions";
 import { analysisKey, analysisQuery, environmentsQuery } from "../../api/queries";
@@ -21,7 +21,7 @@ import {
   type SummaryState,
 } from "./model";
 import { EmptyBlock, NoMatchBlock, SkeletonRows, Strip } from "./page-states";
-import { Sidebar } from "./sidebar";
+import { BrandRow, Sidebar } from "./sidebar";
 import { useFirstView } from "./use-first-view";
 import { useFocusFallback } from "./use-focus-fallback";
 import { useListUrlState } from "./use-list-url-state";
@@ -46,6 +46,23 @@ function useNow(): Date {
     return () => clearInterval(id);
   }, []);
   return now;
+}
+
+// Below 1100 px the brand column gives way to a slim row at the top of the main column (see environments.css).
+const NARROW_QUERY = "(max-width: 1099.98px)";
+
+function subscribeNarrow(onChange: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const query = window.matchMedia(NARROW_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Whether the window is too narrow for the brand column; false where media queries are not available. */
+function useNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () =>
+    typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY).matches : false,
+  );
 }
 
 function errorMessage(error: unknown, hasData: boolean): string {
@@ -113,6 +130,7 @@ export function EnvironmentsPage() {
   const failed = list.isError || (!answered && list.errorUpdatedAt > 0);
 
   const { canRegister } = usePermissions();
+  const narrow = useNarrow();
   const empty = shown && rows.length === 0;
 
   const { filter, query, setFilter, setQuery } = useListUrlState();
@@ -151,8 +169,8 @@ export function EnvironmentsPage() {
 
   return (
     <div className="env-page">
-      <Sidebar />
       <main className="env-main">
+        {narrow && <BrandRow />}
         {failed ? (
           <Strip message={errorMessage(lastError, answered)} onRetry={() => void reload(false)} />
         ) : (
@@ -236,6 +254,8 @@ export function EnvironmentsPage() {
           </>
         )}
       </main>
+      {/* After the main column in tab order, drawn to its left (order: -1 in environments.css). */}
+      {!narrow && <Sidebar />}
     </div>
   );
 }

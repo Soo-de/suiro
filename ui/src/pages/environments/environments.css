@@ -2,6 +2,9 @@
   --env-muted-bar: color-mix(in srgb, var(--on-bar) 62%, var(--bar));
   --env-box-bg: color-mix(in srgb, var(--on-bar) 10%, var(--bar));
   --env-box-line: color-mix(in srgb, var(--on-bar) 24%, var(--bar));
+  --meta-muted: var(--env-muted-bar);
+  --meta-box-bg: var(--env-box-bg);
+  --meta-box-line: var(--env-box-line);
 
   position: relative;
   box-sizing: border-box;
@@ -18,21 +21,78 @@
   cursor: pointer;
 }
 
-.env-logo {
-  position: absolute;
-  left: 44px;
-  top: 150px;
-  flex: none;
-}
-
+/* Three rows, the outer two of equal weight, keep the brand group on the column's vertical centre. */
 .env-sidebar {
   box-sizing: border-box;
-  display: flex;
+  display: grid;
   flex: 1 1 360px;
+  order: -1;
+  grid-template-rows: 1fr auto 1fr;
+  max-width: 400px;
+  min-width: 0;
+  padding: 28px 40px 28px 72px;
+}
+
+.env-brand {
+  display: flex;
+  grid-row: 2;
   flex-direction: column;
   gap: 20px;
-  max-width: 400px;
-  padding: 386px 40px 28px 72px;
+}
+
+.env-logo {
+  flex: none;
+  margin-left: -28px;
+}
+
+.env-sidebar-footer {
+  display: flex;
+  grid-row: 3;
+  align-self: end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--env-box-line);
+}
+
+.env-sidebar-footer .app-theme {
+  min-width: 0;
+}
+
+.env-brandrow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 48px;
+}
+
+.env-brandrow-wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.env-brandrow-latin {
+  font: 700 18px/1 var(--font-display);
+}
+
+.env-brandrow-bar {
+  font: 400 13px/1 var(--font-sans);
+  color: var(--env-muted-bar);
+}
+
+.env-brandrow-jp {
+  font: 600 13px/1 var(--font-jp);
+}
+
+.env-brandrow-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .env-wordmark {
@@ -513,4 +573,32 @@
 
 .env-card .env-name-link {
   color: var(--text);
+}
+
+@media (width < 1280px) {
+  .env-sidebar {
+    flex: 0 0 280px;
+  }
+
+  .env-logo {
+    width: 140px;
+    height: 140px;
+    margin-left: -20px;
+  }
+
+  .env-wordmark-latin {
+    font-size: 40px;
+  }
+
+  .env-wordmark-bar,
+  .env-wordmark-jp {
+    font-size: 26px;
+  }
+}
+
+/* The brand column is not rendered here; the brand row takes the top of the main column. */
+@media (width < 1100px) {
+  .env-main {
+    padding-top: 0;
+  }
 }
