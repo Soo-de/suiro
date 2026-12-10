@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router";
 import { environmentsQuery } from "../api/queries";
 import { usePermissions } from "../app/permissions";
@@ -69,6 +69,11 @@ function shownStep(
   return { step: step ?? "details" };
 }
 
+// The preselect of an environment's page (D3): existing mode with that environment when the list offers it.
+function preselectedValues(values: RegisterValues, environment: string, names: string[]): RegisterValues {
+  return { ...values, environmentMode: "existing", existingEnvironment: names.includes(environment) ? environment : "" };
+}
+
 /** Remembers what was last used outside the panel, to give it the focus back after closing. */
 function useOpener(open: boolean) {
   const opener = useRef<HTMLElement | null>(null);
@@ -102,7 +107,7 @@ export function RegisterPanel() {
   const environment = shown.environment;
 
   const list = useQuery({ ...environmentsQuery(), enabled: step === "details" || step === "status" });
-  const names = list.data?.items.map((e) => e.name);
+  const names = useMemo(() => list.data?.items.map((e) => e.name), [list.data]);
 
   const search = (to: { step: RegisterStep; environment?: string } | null) => ({
     pathname,
@@ -120,15 +125,10 @@ export function RegisterPanel() {
 
   // On an environment's page that environment is preselected, once per environment.
   const preselect = step === "details" && pageEnvironment !== undefined && names !== undefined;
-  const listed = preselect && names.includes(pageEnvironment);
   useEffect(() => {
     if (!preselect || state.preselectedFor === pageEnvironment) return;
-    update((s) => ({
-      ...s,
-      preselectedFor: pageEnvironment,
-      values: { ...s.values, environmentMode: "existing", existingEnvironment: listed ? pageEnvironment : "" },
-    }));
-  }, [preselect, listed, pageEnvironment, state.preselectedFor, update]);
+    update((s) => ({ ...s, preselectedFor: pageEnvironment, values: preselectedValues(s.values, pageEnvironment, names) }));
+  }, [preselect, names, pageEnvironment, state.preselectedFor, update]);
 
   // A status link opened in a fresh tab restores the form from the pending entry.
   const pending = usePendingRegistrations();
@@ -180,14 +180,11 @@ export function RegisterPanel() {
 
   const [generation, setGeneration] = useState(0);
   function startOver() {
-    const here = names !== undefined ? pageEnvironment : undefined;
-    update(() => ({
-      values:
-        here === undefined
-          ? EMPTY_VALUES
-          : { ...EMPTY_VALUES, environmentMode: "existing", existingEnvironment: names?.includes(here) ? here : "" },
-      ...(here !== undefined && { preselectedFor: here }),
-    }));
+    update(() =>
+      pageEnvironment !== undefined && names !== undefined
+        ? { values: preselectedValues(EMPTY_VALUES, pageEnvironment, names), preselectedFor: pageEnvironment }
+        : { values: EMPTY_VALUES },
+    );
     setGeneration((g) => g + 1);
   }
 
