@@ -29,6 +29,16 @@ export const EMPTY_VALUES: RegisterValues = {
   namespace: "",
 };
 
+/** `value` as form values when every field has the right type, else undefined. */
+export function asValues(value: unknown): RegisterValues | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const v = value as Record<string, unknown>;
+  const texts = Object.keys(EMPTY_VALUES).every((key) => typeof v[key] === "string");
+  const mode = v["environmentMode"] === "new" || v["environmentMode"] === "existing";
+  const render = v["render"] === "plain" || v["render"] === "kustomize" || v["render"] === "helm";
+  return texts && mode && render ? (v as RegisterValues) : undefined;
+}
+
 export type Normalized = Omit<RegisterValues, "valueFiles"> & { environment: string; valueFiles: string[] };
 
 /** Every text trimmed, `environment` taken from the chosen mode, value files split with empty pieces dropped. */
