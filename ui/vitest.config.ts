@@ -1,10 +1,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { buildVersion } from "./vite.config";
 
 export default defineConfig({
   plugins: [react()],
-  // Tests see SUIRO_VERSION when it is set, else "dev"; never the git state of the checkout.
-  define: { "import.meta.env.SUIRO_VERSION": JSON.stringify(process.env.SUIRO_VERSION?.trim() || "dev") },
+  // Tests see the same version as the build.
+  define: { "import.meta.env.SUIRO_VERSION": JSON.stringify(buildVersion()) },
   test: {
     environment: "jsdom",
     globals: true,

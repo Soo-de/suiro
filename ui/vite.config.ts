@@ -1,17 +1,13 @@
 import react from "@vitejs/plugin-react";
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
-// The same string the server binary carries: SUIRO_VERSION, else `git describe`, else "dev".
-function buildVersion(): string {
+/** The product version: SUIRO_VERSION when set, else the repository's VERSION file, else "dev". */
+export function buildVersion(): string {
   const given = process.env.SUIRO_VERSION?.trim();
   if (given) return given;
   try {
-    const described = execFileSync("git", ["describe", "--tags", "--always", "--dirty"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    return described || "dev";
+    return readFileSync(new URL("../VERSION", import.meta.url), "utf8").trim() || "dev";
   } catch {
     return "dev";
   }
