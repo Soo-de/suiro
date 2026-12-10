@@ -7,8 +7,9 @@ export function MissingEnvironment({ name, removed }: { name: string; removed: b
   return (
     <main className="shell-missing">
       <div className="shell-missing-art" aria-hidden="true">
+        <Logo size={72} paper="current" />
         <span className={bar} />
-        <Logo size={96} paper="current" />
+        <span className={bar} />
         <span className={bar} />
       </div>
       <h1>{removed ? "This environment is no longer registered" : `Environment ${name} was not found`}</h1>
