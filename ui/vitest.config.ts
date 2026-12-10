@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  // Tests see SUIRO_VERSION when it is set, else "dev"; never the git state of the checkout.
+  define: { __SUIRO_VERSION__: JSON.stringify(process.env.SUIRO_VERSION?.trim() || "dev") },
   test: {
     environment: "jsdom",
     globals: true,

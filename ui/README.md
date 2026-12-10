@@ -25,5 +25,12 @@ Waiting row links, the top bar's Register button).
 The register panel is opened by the URL: `?register=details|files|status`, with `&environment=<name>` on the status
 step.
 
+The version label shows the version fixed at build time, the same string the server binary carries:
+`SUIRO_VERSION` when it is set (`SUIRO_VERSION=0.2.0 npm run build`), else `git describe --tags --always --dirty`,
+else `dev`. A value that starts with a digit gets a leading `v`. Tests see `SUIRO_VERSION` or `dev`.
+
+The theme is chosen in the theme select and stored in `localStorage["suiro.theme"]`; a script in `index.html`
+applies it before the first paint (default `washi`).
+
 Fixtures in `src/mocks/fixtures/` are recorded responses of the real server, edited only where a state needs it
 (`derived_from` and `changes` say how). `src/mocks/recorded/` is untracked input for building them.

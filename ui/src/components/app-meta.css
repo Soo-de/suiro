@@ -1,0 +1,25 @@
+/* The version label and theme select; a dark area sets --meta-muted, --meta-box-bg and --meta-box-line. */
+.app-version {
+  font: 12px/16px var(--font-mono);
+  color: var(--meta-muted, var(--muted));
+  white-space: nowrap;
+}
+
+.app-theme {
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  background: var(--meta-box-bg, var(--surface));
+  border: 1px solid var(--meta-box-line, var(--line));
+  border-radius: 4px;
+  color: inherit;
+  font: 12px/16px var(--font-sans);
+  cursor: pointer;
+}
+
+.app-theme option,
+.app-theme optgroup {
+  background: var(--surface);
+  color: var(--text);
+}
