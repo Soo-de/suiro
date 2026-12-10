@@ -15,7 +15,9 @@ React + TypeScript + Vite. Run everything from `ui/`.
 
 Scenarios for mock mode: `default`, `empty`, `no-analysis`, `first-failed`, `failed-attempt`, `partial`,
 `unreachable`, `mixed`, `waiting` (seeds three pending registrations in localStorage when the key is absent),
-`row-missing`, `list-error`, `no-paths`, `long-name`, `slow` (every answer after 2 s).
+`row-missing`, `list-error`, `no-paths`, `long-name`, `slow` (every answer after 2 s), `no-workloads`,
+`no-applications`, `sources-error`, `sources-access-error`, `sources-read-error`, `analyzing`, `register-done`,
+`register-partial`, `register-failed`.
 
 `?role=viewer` in mock mode hides what a user who may not register cannot use (Environments empty state text).
 

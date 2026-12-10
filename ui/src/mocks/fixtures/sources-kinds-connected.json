@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/kinds/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "shop/app",
+        "team": "shop",
+        "application": "app",
+        "repoURL": "https://github.com/example/app",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "app",
+        "state": "connected",
+        "revision": "8b1e4d6f2a9c0537e1f4b8d2c6a90e3f5d7b1c42",
+        "readAt": "2026-12-09T15:55:00Z"
+      }
+    ]
+  },
+  "derived_from": "138-sources-kinds.json",
+  "changes": "Gave every item state \"connected\", revision \"8b1e4d6f2a9c0537e1f4b8d2c6a90e3f5d7b1c42\" and readAt \"2026-12-09T15:55:00Z\" (analysis-3.json records only a digest for this source, so the commit is a chosen 40-hex value and the time precedes that analysis)."
+}

@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/np-invalid/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "shop/app",
+        "team": "shop",
+        "application": "app",
+        "repoURL": "https://github.com/example/app",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "shop"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/cluster-namespaces/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "data/store",
+        "team": "data",
+        "application": "store",
+        "repoURL": "https://github.com/example/store",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "data",
+        "state": "access-error",
+        "reason": "access-denied",
+        "message": "gitcollector: GitHub denied access to the repository"
+      }
+    ]
+  },
+  "derived_from": "136-sources-cluster-namespaces.json",
+  "changes": "Gave data/store (the only item) state \"access-error\", reason \"access-denied\" and message \"gitcollector: GitHub denied access to the repository\"; no revision or readAt."
+}

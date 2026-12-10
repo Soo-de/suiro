@@ -62,33 +62,87 @@ const baseline = [
 ];
 const analysis3 = ["analysis-3.json", "paths-3.json", "detail-3-unknown.json"];
 
-const defaultFixtures = ["environments.json", ...baseline, "analysis-2.json", "paths-2.json", ...analysis3];
+// Registered sources, per environment.
+const clusterSources = "sources-cluster-namespaces.json";
+const connectedSources = "sources-cluster-namespaces-connected.json";
+const otherSources = ["sources-expectations.json", "sources-kinds.json"];
+
+const defaultAnalyses = ["environments.json", ...baseline, "analysis-2.json", "paths-2.json", ...analysis3];
+// The default set with the given answer for the sources of cluster-namespaces.
+const defaultWith = (sources: string) => [...defaultAnalyses, sources, ...otherSources];
+const defaultFixtures = defaultWith(clusterSources);
 const threeAnalyses = [...reasons, "analysis-1.json", "analysis-2.json", "analysis-3.json"];
+const mixed = [
+  "environments-mixed.json",
+  ...threeAnalyses,
+  clusterSources,
+  ...otherSources,
+  "sources-np-invalid.json",
+  "sources-svc-mapping.json",
+];
+// One environment, cluster-namespaces, with no analysis yet.
+const unanalyzed = (sources: string) => ["environments-no-analysis.json", sources];
 
 export const scenarios: Record<string, RequestHandler[]> = {
   default: handlersFor(defaultFixtures),
-  mixed: handlersFor(["environments-mixed.json", ...threeAnalyses]),
-  waiting: handlersFor(["environments-mixed.json", ...threeAnalyses]),
+  mixed: handlersFor(mixed),
+  waiting: handlersFor(mixed),
   "row-missing": handlersFor([
     "environments.json",
     ...reasons,
     "analysis-1.json",
     "analysis-2a-error.json",
     "analysis-3.json",
+    clusterSources,
+    ...otherSources,
   ]),
   "list-error": handlersFor(["environments-error.json"]),
-  "no-paths": handlersFor(["environments-partial.json", ...reasons, "analysis-3-no-paths.json"]),
-  "long-name": handlersFor(["environments-long-name.json", ...threeAnalyses]),
+  "no-paths": handlersFor(["environments-partial.json", ...reasons, "analysis-3-no-paths.json", "sources-kinds.json"]),
+  "long-name": handlersFor(["environments-long-name.json", ...threeAnalyses, "sources-long-name.json", ...otherSources]),
   slow: handlersFor(defaultFixtures, { delayMs: 2000 }),
   empty: handlersFor(["environments-empty.json", ...reasons]),
-  "no-analysis": handlersFor(["environments-no-analysis.json", ...reasons]),
-  "first-failed": handlersFor(["environments-first-failed.json", ...reasons, "analysis-1-failed.json", "paths-1-failed.json"]),
+  "no-analysis": handlersFor([...unanalyzed("sources-cluster-namespaces-connecting.json"), ...reasons]),
+  "first-failed": handlersFor([
+    "environments-first-failed.json",
+    ...reasons,
+    "analysis-1-failed.json",
+    "paths-1-failed.json",
+    "sources-cluster-namespaces-access-error.json",
+  ]),
   "failed-attempt": handlersFor([
     "environments-failed-attempt.json",
     ...baseline,
     "analysis-25-failed.json",
     "paths-25-failed.json",
+    "sources-cluster-namespaces-read-error.json",
   ]),
-  partial: handlersFor(["environments-partial.json", ...reasons, ...analysis3]),
+  partial: handlersFor(["environments-partial.json", ...reasons, ...analysis3, "sources-kinds.json"]),
+  "no-workloads": handlersFor([
+    "environments.json",
+    "analysis-1-no-workloads.json",
+    "analysis-2.json",
+    "analysis-3.json",
+    connectedSources,
+    ...otherSources,
+  ]),
+  "no-applications": handlersFor(unanalyzed("sources-cluster-namespaces-empty.json")),
+  "sources-error": handlersFor(defaultWith("sources-cluster-namespaces-error.json")),
+  "sources-access-error": handlersFor(unanalyzed("sources-cluster-namespaces-access-error.json")),
+  "sources-read-error": handlersFor(unanalyzed("sources-cluster-namespaces-read-error.json")),
+  analyzing: handlersFor(unanalyzed(connectedSources)),
+  "register-done": handlersFor(defaultWith(connectedSources)),
+  "register-partial": handlersFor([
+    "environments-partial.json",
+    "sources-kinds-connected.json",
+    "analysis-3.json",
+    ...reasons,
+  ]),
+  "register-failed": handlersFor([
+    "environments-first-failed.json",
+    connectedSources,
+    "analysis-1-failed.json",
+    "paths-1-failed.json",
+    ...reasons,
+  ]),
   unreachable: [http.all("/api/*", () => HttpResponse.error())],
 };

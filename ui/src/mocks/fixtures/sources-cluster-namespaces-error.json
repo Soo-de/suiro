@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/cluster-namespaces/sources"
+  },
+  "status": 500,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Internal Server Error",
+    "status": 500,
+    "detail": "The request failed unexpectedly.",
+    "code": "internal-error"
+  },
+  "derived_from": "environments-error.json",
+  "changes": "Changed the URL to the sources of cluster-namespaces."
+}
