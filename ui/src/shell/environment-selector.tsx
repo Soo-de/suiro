@@ -5,6 +5,7 @@ import { describeError } from "../api/errors";
 import type { Environment, EnvironmentList } from "../api/types";
 import { CheckIcon, ChevronDownIcon, GridIcon, StatusIcon } from "../components/icons";
 import { classify, matchesName, statusLabel } from "../lib/status";
+import { useLoadError } from "../lib/use-load-error";
 import { environmentPath, readShellState, useDropShellMark, type ShellHistoryState } from "./navigation";
 
 /**
@@ -133,16 +134,9 @@ function Items(props: {
   onChoose: (e: MouseEvent) => void;
 }) {
   const { list, filter, current, onChoose } = props;
-  // A poll clears the error of a query without data; the last failure stays up until it answers.
-  const [lastError, setLastError] = useState<unknown>(list.error);
-  if (list.error && list.error !== lastError) setLastError(list.error);
-
+  const error = useLoadError(list);
   if (!list.data) {
-    return (
-      <p className="shell-menu-note">
-        {list.errorUpdatedAt > 0 ? describeError(list.error ?? lastError) : "Loading environments…"}
-      </p>
-    );
+    return <p className="shell-menu-note">{error !== undefined ? describeError(error) : "Loading environments…"}</p>;
   }
   const shown = list.data.items.filter((e) => matchesName(e.name, filter));
   if (shown.length === 0) {

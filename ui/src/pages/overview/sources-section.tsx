@@ -3,7 +3,8 @@ import { describeError } from "../../api/errors";
 import type { RegisteredSource, SourceList } from "../../api/types";
 import { DashedIcon, DoneIcon, FailedIcon } from "../../components/icons";
 import { formatFullTime, formatWhen } from "../../lib/time";
-import { shortSha, sourceView, useLoadError } from "./model";
+import { useLoadError } from "../../lib/use-load-error";
+import { shortSha, sourceView } from "./model";
 import { causeText, nextStep } from "./reasons";
 
 /** "commit abc1234 · today 09:14" of the last read, each part only if known. */
