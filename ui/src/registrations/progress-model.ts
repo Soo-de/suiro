@@ -145,10 +145,13 @@ export function progressOf(input: Input): Progress {
       state: i < current ? "done" : i === current ? state : "next",
       notes: i === current && note ? [note] : [],
     }));
+  // Late only once the server has answered without the registration; a pending answer is not that.
+  const answered = listed ? sourcesStatus === "ok" || sourcesStatus === "not-found" : input.list !== undefined;
   const unregistered = (note: string): Progress => ({
     ...base,
     steps: steps(0, "current", note),
-    late: input.since !== undefined && input.now.getTime() - Date.parse(input.since) >= WAITING_HINT_AFTER_MS,
+    late:
+      answered && input.since !== undefined && input.now.getTime() - Date.parse(input.since) >= WAITING_HINT_AFTER_MS,
   });
 
   if (!listed || sourcesStatus === "not-found") {
