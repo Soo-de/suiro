@@ -2,7 +2,6 @@ package inputs
 
 import (
 	"context"
-	"maps"
 	"reflect"
 	"slices"
 
@@ -36,30 +35,34 @@ func (r *Reads) reloadLoop(ctx context.Context) {
 	}
 }
 
-// reload takes a scan and brings its records into force when they differ
-// from those in force, or when another file now supplies one of them.
+// reload takes a scan. It updates the file list on any change and brings
+// the records into force when they differ from those in force, or when
+// another file now supplies one of them.
 func (r *Reads) reload(scanned []scannedFile) {
-	before := maps.Clone(r.folder.inForce)
-	regs, events, err := r.folder.update(scanned)
-	if err != nil {
-		r.log.Error("registrations not reloaded", "dir", r.dir, "err", err)
+	change, events := r.folder.update(scanned)
+	r.logEvents(events)
+	if !change.files {
 		return
 	}
-	r.logEvents(events)
-	sources, err := r.sourcesOf(regs)
-	if err != nil {
-		r.log.Error("registrations not reloaded", "dir", r.dir, "err", err)
-		return
+	var regs *Registrations
+	if change.edited || change.moved {
+		// derive fails only on a repoURL that parseRegistration refuses, so
+		// this does not fire.
+		var err error
+		if regs, err = r.folder.records(); err != nil {
+			r.log.Error("registrations not reloaded", "dir", r.dir, "err", err)
+			return
+		}
 	}
 	files := r.folder.list()
 	r.mu.Lock()
 	r.files = files
-	same := reflect.DeepEqual(r.regs, regs) && maps.Equal(before, r.folder.inForce)
 	r.mu.Unlock()
-	if same {
+	// Only reloadLoop writes r.regs, so it is read here without mu.
+	if regs == nil || !change.moved && reflect.DeepEqual(r.regs, regs) {
 		return
 	}
-	environments := r.apply(regs, sources)
+	environments := r.apply(regs, r.sourcesOf(regs))
 	r.log.Info("registrations reloaded", "dir", r.dir)
 	for _, environment := range environments {
 		r.notify(environment)
