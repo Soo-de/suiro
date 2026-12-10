@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
 import { useOutletContext } from "react-router";
 import { describeError } from "../../api/errors";
 import { analysisQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
@@ -9,11 +8,25 @@ import { useLoadError } from "../../lib/use-load-error";
 import { useNow } from "../../lib/use-now";
 import type { ShellContext } from "../../shell/environment-shell";
 import { HeaderCard, type HeaderState } from "./header-card";
-import { commitOf, loadErrorText, useArrivedAnalysis } from "./model";
+import { commitOf, loadErrorText } from "./model";
 import { ResultSection } from "./result-section";
 import { SourcesSection } from "./sources-section";
 import { Strips } from "./strips";
+import { useArrivedAnalysis } from "./use-arrived-analysis";
+import { useRetryFailed } from "./use-retry-failed";
 import "./overview.css";
+
+function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  return (
+    <div className="ov-card ov-error" role="alert">
+      <p className="ov-error-title">Could not load this analysis.</p>
+      <p className="ov-muted">{loadErrorText(error)}</p>
+      <button type="button" className="ov-button" onClick={onRetry}>
+        Retry
+      </button>
+    </div>
+  );
+}
 
 export function OverviewPage() {
   const { name, env, list } = useOutletContext<ShellContext>();
@@ -24,11 +37,13 @@ export function OverviewPage() {
   const attempt = useQuery({ ...analysisQuery(attemptRef?.id ?? 0), enabled: attemptRef !== undefined });
   const sources = useQuery({ ...sourcesQuery(name), refetchInterval: SOURCES_POLL_MS, enabled: env !== undefined });
   const now = useNow(Math.max(list.dataUpdatedAt, sources.dataUpdatedAt));
+  const retry = useRetryFailed([list, baseline, attempt, sources]);
 
   // The page cannot do without the list and then the summary of the shown result.
   const listError = useLoadError(list);
   const baselineError = useLoadError(baseline);
   const attemptError = useLoadError(attempt);
+  const sourcesError = useLoadError(sources);
   const error = !env ? listError : baselineRef ? baselineError : undefined;
   const failed = error !== undefined;
 
@@ -39,29 +54,47 @@ export function OverviewPage() {
     ? `${describeError(outdated.error)} Showing data from ${formatSince(outdated.dataUpdatedAt, now)}.`
     : arrived && `Updated to the analysis from ${formatWhen(arrived, now)}`;
 
-  const inFlight = useRef(false);
-  async function retry() {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    try {
-      await Promise.all(
-        [list, baseline, attempt, sources].filter((q) => q.isError).map((q) => q.refetch({ cancelRefetch: false })),
-      );
-    } finally {
-      inFlight.current = false;
-    }
-  }
-
   const header: HeaderState = env ? { kind: "listed", env } : failed ? { kind: "not-loaded" } : { kind: "loading" };
   let layers: LayersCell;
   if (env && !baselineRef) layers = { kind: "none-yet" };
   else if (env && baseline.data) layers = layersOf(baseline.data);
   else layers = failed ? { kind: "unknown" } : { kind: "skeleton" };
 
-  let stale: string | undefined;
-  if (status?.kind === "failed-older") {
-    const commit = baseline.data && commitOf(baseline.data);
-    stale = `Not current · from ${formatWhen(status.baseline.createdAt, now)}${commit ? ` · commit ${commit}` : ""}`;
+  let body;
+  if (failed) {
+    body = <LoadError error={error} onRetry={retry} />;
+  } else if (!status) {
+    // Loading: each section shows its own skeleton.
+    body = (
+      <>
+        <SourcesSection now={now} onRetry={retry} />
+        <ResultSection />
+      </>
+    );
+  } else {
+    let stale: string | undefined;
+    if (status.kind === "failed-older") {
+      const commit = baseline.data && commitOf(baseline.data);
+      stale = `Not current · from ${formatWhen(status.baseline.createdAt, now)}${commit ? ` · commit ${commit}` : ""}`;
+    }
+    body = (
+      <>
+        <Strips
+          status={status}
+          data={baselineRef && baseline.data}
+          attempt={{ data: attemptRef && attempt.data, failed: attemptError !== undefined }}
+          now={now}
+        />
+        <SourcesSection
+          data={sources.data}
+          error={sourcesError}
+          waiting={status.kind === "reading"}
+          now={now}
+          onRetry={retry}
+        />
+        {baselineRef && <ResultSection data={baseline.data} stale={stale} />}
+      </>
+    );
   }
 
   return (
@@ -73,38 +106,7 @@ export function OverviewPage() {
         </span>
       </div>
       <HeaderCard name={name} state={header} layers={layers} now={now} />
-      {failed ? (
-        <div className="ov-card ov-error" role="alert">
-          <p className="ov-error-title">Could not load this analysis.</p>
-          <p className="ov-muted">{loadErrorText(error)}</p>
-          <button type="button" className="ov-button" onClick={() => void retry()}>
-            Retry
-          </button>
-        </div>
-      ) : !status ? (
-        <>
-          <h2>What was read</h2>
-          <div className="ov-block ov-block-sources" aria-hidden="true" />
-          <h2>Result</h2>
-          <div className="ov-block ov-block-result" aria-hidden="true" />
-        </>
-      ) : (
-        <>
-          <Strips
-            status={status}
-            data={baselineRef && baseline.data}
-            attempt={{ data: attemptRef && attempt.data, failed: attemptError !== undefined }}
-            now={now}
-          />
-          <SourcesSection
-            sources={sources}
-            waiting={status.kind === "reading"}
-            now={now}
-            onRetry={() => void retry()}
-          />
-          {baselineRef && <ResultSection data={baseline.data} stale={stale} />}
-        </>
-      )}
+      {body}
     </div>
   );
 }

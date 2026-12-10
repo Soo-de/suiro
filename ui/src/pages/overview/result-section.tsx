@@ -82,7 +82,7 @@ function NotExamined({ values }: { values: string[] }) {
  * The shown analysis: paths, findings and what was left unchecked. A skeleton while `data` is loading; `stale`
  * says which older analysis this is, when the latest one failed.
  */
-export function ResultSection({ data, stale }: { data: AnalysisSummary | undefined; stale: string | undefined }) {
+export function ResultSection({ data, stale }: { data?: AnalysisSummary | undefined; stale?: string | undefined }) {
   return (
     <>
       <h2>Result</h2>
