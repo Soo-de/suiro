@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/cluster-namespaces/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "data/store",
+        "team": "data",
+        "application": "store",
+        "repoURL": "https://github.com/example/store",
+        "path": ".",
+        "targetRevision": "release",
+        "render": "plain",
+        "namespace": "data",
+        "state": "read-error",
+        "revision": "3f9c2a7d1b8e4c6a9d05f1e2b7a4c8d9e0f12a34",
+        "readAt": "2026-12-09T15:55:00Z",
+        "message": "gitcollector: target revision not found: \"release\""
+      }
+    ]
+  },
+  "derived_from": "136-sources-cluster-namespaces.json",
+  "changes": "Gave data/store (the only item) state \"read-error\", message \"gitcollector: target revision not found: \\\"release\\\"\" and targetRevision \"release\" (was \"main\"), with no reason; added the earlier read that stays in use: revision \"3f9c2a7d1b8e4c6a9d05f1e2b7a4c8d9e0f12a34\" and readAt \"2026-12-09T15:55:00Z\" (analysis-1.json records only a digest for this source, so the commit is a chosen 40-hex value and the time precedes that analysis)."
+}

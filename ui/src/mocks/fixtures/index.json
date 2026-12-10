@@ -106,5 +106,65 @@
   {
     "file": "analysis-3-no-paths.json",
     "state": "Analysis 3: partial with no paths"
+  },
+  {
+    "file": "sources-cluster-namespaces.json",
+    "state": "Sources of cluster-namespaces as bundle mode answers: no state"
+  },
+  {
+    "file": "sources-expectations.json",
+    "state": "Sources of expectations, no state"
+  },
+  {
+    "file": "sources-kinds.json",
+    "state": "Sources of kinds, no state"
+  },
+  {
+    "file": "sources-np-invalid.json",
+    "state": "Sources of np-invalid, no state"
+  },
+  {
+    "file": "sources-svc-mapping.json",
+    "state": "Sources of svc-mapping, no state"
+  },
+  {
+    "file": "sources-not-found.json",
+    "state": "Sources of an unknown environment: 404 environment-not-found"
+  },
+  {
+    "file": "sources-cluster-namespaces-connected.json",
+    "state": "Sources of cluster-namespaces, all connected"
+  },
+  {
+    "file": "sources-cluster-namespaces-connecting.json",
+    "state": "Sources of cluster-namespaces, still connecting"
+  },
+  {
+    "file": "sources-cluster-namespaces-access-error.json",
+    "state": "Sources of cluster-namespaces: access to data/store denied"
+  },
+  {
+    "file": "sources-cluster-namespaces-read-error.json",
+    "state": "Sources of cluster-namespaces: the target revision of data/store cannot be read, an earlier read stays in use"
+  },
+  {
+    "file": "sources-cluster-namespaces-empty.json",
+    "state": "Environment cluster-namespaces with no registered applications"
+  },
+  {
+    "file": "sources-cluster-namespaces-error.json",
+    "state": "Sources of cluster-namespaces answering 500 internal-error"
+  },
+  {
+    "file": "sources-kinds-connected.json",
+    "state": "Sources of kinds, all connected"
+  },
+  {
+    "file": "sources-long-name.json",
+    "state": "Sources of the environment with a very long name, all connected"
+  },
+  {
+    "file": "analysis-1-no-workloads.json",
+    "state": "Analysis 1: done, with no workloads and no edges"
   }
 ]

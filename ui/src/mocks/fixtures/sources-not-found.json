@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/qa-old/sources"
+  },
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "There is no environment \"qa-old\".",
+    "code": "environment-not-found"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/cluster-namespaces/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "data/store",
+        "team": "data",
+        "application": "store",
+        "repoURL": "https://github.com/example/store",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "data",
+        "state": "connected",
+        "revision": "3f9c2a7d1b8e4c6a9d05f1e2b7a4c8d9e0f12a34",
+        "readAt": "2026-12-09T15:55:00Z"
+      }
+    ]
+  },
+  "derived_from": "136-sources-cluster-namespaces.json",
+  "changes": "Gave every item state \"connected\", revision \"3f9c2a7d1b8e4c6a9d05f1e2b7a4c8d9e0f12a34\" and readAt \"2026-12-09T15:55:00Z\" (analysis-1.json records only a digest for this source, so the commit is a chosen 40-hex value and the time precedes that analysis)."
+}

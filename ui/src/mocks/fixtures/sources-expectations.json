@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/expectations/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "payments/api",
+        "team": "payments",
+        "application": "api",
+        "repoURL": "https://github.com/example/api",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "payments"
+      }
+    ]
+  }
+}

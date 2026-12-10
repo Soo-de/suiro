@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/cluster-namespaces/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": []
+  },
+  "derived_from": "136-sources-cluster-namespaces.json",
+  "changes": "Replaced items with an empty list."
+}

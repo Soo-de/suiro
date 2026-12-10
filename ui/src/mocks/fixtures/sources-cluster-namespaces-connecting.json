@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/cluster-namespaces/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "data/store",
+        "team": "data",
+        "application": "store",
+        "repoURL": "https://github.com/example/store",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "data",
+        "state": "connecting"
+      }
+    ]
+  },
+  "derived_from": "136-sources-cluster-namespaces.json",
+  "changes": "Gave every item state \"connecting\"; no revision or readAt."
+}
