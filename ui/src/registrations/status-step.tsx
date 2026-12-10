@@ -77,9 +77,9 @@ export function StatusStep(props: {
   const list = useQuery(environmentsQuery());
   const now = useClock(list.dataUpdatedAt);
   const listed = list.data?.items.some((e) => e.name === environment) ?? false;
-  const { finished, late, listError, sourcesError, applications } = progress;
-  const sourcesGone = sourcesError?.kind === "http" && sourcesError.problem?.code === "environment-not-found";
-  const canOpen = listed && !sourcesGone;
+  const { finished, late, listError, applications } = progress;
+  // "Open environment" follows the environment list alone, whatever the sources answer.
+  const canOpen = listed;
   const isNew = values ? values.environmentMode === "new" : !listed;
 
   function dismiss() {
