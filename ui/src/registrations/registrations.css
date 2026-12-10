@@ -420,7 +420,6 @@
   color: var(--muted);
 }
 
-.reg-how h3,
 .reg-card h3 {
   margin: 0;
   font-size: 14px;
@@ -429,9 +428,21 @@
 }
 
 .reg-how {
-  padding: 12px;
-  background: var(--raised);
-  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reg-how h3 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.reg-how p {
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .reg-how p,
@@ -444,7 +455,14 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+}
+
+.reg-file-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  word-break: break-all;
 }
 
 .reg-file-head {
@@ -454,11 +472,12 @@
   gap: 12px;
 }
 
-.reg-panel .reg-file-head .reg-button {
+.reg-panel .reg-copy {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  padding: 0 10px;
 }
 
 .reg-mono {
@@ -469,7 +488,7 @@
 
 .reg-file pre {
   margin: 0;
-  padding: 12px;
+  padding: 10px 12px;
   overflow-x: auto;
   background: var(--bg);
   border: 1px solid var(--line);

@@ -4,6 +4,7 @@ import { registrationFiles, type RegistrationFile } from "./files";
 import type { PanelState, UpdatePanelState } from "./panel-state";
 import { addPendingRegistration, removePendingRegistrations } from "./pending";
 import { pendingEntry } from "./pending-entry";
+import { CopyIcon } from "./icons";
 import { normalize } from "./values";
 
 function FileBlock(props: { file: RegistrationFile; onCopied: (path: string) => void; copied: boolean }) {
@@ -27,14 +28,16 @@ function FileBlock(props: { file: RegistrationFile; onCopied: (path: string) => 
   return (
     <section className="reg-file" aria-label={path}>
       <div className="reg-file-head">
-        <span className="reg-mono">{path}</span>
-        <button type="button" className="reg-button" onClick={() => void copy()}>
+        <span className="reg-file-name">{path}</span>
+        <button type="button" className="reg-button reg-copy" onClick={() => void copy()}>
           {props.copied ? (
             <>
               <CheckIcon /> Copied
             </>
           ) : (
-            "Copy"
+            <>
+              <CopyIcon /> Copy
+            </>
           )}
         </button>
       </div>
@@ -100,7 +103,7 @@ export function FilesStep(props: {
       <div className="reg-body">
         <div className="reg-how">
           <h3>How registration works</h3>
-          <p>
+          <p className="reg-muted">
             Suiro reads registrations from files in its configuration repository, not from this form. The form only
             prepares the files, so every change goes through a pull request.
           </p>
