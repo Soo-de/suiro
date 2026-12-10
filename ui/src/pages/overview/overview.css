@@ -102,11 +102,27 @@
 
 .ov-error {
   display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+}
+
+.ov-error .ov-error-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.ov-error-body {
+  display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 48px 24px;
-  text-align: center;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ov-error .ov-button {
+  margin-top: 8px;
 }
 
 .ov-error p {
@@ -242,7 +258,7 @@
 .ov .ov-button {
   height: 28px;
   padding: 0 10px;
-  background: var(--bg);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 4px;
   color: var(--text);
