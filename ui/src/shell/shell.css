@@ -74,7 +74,7 @@
 .shell-nav {
   box-sizing: border-box;
   flex: none;
-  width: 200px;
+  width: 216px;
   padding: 12px 8px;
   background: var(--surface);
   border-right: 1px solid var(--line);
@@ -100,7 +100,7 @@
   box-sizing: border-box;
   flex: 1;
   min-width: 0;
-  padding: 24px 32px;
+  padding: 24px;
 }
 
 .shell-missing {
