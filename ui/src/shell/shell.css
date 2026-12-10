@@ -34,6 +34,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  height: 32px;
+  padding: 0 4px;
   color: var(--on-bar);
   text-decoration: none;
 }
@@ -137,7 +139,9 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 0 24px 8vh;
+
+  /* The page frame's own 16/32 px plus 8vh, as the frame centres the block slightly above the middle. */
+  padding: 16px 24px calc(32px + 8vh);
   text-align: center;
 }
 
