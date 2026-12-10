@@ -17,14 +17,16 @@ export function environmentsQuery() {
 export const analysisKey = (id: number) => ["analysis", id] as const;
 
 /**
- * One analysis summary; analyses never change, so it is fetched once per id. A failed fetch is not retried
- * on mount: only an explicit refetch (Refresh, Retry) asks again.
+ * One analysis summary; analyses never change, so it is fetched at most once per id in a session. The answer,
+ * a failure included, stays cached while nobody observes it, and a failure is not retried on mount: only an
+ * explicit refetch (Refresh, Retry) asks again.
  */
 export function analysisQuery(id: number) {
   return queryOptions({
     queryKey: analysisKey(id),
     queryFn: ({ signal }) => apiGet<AnalysisSummary>(`/api/v1/analyses/${id}`, undefined, { signal }),
     staleTime: Infinity,
+    gcTime: Infinity,
     retryOnMount: false,
   });
 }
