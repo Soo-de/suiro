@@ -171,18 +171,22 @@
   border-top: 0;
 }
 
-/* Columns keep their minimum widths; a narrower table scrolls sideways (min-width: the minimums, gaps, padding). */
+/* The table's width decides its layout (see the ov-table queries at the end); it never scrolls sideways. */
 .ov-table {
-  overflow-x: auto;
+  container: ov-table / inline-size;
 }
 
 .ov-sources-row {
   grid-template-columns: minmax(160px, 200px) minmax(240px, 1.5fr) minmax(220px, 1fr);
-  min-width: calc(160px + 240px + 220px + 2 * 12px + 2 * 16px);
   min-height: 56px;
 }
 
-/* This is the detail view, so text wraps instead of being cut; the minimum widths keep the columns apart. */
+.ov-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* This is the detail view, so text wraps instead of being cut. */
 .ov-state > .ui-icon {
   flex: none;
 }
@@ -232,7 +236,6 @@
 
 .ov-findings-row {
   grid-template-columns: minmax(200px, 260px) minmax(240px, 1fr) minmax(140px, 160px);
-  min-width: calc(200px + 240px + 140px + 2 * 12px + 2 * 12px);
   min-height: 44px;
   padding: 4px 12px;
   overflow-wrap: anywhere;
@@ -274,4 +277,30 @@
   border: 1px solid var(--line);
   border-radius: 4px;
   color: var(--text);
+}
+
+/* Too narrow for the column minimums: the columns share what there is. */
+@container ov-table (width < 680px) {
+  .ov-sources-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.3fr);
+  }
+
+  .ov-findings-row {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+/* Two lines per row: the first column on its own line, the other two below it. */
+@container ov-table (width < 560px) {
+  .ov-sources-row,
+  .ov-findings-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    row-gap: 4px;
+  }
+
+  .ov-sources-row > :first-child,
+  .ov-findings-row > :first-child {
+    grid-column: 1 / -1;
+  }
 }
