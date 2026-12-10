@@ -3,6 +3,8 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { usePermissions } from "../app/permissions";
 import type { EnvironmentList } from "../api/types";
 import { Logo, OverviewIcon, PlusIcon } from "../components/icons";
+import { ThemeSelect } from "../components/theme-select";
+import { VersionLabel } from "../components/version-label";
 import { EnvironmentSelector } from "./environment-selector";
 import { environmentPath } from "./navigation";
 
@@ -47,6 +49,10 @@ export function SideNav({ name }: { name: string }) {
         <OverviewIcon />
         Overview
       </NavLink>
+      <div className="shell-nav-meta">
+        <VersionLabel />
+        <ThemeSelect />
+      </div>
     </nav>
   );
 }

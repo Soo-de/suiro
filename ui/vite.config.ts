@@ -19,7 +19,7 @@ function buildVersion(): string {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
-  define: { __SUIRO_VERSION__: JSON.stringify(buildVersion()) },
+  define: { "import.meta.env.SUIRO_VERSION": JSON.stringify(buildVersion()) },
   // The msw worker script is served only in mock mode; it must not reach the production build.
   publicDir: mode === "mock" ? "mock-public" : false,
   build: { outDir: "dist/app", emptyOutDir: true },
