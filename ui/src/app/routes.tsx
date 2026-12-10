@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { EnvironmentsPage } from "../pages/environments/environments-page";
+import { RegisterPanel, useRegisterPanelOpen } from "../registrations/panel";
 import { ErrorBoundary } from "./error-boundary";
 
 export const LAST_ENVIRONMENT_KEY = "suiro.lastEnvironment";
@@ -46,10 +47,16 @@ function NotFoundPage() {
 // Wraps every page; keyed by path so that navigating away from a failed page recovers.
 function PageLayout() {
   const { pathname } = useLocation();
+  const panelOpen = useRegisterPanelOpen();
   return (
-    <ErrorBoundary key={pathname}>
-      <Outlet />
-    </ErrorBoundary>
+    <>
+      <div inert={panelOpen}>
+        <ErrorBoundary key={pathname}>
+          <Outlet />
+        </ErrorBoundary>
+      </div>
+      <RegisterPanel />
+    </>
   );
 }
 

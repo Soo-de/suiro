@@ -2,6 +2,163 @@
   flex: none;
 }
 
+.reg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.reg-scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--text) 40%, transparent);
+}
+
+.reg-panel {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100vw);
+  height: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border-left: 1px solid var(--line);
+  font: 13px/20px var(--font-sans);
+}
+
+.reg-panel button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.reg-panel :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.reg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.reg-header h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.reg-panel .reg-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.reg-steps {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+.reg-steps li,
+.reg-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.reg-panel .reg-steps button {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+}
+
+.reg-steps li[aria-current="step"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.reg-step-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 12px;
+}
+
+.reg-steps li[aria-current="step"] .reg-step-mark {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--surface);
+}
+
+.reg-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+.reg-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.reg-footer .reg-left {
+  margin-right: auto;
+}
+
+.reg-panel .reg-button {
+  height: 32px;
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.reg-panel .reg-primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--surface);
+  font-weight: 600;
+}
+
+.reg-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .reg-icon-success {
   color: var(--status-allow);
 }
