@@ -1,29 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef } from "react";
 import { useOutletContext } from "react-router";
 import { describeError } from "../../api/errors";
 import { analysisQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
 import { classify, layersOf, type LayersCell } from "../../lib/status";
 import { formatSince, formatWhen } from "../../lib/time";
+import { useLoadError } from "../../lib/use-load-error";
+import { useNow } from "../../lib/use-now";
 import type { ShellContext } from "../../shell/environment-shell";
 import { HeaderCard, type HeaderState } from "./header-card";
-import { commitOf, loadErrorText, useArrivedAnalysis, useLoadError } from "./model";
+import { commitOf, loadErrorText, useArrivedAnalysis } from "./model";
 import { ResultSection } from "./result-section";
 import { SourcesSection } from "./sources-section";
 import { Strips } from "./strips";
 import "./overview.css";
-
-const CLOCK_TICK_MS = 30_000;
-
-/** The current time, refreshed every 30 s and never older than `atLeast`: it drives relative times. */
-function useNow(atLeast: number): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), CLOCK_TICK_MS);
-    return () => clearInterval(id);
-  }, []);
-  return useMemo(() => (atLeast > now.getTime() ? new Date(atLeast) : now), [now, atLeast]);
-}
 
 export function OverviewPage() {
   const { name, env, list } = useOutletContext<ShellContext>();
