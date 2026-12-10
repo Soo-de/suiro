@@ -205,6 +205,38 @@ describe("ThemeSelect", () => {
     expect(html.getAttribute("data-theme")).toBe("urushi");
     expect(sel).toHaveValue("urushi");
   });
+
+  // A new select (page change, layout switch) must take the page's theme, not re-read storage:
+  // storage here still says Washi or nothing, so a re-read would push Washi back onto the page.
+  it("a choice holds across a remount when storage is blocked", async () => {
+    const u = userEvent.setup();
+    brokenStorage();
+    reload();
+    const first = render(<ThemeSelect />);
+    await u.selectOptions(screen.getByRole("combobox", { name: "Theme" }), "Sumi");
+    expect(html.getAttribute("data-theme")).toBe("sumi");
+    first.unmount();
+    render(<ThemeSelect />);
+    expect(html.getAttribute("data-theme")).toBe("sumi");
+    expect(screen.getByRole("combobox", { name: "Theme" })).toHaveValue("sumi");
+  });
+
+  it("a choice holds across a remount when only writing to storage fails", async () => {
+    const u = userEvent.setup();
+    localStorage.setItem(THEME_KEY, "washi");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    reload();
+    const first = render(<ThemeSelect />);
+    await u.selectOptions(screen.getByRole("combobox", { name: "Theme" }), "Gece");
+    expect(html.getAttribute("data-theme")).toBe("gece");
+    expect(localStorage.getItem(THEME_KEY)).toBe("washi");
+    first.unmount();
+    render(<ThemeSelect />);
+    expect(html.getAttribute("data-theme")).toBe("gece");
+    expect(screen.getByRole("combobox", { name: "Theme" })).toHaveValue("gece");
+  });
 });
 
 describe("theme in the running app", () => {
