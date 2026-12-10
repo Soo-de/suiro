@@ -1,10 +1,11 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { Navigate, Outlet, useLocation, useParams } from "react-router";
 import { environmentsQuery } from "../api/queries";
 import type { Environment, EnvironmentList } from "../api/types";
 import { forgetEnvironment, readLastEnvironment, rememberEnvironment } from "./last-environment";
 import { MissingEnvironment } from "./missing-environment";
+import { readShellState, useDropShellMark } from "./navigation";
 import { SideNav, TopBar } from "./top-bar";
 import "./shell.css";
 
@@ -24,7 +25,7 @@ function Shell({ name }: { name: string }) {
   const missing = list.data !== undefined && env === undefined;
 
   // Both are fixed at mount: the redirect from "/" and the memory as it was before this visit changed it.
-  const [resumed] = useState(() => (location.state as { resumed?: boolean } | null)?.resumed === true);
+  const [resumed] = useState(() => readShellState(location.state).resumed === true);
   const [wasRemembered] = useState(() => readLastEnvironment() === name);
   const [seen, setSeen] = useState(false);
   if (env && !seen) setSeen(true);
@@ -37,13 +38,10 @@ function Shell({ name }: { name: string }) {
 
   // The browser keeps history state across a reload, which must behave like a direct link. So the mark is
   // dropped once the environment is known to exist.
-  const navigate = useNavigate();
+  const dropMark = useDropShellMark();
   useEffect(() => {
-    if (listed && (location.state as { resumed?: boolean } | null)?.resumed) {
-      const { pathname, search, hash } = location;
-      void navigate({ pathname, search, hash }, { replace: true, state: null });
-    }
-  }, [listed, location, navigate]);
+    if (listed) dropMark("resumed");
+  }, [listed, dropMark]);
 
   const removed = missing && (seen || wasRemembered);
   const redirect = missing && resumed && !seen;

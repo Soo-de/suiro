@@ -4,6 +4,7 @@ import { OverviewPage } from "../pages/overview/overview-page";
 import { RegisterPanel, useRegisterPanelOpen } from "../registrations/panel";
 import { EnvironmentShell } from "../shell/environment-shell";
 import { readLastEnvironment } from "../shell/last-environment";
+import { environmentPath, type ShellHistoryState } from "../shell/navigation";
 import { ErrorBoundary } from "./error-boundary";
 
 export { LAST_ENVIRONMENT_KEY } from "../shell/last-environment";
@@ -12,7 +13,7 @@ export { LAST_ENVIRONMENT_KEY } from "../shell/last-environment";
 function Home() {
   const last = readLastEnvironment();
   if (last === "") return <Navigate replace to="/environments" />;
-  return <Navigate replace to={`/e/${encodeURIComponent(last)}`} state={{ resumed: true }} />;
+  return <Navigate replace to={environmentPath(last)} state={{ resumed: true } satisfies ShellHistoryState} />;
 }
 
 function NotFoundPage() {

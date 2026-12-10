@@ -4,6 +4,7 @@ import { usePermissions } from "../app/permissions";
 import type { EnvironmentList } from "../api/types";
 import { Logo, OverviewIcon, PlusIcon } from "../components/icons";
 import { EnvironmentSelector } from "./environment-selector";
+import { environmentPath } from "./navigation";
 
 /** The dark bar. Without a `name` (no such environment) there is nothing to register into. */
 export function TopBar({ name, list }: { name: string | undefined; list: UseQueryResult<EnvironmentList> }) {
@@ -36,7 +37,7 @@ export function TopBar({ name, list }: { name: string | undefined; list: UseQuer
 export function SideNav({ name }: { name: string }) {
   return (
     <nav className="shell-nav" aria-label="Pages">
-      <NavLink to={`/e/${encodeURIComponent(name)}`} end>
+      <NavLink to={environmentPath(name)} end>
         <OverviewIcon />
         Overview
       </NavLink>

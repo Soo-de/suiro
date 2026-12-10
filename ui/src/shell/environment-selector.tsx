@@ -5,6 +5,7 @@ import { describeError } from "../api/errors";
 import type { Environment, EnvironmentList } from "../api/types";
 import { CheckIcon, ChevronDownIcon, GridIcon, StatusIcon } from "../components/icons";
 import { classify, matchesName, statusLabel } from "../lib/status";
+import { environmentPath, readShellState, type ShellHistoryState } from "./navigation";
 
 /**
  * The environment switcher of the top bar: a disclosure with a filter and one link per listed environment, in
@@ -22,7 +23,7 @@ export function EnvironmentSelector({ current, list }: { current: string | undef
   const menuId = useId();
 
   // Switching environments remounts the shell, so the chosen link asks the new button to take focus.
-  const [takeFocus] = useState(() => (location.state as { focusSelector?: boolean } | null)?.focusSelector === true);
+  const [takeFocus] = useState(() => readShellState(location.state).focusSelector === true);
   useEffect(() => {
     if (takeFocus) button.current?.focus();
   }, [takeFocus]);
@@ -155,8 +156,8 @@ function Item({ env, current, onChoose }: { env: Environment; current: boolean; 
   return (
     <Link
       className="shell-menu-item"
-      to={`/e/${encodeURIComponent(env.name)}`}
-      state={{ focusSelector: true }}
+      to={environmentPath(env.name)}
+      state={{ focusSelector: true } satisfies ShellHistoryState}
       aria-current={current ? "page" : undefined}
       title={env.name}
       onClick={onChoose}
