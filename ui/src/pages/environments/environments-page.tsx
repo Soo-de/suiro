@@ -17,6 +17,7 @@ import {
   matchesFilter,
   matchesQuery,
   noMatchReason,
+  parseFilter,
   type Row,
   type SummaryState,
 } from "./model";
@@ -25,10 +26,12 @@ import { BrandFrame } from "./sidebar";
 import { useFirstView } from "./use-first-view";
 import { useFocusFallback } from "./use-focus-fallback";
 import { useListUrlState } from "./use-list-url-state";
+import { useNarrowerThan } from "./use-narrower-than";
 import { useRowOrder } from "./use-row-order";
 import "./environments.css";
 
 const CLOCK_TICK_MS = 30_000;
+const FILTER_BUTTONS_MIN_WIDTH = 520;
 
 // Module-level, so useQueries keeps one combined (structurally shared) result between renders.
 function summaryStates(queries: UseQueryResult<AnalysisSummary>[]): SummaryState[] {
@@ -120,14 +123,18 @@ export function EnvironmentsPage() {
   const { filter, query, setFilter, setQuery } = useListUrlState();
   const searchRef = useRef<HTMLInputElement>(null);
   const allRef = useRef<HTMLButtonElement>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
   function clearSearch() {
     setQuery("");
     searchRef.current?.focus();
   }
   function showAll() {
     setFilter("all");
-    allRef.current?.focus();
+    // Only one of the two filter controls is rendered.
+    (allRef.current ?? selectRef.current)?.focus();
   }
+  // Below this the filter buttons no longer fit beside the title, even with Register as an icon.
+  const [headerRef, compactFilters] = useNarrowerThan(FILTER_BUTTONS_MIN_WIDTH);
   const visible = ordered.filter((r) => matchesFilter(r, filter) && matchesQuery(r, query));
 
   const noMatch = visible.length === 0 ? noMatchReason(query, filter) : null;
@@ -167,21 +174,37 @@ export function EnvironmentsPage() {
         </>
       ) : (
         <>
-          <div className="env-header">
+          <div className="env-header" ref={headerRef}>
             <h1>Environments</h1>
-            <div className="env-filters" role="group" aria-label="Filter environments">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  ref={f.id === "all" ? allRef : undefined}
-                  type="button"
-                  aria-pressed={f.id === filter}
-                  onClick={() => setFilter(f.id)}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+            {compactFilters ? (
+              <select
+                ref={selectRef}
+                className="env-filter-select"
+                aria-label="Filter environments"
+                value={filter}
+                onChange={(e) => setFilter(parseFilter(e.target.value))}
+              >
+                {FILTERS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="env-filters" role="group" aria-label="Filter environments">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    ref={f.id === "all" ? allRef : undefined}
+                    type="button"
+                    aria-pressed={f.id === filter}
+                    onClick={() => setFilter(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="env-spacer" />
             {canRegister && <RegisterButton />}
           </div>

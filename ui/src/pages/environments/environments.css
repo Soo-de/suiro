@@ -114,10 +114,8 @@
   color: var(--env-muted-bar);
 }
 
-/* Below the table's minimum width the whole column (header, search, table) scrolls sideways together. */
 .env-main {
   --env-col-gap: 24px;
-  --env-table-min: calc(636px + 5 * var(--env-col-gap) + 34px);
 
   box-sizing: border-box;
   display: flex;
@@ -126,12 +124,8 @@
   gap: 16px;
   min-width: 0;
   padding: 40px 48px;
-  overflow: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
-}
-
-.env-main > * {
-  min-width: var(--env-table-min);
 }
 
 .env-slot {
@@ -187,6 +181,17 @@
 
 .env-spacer {
   flex: 1;
+}
+
+.env-page .env-filter-select {
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
 }
 
 .env-search {
@@ -414,11 +419,12 @@
 .env-strip {
   box-sizing: border-box;
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  height: 40px;
+  min-height: 40px;
   margin-bottom: 8px;
-  padding: 0 6px 0 12px;
+  padding: 4px 6px 4px 12px;
   background: var(--status-placement-bg);
   color: var(--text);
   border: 1px solid var(--line);
@@ -499,6 +505,8 @@
 
 .env-block-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -561,6 +569,12 @@
 
   .env-register-label {
     display: none;
+  }
+}
+
+@container env-header (width < 340px) {
+  .env-header h1 {
+    font-size: 17px;
   }
 }
 
@@ -667,5 +681,12 @@
   /* The title sits right under the slim brand row; an error strip still takes this place. */
   .env-slot {
     display: none;
+  }
+}
+
+@media (width < 600px) {
+  .env-main {
+    padding-right: 16px;
+    padding-left: 16px;
   }
 }
