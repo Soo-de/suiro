@@ -245,16 +245,20 @@
   color: var(--env-muted-bar);
 }
 
+.env-card-box {
+  flex: none;
+  container: env-card / inline-size;
+}
+
 .env-card {
   display: grid;
 
-  /* Minimum widths per column; past their sum the card scrolls sideways instead of squeezing the columns.
+  /* Minimum widths per column; a card too narrow for their sum changes layout (see the env-card queries below).
      Paths is the flexible track, so it gives up its width first, then the others shrink together. */
   grid-template-columns:
     minmax(120px, 200px) minmax(100px, 144px) minmax(150px, 240px) minmax(140px, 1fr)
     minmax(110px, 140px) 16px;
   column-gap: var(--env-col-gap);
-  flex-shrink: 0;
   align-content: start;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -660,6 +664,113 @@
 
 .env-row > .env-dismiss {
   overflow: visible;
+}
+
+/* The five columns no longer fit at their minimums: Layers (the second column) goes. */
+@container env-card (width < 750px) {
+  .env-card {
+    grid-template-columns:
+      minmax(120px, 200px) minmax(150px, 240px) minmax(140px, 1fr)
+      minmax(110px, 140px) 16px;
+    column-gap: 16px;
+  }
+
+  .env-head > :nth-child(2),
+  .env-row > :nth-child(2),
+  .env-skel-row > :nth-child(2) {
+    display: none;
+  }
+}
+
+/* The last stretch before the two-line form: lower minimums, so the four columns still fit at 560 px. */
+@container env-card (width < 640px) {
+  .env-card {
+    grid-template-columns:
+      minmax(96px, 1fr) minmax(128px, 1.4fr) minmax(112px, 1.4fr)
+      minmax(92px, 1fr) 16px;
+    column-gap: 12px;
+  }
+}
+
+/* Each row is a two-line card: name and chevron, then last analysis, paths and findings. */
+@container env-card (width < 560px) {
+  .env-card,
+  .env-card .env-list,
+  .env-card .env-item {
+    display: block;
+  }
+
+  .env-card .env-head {
+    display: none;
+  }
+
+  .env-card .env-row,
+  .env-card .env-skel-row {
+    grid-template-columns: minmax(0, auto) minmax(0, 108px) minmax(52px, 1fr) 16px;
+    align-content: center;
+    gap: 4px 8px;
+    min-height: 60px;
+    padding: 8px 12px;
+  }
+
+  .env-card .env-row > :nth-child(1),
+  .env-card .env-skel-row > :nth-child(1) {
+    grid-area: 1 / 1 / 2 / 4;
+  }
+
+  .env-card .env-row > :nth-child(3),
+  .env-card .env-skel-row > :nth-child(3) {
+    grid-area: 2 / 1;
+  }
+
+  .env-card .env-row > :nth-child(4),
+  .env-card .env-skel-row > :nth-child(4) {
+    grid-area: 2 / 2;
+  }
+
+  .env-card .env-row > :nth-child(5),
+  .env-card .env-skel-row > :nth-child(5) {
+    grid-area: 2 / 3 / 3 / 5;
+  }
+
+  .env-card .env-row > :nth-child(6),
+  .env-card .env-skel-row > :nth-child(6) {
+    grid-area: 1 / 4;
+    justify-self: end;
+  }
+
+  .env-card .env-skel-row .env-skel {
+    max-width: 100%;
+  }
+
+  .env-card .env-skel-row .env-skel-bar {
+    display: none;
+  }
+
+  .env-card .ui-paths-row {
+    position: relative;
+  }
+
+  /* Only the numbers show; the bar is hidden from sight but keeps its accessible name. */
+  .env-card .ui-paths-row .ui-bar {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .env-card .ui-paths-row .ui-legend {
+    margin-top: 0;
+  }
+
+  .env-card .env-row .ui-legend > span {
+    margin-right: 6px;
+  }
+
+  .env-card .ui-paths-row .ui-legend i {
+    margin-right: 3px;
+  }
 }
 
 /* Tighter spacing keeps the columns' minimums beside the brand column down to 1200 px. */

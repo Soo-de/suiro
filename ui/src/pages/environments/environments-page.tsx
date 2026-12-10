@@ -226,26 +226,29 @@ export function EnvironmentsPage() {
               </button>
             )}
           </div>
-          <div className="env-card" aria-busy={shown ? undefined : "true"}>
-            <div className="env-head" aria-hidden="true">
-              <span>Name</span>
-              <span>Layers</span>
-              <span>Last analysis</span>
-              <span>Paths</span>
-              <span>Findings</span>
-              <span />
+          {/* The box's width decides the table's layout: a container query cannot restyle the container itself. */}
+          <div className="env-card-box">
+            <div className="env-card" aria-busy={shown ? undefined : "true"}>
+              <div className="env-head" aria-hidden="true">
+                <span>Name</span>
+                <span>Layers</span>
+                <span>Last analysis</span>
+                <span>Paths</span>
+                <span>Findings</span>
+                <span />
+              </div>
+              {!shown ? (
+                <SkeletonRows />
+              ) : noMatch ? (
+                <NoMatchBlock reason={noMatch} onClearSearch={clearSearch} onShowAll={showAll} />
+              ) : (
+                <ul ref={listRef} className="env-list" aria-label="Environments" {...focusHandlers}>
+                  {visible.map((row) => (
+                    <EnvironmentRow key={row.name} row={row} now={now} onDismiss={(name) => removePendingRegistrations([name])} />
+                  ))}
+                </ul>
+              )}
             </div>
-            {!shown ? (
-              <SkeletonRows />
-            ) : noMatch ? (
-              <NoMatchBlock reason={noMatch} onClearSearch={clearSearch} onShowAll={showAll} />
-            ) : (
-              <ul ref={listRef} className="env-list" aria-label="Environments" {...focusHandlers}>
-                {visible.map((row) => (
-                  <EnvironmentRow key={row.name} row={row} now={now} onDismiss={(name) => removePendingRegistrations([name])} />
-                ))}
-              </ul>
-            )}
           </div>
           {shown && (
             <div className="env-footer">
