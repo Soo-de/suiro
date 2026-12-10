@@ -19,32 +19,62 @@ const NEXT_STEP = {
 const readLine = (row: SourceRow, now: Date) =>
   [row.revision && `commit ${row.revision.slice(0, 7)}`, row.readAt && formatWhen(row.readAt, now)].filter(Boolean);
 
+const isError = (row: SourceRow): row is SourceRow & { status: "access-error" | "read-error" } =>
+  row.status === "access-error" || row.status === "read-error";
+
 function SourceStatus({ row, now }: { row: SourceRow; now: Date }) {
-  if (row.status === "access-error" || row.status === "read-error") {
-    const last = readLine(row, now);
-    return (
-      <>
+  switch (row.status) {
+    case "access-error":
+    case "read-error":
+      return (
         <div className="reg-source-status">
           <FailedIcon />
-          {row.status === "access-error" ? "Access error" : "Read error"}
+          <span>{row.status === "access-error" ? "Access error" : "Read error"}</span>
         </div>
-        {row.message && <p>{row.message}</p>}
-        <p>{NEXT_STEP[row.status]}</p>
-        {last.length > 0 && <p className="reg-muted">{["Last read", ...last].join(" · ")}</p>}
-      </>
-    );
+      );
+    case "read": {
+      const details = readLine(row, now);
+      return (
+        <div className="reg-source-status">
+          <SuccessIcon />
+          <span className="reg-strong">Read</span>{" "}
+          {details.length > 0 && <span className="reg-muted">{`· ${details.join(" · ")}`}</span>}
+        </div>
+      );
+    }
+    case "connecting":
+      return (
+        <div className="reg-source-status">
+          <DashedIcon />
+          <span>Connecting</span>
+        </div>
+      );
+    default:
+      return (
+        <div className="reg-source-status reg-muted">
+          {row.status === "not-listed" ? "Not read yet" : "Status not available"}
+        </div>
+      );
   }
-  const label = {
-    "not-listed": "Not read yet",
-    unknown: "Status not available",
-    connecting: "Connecting",
-    read: ["Read", ...readLine(row, now)].join(" · "),
-  }[row.status];
+}
+
+function SourceCard({ row, now }: { row: SourceRow; now: Date }) {
+  const last = isError(row) ? readLine(row, now) : [];
   return (
-    <div className="reg-source-status">
-      {row.status === "read" ? <SuccessIcon /> : <DashedIcon />}
-      {label}
-    </div>
+    <li className="reg-source">
+      <div className="reg-source-head">
+        <span className="reg-source-name">{row.id}</span>
+        <SourceStatus row={row} now={now} />
+      </div>
+      <div className="reg-mono reg-muted">{`${row.repoURL} · ${row.path || "."} · ${row.targetRevision}`}</div>
+      {isError(row) && (
+        <>
+          {row.message && <p>{row.message}</p>}
+          <p>{NEXT_STEP[row.status]}</p>
+          {last.length > 0 && <p className="reg-muted">{["Last read", ...last].join(" · ")}</p>}
+        </>
+      )}
+    </li>
   );
 }
 
@@ -97,10 +127,10 @@ export function StatusStep(props: {
         )}
         {finished ? (
           <div className="reg-card">
-            <SuccessIcon />
+            <SuccessIcon colored />
             <div>
               <h3>Registered</h3>
-              <p>
+              <p className="reg-muted">
                 {applications === undefined
                   ? environment
                   : `${environment} · ${applications} ${applications === 1 ? "application" : "applications"}`}
@@ -109,30 +139,31 @@ export function StatusStep(props: {
           </div>
         ) : (
           <div>
-            <div className="reg-muted">Environment</div>
+            <div className="reg-caption">Environment</div>
             <div className="reg-environment">{environment}</div>
           </div>
         )}
+        <ProgressSteps progress={progress} />
         {late && (
           <div className="reg-note reg-note-warning" role="status">
             <PartialIcon />
             <span className="reg-note-text">Taking longer than expected. The file may have been rejected; check the pull request and the server log.</span>
           </div>
         )}
-        <ProgressSteps progress={progress} />
         {progress.rows.length > 0 && (
-          <ul className="reg-sources" aria-label="Sources">
-            {progress.rows.map((row) => (
-              <li key={row.id} className="reg-source">
-                <div className="reg-source-name">{row.id}</div>
-                <div className="reg-mono reg-muted">{`${row.repoURL} · ${row.path || "."} · ${row.targetRevision}`}</div>
-                <SourceStatus row={row} now={now} />
-              </li>
-            ))}
-          </ul>
+          <div className="reg-sources-block">
+            <div id="reg-sources-label" className="reg-caption">
+              Sources
+            </div>
+            <ul className="reg-sources" aria-labelledby="reg-sources-label">
+              {progress.rows.map((row) => (
+                <SourceCard key={row.id} row={row} now={now} />
+              ))}
+            </ul>
+          </div>
         )}
         {!finished && !late && (
-          <p className="reg-muted">
+          <p className="reg-muted reg-small">
             {isNew
               ? "You can close this panel; the environment list keeps showing its progress."
               : "You can close this panel; the environment's Overview shows its sources."}
