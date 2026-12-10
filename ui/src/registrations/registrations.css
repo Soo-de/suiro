@@ -205,3 +205,104 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
+.reg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reg-label {
+  display: flex;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.reg-optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.reg-field input,
+.reg-field select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+}
+
+.reg-field [aria-invalid="true"] {
+  border-color: var(--status-deny);
+}
+
+.reg-help,
+.reg-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.reg-error {
+  color: var(--status-deny-fg);
+}
+
+[data-theme$="-cb"] .reg-error {
+  color: var(--text);
+  text-decoration: underline var(--status-deny);
+}
+
+.reg-radios {
+  display: flex;
+  align-self: flex-start;
+  flex: none;
+  padding: 2px;
+  background: var(--raised);
+  border-radius: 4px;
+}
+
+.reg-panel .reg-radios button {
+  height: 28px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+}
+
+.reg-panel .reg-radios button[aria-checked="true"] {
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 500;
+}
+
+.reg-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.reg-note span {
+  flex: 1;
+  min-width: 200px;
+}
+
+.reg-note-warning {
+  background: color-mix(in srgb, var(--status-placement) 14%, var(--surface));
+}
+
+.reg-reason {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
