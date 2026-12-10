@@ -353,3 +353,202 @@ func TestRegDirReadsFilesSortedAndCopied(t *testing.T) {
 		t.Errorf("Service.RegistrationFiles() = %+v, want %+v", got, kept)
 	}
 }
+
+// testRegDirListed returns the entry of path in RegistrationFiles and whether
+// it is listed.
+func testRegDirListed(h *testReadsHarness, path string) (inputs.RegistrationFile, bool) {
+	for _, f := range h.r.RegistrationFiles() {
+		if f.Path == path {
+			return f, true
+		}
+	}
+	return inputs.RegistrationFile{}, false
+}
+
+// testRegDirRefusedCount counts the "registration file refused" records of the
+// file at full path.
+func testRegDirRefusedCount(h *testReadsHarness, full string) int {
+	n := 0
+	for _, rec := range h.logs.named("registration file refused") {
+		if rec.attrs["file"] == full {
+			n++
+		}
+	}
+	return n
+}
+
+// testRegDirLinkTo makes full a symlink to target, replacing what is there.
+func testRegDirLinkTo(t *testing.T, target, full string) {
+	t.Helper()
+	if err := os.RemoveAll(full); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, full); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testRegDirStillDangling requires a.yaml to be listed refused, never valid, with
+// n refusals logged and prod with t/a alone still in force.
+func testRegDirStillDangling(t *testing.T, h *testReadsHarness, n int) {
+	t.Helper()
+	full := filepath.Join(h.path, "a.yaml")
+	if got := testRegDirRefusedCount(h, full); got != n {
+		t.Errorf("refusals of a.yaml = %d, want %d: %v", got, n, h.logs.named("registration file refused"))
+	}
+	f, ok := testRegDirListed(h, "a.yaml")
+	if !ok || f.Refused == "" || f.Kind != "" || f.Name != "" || f.InForce() {
+		t.Errorf("a.yaml = %+v (listed %v), want listed, refused and never valid", f, ok)
+	}
+	testReadsUnchanged(t, h)
+	if got := h.logs.named("registrations reloaded"); len(got) != 0 {
+		t.Errorf("reload logged for an unreadable file: %v", got)
+	}
+}
+
+func TestReadsReloadPersistentReadErrorLoggedOnce(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	h.start(t)
+	r := testReadsReload(t, h)
+	h.changed.take()
+	full := filepath.Join(h.path, "a.yaml")
+
+	testRegDirLinkTo(t, filepath.Join(h.path, "missing.yaml"), full)
+	r.tick(t)
+	r.tick(t)
+	r.tick(t)
+	testRegDirStillDangling(t, h, 1)
+
+	// A symlink to itself reads another error, which is logged once more.
+	testRegDirLinkTo(t, "a.yaml", full)
+	r.tick(t)
+	r.tick(t)
+	r.tick(t)
+	testRegDirStillDangling(t, h, 2)
+
+	// Valid in between, then dangling again: the same error is new again.
+	if err := os.Remove(full); err != nil {
+		t.Fatal(err)
+	}
+	dev := "apiVersion: suiro/v1\nkind: Environment\nname: \"dev\"\n"
+	if err := os.WriteFile(full, []byte(dev), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.tick(t)
+	if f, ok := testRegDirListed(h, "a.yaml"); !ok || f.Refused != "" || !f.InForce() {
+		t.Fatalf("a.yaml = %+v (listed %v), want in force", f, ok)
+	}
+	if got := h.r.Environments(); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Fatalf("Environments() = %q, want dev and prod", got)
+	}
+	testRegDirLinkTo(t, filepath.Join(h.path, "missing.yaml"), full)
+	r.tick(t)
+	r.tick(t)
+	r.tick(t)
+	if got := testRegDirRefusedCount(h, full); got != 3 {
+		t.Errorf("refusals of a.yaml = %d, want 3", got)
+	}
+	f, _ := testRegDirListed(h, "a.yaml")
+	if f.Refused == "" || f.Name != "dev" || !f.InForce() {
+		t.Errorf("a.yaml = %+v, want refused with dev kept in force", f)
+	}
+	if got := h.r.Environments(); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Errorf("Environments() = %q; an unreadable file keeps its last valid version", got)
+	}
+}
+
+func TestReadsReloadPersistentReadErrorAtStartLoggedOnce(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	full := filepath.Join(h.path, "a.yaml")
+	testRegDirLinkTo(t, filepath.Join(h.path, "missing.yaml"), full)
+	h.start(t)
+	r := testReadsReload(t, h)
+	h.changed.take()
+	if got := testRegDirRefusedCount(h, full); got != 1 {
+		t.Fatalf("refusals of a.yaml at start = %d, want 1", got)
+	}
+
+	r.tick(t)
+	r.tick(t)
+	r.tick(t)
+	testRegDirStillDangling(t, h, 1)
+	for _, rec := range h.logs.named("registration file refused") {
+		if rec.level != slog.LevelError || rec.attrs["err"] == "" {
+			t.Errorf("record = %v, want an Error with err", rec)
+		}
+	}
+}
+
+// testRegDirIdenticalTakeover puts a byte-identical copy of the incumbent file at
+// newcomer, which must be left out with leftOut, then deletes the incumbent:
+// on the next tick the newcomer is in force, Changed(prod) is called and the
+// reload is logged.
+func testRegDirIdenticalTakeover(t *testing.T, h *testReadsHarness, incumbent, newcomer, leftOut string) {
+	t.Helper()
+	h.start(t)
+	r := testReadsReload(t, h)
+	h.changed.take()
+	data, err := os.ReadFile(filepath.Join(h.path, filepath.FromSlash(incumbent))) //nolint:gosec // a file of the test's own folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.path, filepath.FromSlash(newcomer)), data, 0o600); err != nil { //nolint:gosec // as above
+		t.Fatal(err)
+	}
+	r.tick(t)
+
+	if f, ok := testRegDirListed(h, incumbent); !ok || !f.InForce() {
+		t.Errorf("%s = %+v (listed %v), want in force", incumbent, f, ok)
+	}
+	f, ok := testRegDirListed(h, newcomer)
+	if !ok || f.InForce() || f.Refused != "" {
+		t.Errorf("%s = %+v (listed %v), want valid and left out", newcomer, f, ok)
+	}
+	fakeContains(t, f.LeftOut, leftOut+" "+incumbent)
+	testReadsUnchanged(t, h)
+	if got := h.logs.named("registrations reloaded"); len(got) != 0 {
+		t.Errorf("reload logged for a left-out newcomer: %v", got)
+	}
+	left := h.logs.named("registration left out")
+	if len(left) != 1 || left[0].attrs["file"] != filepath.Join(h.path, filepath.FromSlash(newcomer)) {
+		t.Errorf(`"registration left out" records = %v, want one for %s`, left, newcomer)
+	}
+
+	if err := os.Remove(filepath.Join(h.path, filepath.FromSlash(incumbent))); err != nil {
+		t.Fatal(err)
+	}
+	r.tick(t)
+
+	if _, ok := testRegDirListed(h, incumbent); ok {
+		t.Errorf("%s is still listed after its deletion", incumbent)
+	}
+	if f, ok := testRegDirListed(h, newcomer); !ok || !f.InForce() || f.LeftOut != "" {
+		t.Errorf("%s = %+v (listed %v), want in force", newcomer, f, ok)
+	}
+	if got := h.changed.take(); !slices.Contains(got, "prod") {
+		t.Errorf("Changed(%q), want prod", got)
+	}
+	if got := h.logs.named("registrations reloaded"); len(got) != 1 {
+		t.Errorf(`"registrations reloaded" records = %v, want one`, got)
+	}
+	if got := h.r.Environments(); !slices.Equal(got, []string{"prod"}) {
+		t.Errorf("Environments() = %q, want prod", got)
+	}
+	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a"}) {
+		t.Errorf("View sources = %q, want t/a", got)
+	}
+}
+
+func TestReadsReloadIdenticalEnvironmentTakesOver(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	envs := filepath.Join(h.path, "environments")
+	if err := os.Rename(filepath.Join(envs, "prod.yaml"), filepath.Join(envs, "a.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	testRegDirIdenticalTakeover(t, h, "environments/a.yaml", "environments/b.yaml", `environment "prod" is already declared by`)
+}
+
+func TestReadsReloadIdenticalApplicationTakesOver(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	testRegDirIdenticalTakeover(t, h, "applications/t/a.yaml", "applications/t/b.yaml", `source ID "t/a" is already used by`)
+}
