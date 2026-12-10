@@ -15,7 +15,7 @@ import (
 // O(files log files).
 func resolve(files map[string]*folderFile, before map[string]recordKey) (map[string]string, map[string]recordKey) {
 	leftOut := map[string]string{}
-	var envs, apps []string // paths, sorted
+	var envs, apps []string // paths of valid files
 	for _, p := range sortedKeys(files) {
 		switch g := files[p].valid; {
 		case g == nil:
@@ -30,29 +30,31 @@ func resolve(files map[string]*folderFile, before map[string]recordKey) (map[str
 	// Environment names.
 	envs = settle(groupBy(envs, func(p string) string { return key(p).name }),
 		func(p string, k recordKey) bool { return k.kind == model.EnvironmentFileKind && k.name == key(p).name },
-		before, leftOut,
-		func(name, incumbent string) string {
-			return fmt.Sprintf("environment %q is already declared by %s", name, incumbent)
-		},
-		func(name, others string) string {
-			return fmt.Sprintf("environment %q is also declared by %s", name, others)
+		before, leftOut, conflict{
+			already: func(name, incumbent string) string {
+				return fmt.Sprintf("environment %q is already declared by %s", name, incumbent)
+			},
+			also: func(name, others string) string {
+				return fmt.Sprintf("environment %q is also declared by %s", name, others)
+			},
 		})
 
-	// The one environment with cluster set.
-	var clustered []string
-	for _, p := range envs {
+	// The one environment with cluster set; those without it are not in
+	// conflict.
+	clustered := groupBy(envs, func(p string) string {
 		if key(p).cluster {
-			clustered = append(clustered, p)
+			return "cluster"
 		}
-	}
-	if len(clustered) > 1 {
-		settle(map[string][]string{"": clustered},
-			func(_ string, k recordKey) bool { return k.kind == model.EnvironmentFileKind && k.cluster },
-			before, leftOut,
-			func(_, incumbent string) string { return "cluster is already set by " + incumbent },
-			func(_, others string) string { return "cluster is also set by " + others })
-		envs = slices.DeleteFunc(envs, func(p string) bool { return leftOut[p] != "" })
-	}
+		return ""
+	})
+	unclustered := clustered[""]
+	delete(clustered, "")
+	envs = slices.Concat(unclustered, settle(clustered,
+		func(_ string, k recordKey) bool { return k.kind == model.EnvironmentFileKind && k.cluster },
+		before, leftOut, conflict{
+			already: func(_, incumbent string) string { return "cluster is already set by " + incumbent },
+			also:    func(_, others string) string { return "cluster is also set by " + others },
+		}))
 	inForceEnv := make(map[string]bool, len(envs))
 	for _, p := range envs {
 		inForceEnv[key(p).name] = true
@@ -71,11 +73,12 @@ func resolve(files map[string]*folderFile, before map[string]recordKey) (map[str
 	// Application source IDs.
 	apps = settle(groupBy(apps, func(p string) string { return key(p).name }),
 		func(p string, k recordKey) bool { return k.kind == model.ApplicationFileKind && k.name == key(p).name },
-		before, leftOut,
-		func(id, incumbent string) string {
-			return fmt.Sprintf("source ID %q is already used by %s", id, incumbent)
-		},
-		func(id, others string) string { return fmt.Sprintf("source ID %q is also used by %s", id, others) })
+		before, leftOut, conflict{
+			already: func(id, incumbent string) string {
+				return fmt.Sprintf("source ID %q is already used by %s", id, incumbent)
+			},
+			also: func(id, others string) string { return fmt.Sprintf("source ID %q is also used by %s", id, others) },
+		})
 
 	inForce := make(map[string]recordKey, len(envs)+len(apps))
 	for _, p := range slices.Concat(envs, apps) {
@@ -88,9 +91,17 @@ func resolve(files map[string]*folderFile, before map[string]recordKey) (map[str
 func groupBy(paths []string, group func(string) string) map[string][]string {
 	out := map[string][]string{}
 	for _, p := range paths {
-		out[group(p)] = append(out[group(p)], p)
+		g := group(p)
+		out[g] = append(out[g], p)
 	}
 	return out
+}
+
+// conflict words the reasons of one conflict rule, given the group and the
+// path or paths to name.
+type conflict struct {
+	already func(group, incumbent string) string // an incumbent stays
+	also    func(group, others string) string    // no incumbent: all are out
 }
 
 // settle resolves each group of conflicting paths: a lone path stays; else
@@ -99,7 +110,7 @@ func groupBy(paths []string, group func(string) string) map[string][]string {
 // in leftOut and returns the paths that stay, sorted.
 func settle(groups map[string][]string, incumbent func(p string, before recordKey) bool,
 	before map[string]recordKey, leftOut map[string]string,
-	already, also func(group, paths string) string,
+	c conflict,
 ) []string {
 	var stay []string
 	for _, g := range sortedKeys(groups) {
@@ -117,10 +128,10 @@ func settle(groups map[string][]string, incumbent func(p string, before recordKe
 			case i == in:
 				stay = append(stay, p)
 			case in >= 0:
-				leftOut[p] = already(g, paths[in])
+				leftOut[p] = c.already(g, paths[in])
 			default:
 				others := slices.Concat(paths[:i], paths[i+1:])
-				leftOut[p] = also(g, strings.Join(others, ", "))
+				leftOut[p] = c.also(g, strings.Join(others, ", "))
 			}
 		}
 	}
