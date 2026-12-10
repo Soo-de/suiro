@@ -33,9 +33,16 @@ export function TopBar({ name, list }: { name: string | undefined; list: UseQuer
       </Link>
       <span className="shell-spacer" />
       {canRegister && name !== undefined && (
-        <button type="button" className="shell-register" data-register-opener="" onClick={openRegister}>
+        <button
+          type="button"
+          className="shell-register"
+          data-register-opener=""
+          aria-label="Register an application"
+          title="Register an application"
+          onClick={openRegister}
+        >
           <PlusIcon />
-          Register an application
+          <span className="shell-register-label">Register an application</span>
         </button>
       )}
       <EnvironmentSelector current={name} list={list} />
