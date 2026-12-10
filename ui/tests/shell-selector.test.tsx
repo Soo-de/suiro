@@ -206,6 +206,20 @@ describe("selector", () => {
     expectClosed(button);
   });
 
+  it("a route change within the same environment closes it", async () => {
+    const u = userEvent.setup();
+    renderPage({ entries: ["/e/kinds?x=1", "/e/kinds"] });
+    const button = await until(() => testOverviewButton("Environment kinds"));
+    await u.click(button);
+    await until(() => expect(items(button)).toHaveLength(3));
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    await act(async () => nav.go(-1));
+    await until(() => expect(where()).toBe("/e/kinds?x=1"));
+    const after = testOverviewButton("Environment kinds");
+    expect(after).toHaveAttribute("aria-expanded", "false");
+    expect(queryFilter()).toBeNull();
+  });
+
   it("tabbing past the last link closes it", async () => {
     const { u, button } = await openListed();
     for (let i = 0; i < 6 && button.getAttribute("aria-expanded") === "true"; i++) await u.tab();

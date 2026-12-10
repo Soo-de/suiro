@@ -3,7 +3,21 @@ import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { formatFullTime, formatWhen } from "../src/lib/time";
-import { advance, fakeClock, fixture, hold, nav, problem500, renderPage, row, text, until, waitList, where } from "./environments-helpers";
+import {
+  advance,
+  fakeClock,
+  fixture,
+  hold,
+  nav,
+  problem500,
+  renderPage,
+  row,
+  text,
+  until,
+  waitList,
+  where,
+  type ReplyFn,
+} from "./environments-helpers";
 import {
   testOverviewButton,
   testOverviewClick,
@@ -121,6 +135,55 @@ describe("list errors", () => {
     await advance(100);
     expect(api.listCalls()).toBe(n + 1);
     h.release({ body: fixture("environments") });
+  });
+});
+
+describe("Retry in flight", () => {
+  // Shows the C10 card for a failed list or summary, then holds the retried request.
+  const cases = [
+    ["list", () => (api.list = problem500), (r: ReplyFn) => (api.list = r), () => api.listCalls(), "Not loaded"],
+    [
+      "summary",
+      () => api.analyses.set(2, problem500),
+      (r: ReplyFn) => api.analyses.set(2, r),
+      () => api.analysisCalls(2),
+      "Done",
+    ],
+  ] as const;
+
+  async function retryHeld(fail: () => unknown, held: (r: ReplyFn) => unknown) {
+    fail();
+    later();
+    renderPage({ path: "/e/expectations" });
+    await until(() => expect(screen.getByRole("alert")).toHaveTextContent("(HTTP 500)"), 3000);
+    const h = hold();
+    held(h.reply);
+    return h;
+  }
+
+  it.each(cases)("a second Retry on the %s sends no request", async (_t, fail, held, calls) => {
+    const h = await retryHeld(fail, held);
+    const n = calls();
+    await testOverviewClick(testOverviewButton("Retry"));
+    await advance(100);
+    expect(calls()).toBe(n + 1);
+    await testOverviewClick(testOverviewButton("Retry"));
+    await advance(100);
+    expect(calls()).toBe(n + 1);
+    h.release(problem500);
+  });
+
+  it.each(cases)("the %s error card stays while Retry is pending", async (_t, fail, held, calls, cell) => {
+    const h = await retryHeld(fail, held);
+    const n = calls();
+    await testOverviewClick(testOverviewButton("Retry"));
+    await advance(100);
+    expect(calls()).toBe(n + 1);
+    expect(screen.getByRole("alert")).toHaveTextContent(CARD);
+    expect(screen.getByRole("alert")).toHaveTextContent(httpLine(500));
+    expect(screen.getByText(cell)).toBeInTheDocument();
+    noSections();
+    h.release(problem500);
   });
 });
 

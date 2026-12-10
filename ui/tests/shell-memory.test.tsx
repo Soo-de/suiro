@@ -1,9 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { act, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { MemoryRouter, useLocation, type InitialEntry, type Location } from "react-router";
+import { AppProviders } from "../src/app/providers";
+import { AppRoutes } from "../src/app/routes";
 import { describe, expect, it, vi } from "vitest";
 import { LAST_ENVIRONMENT_KEY as ROUTES_KEY } from "../src/app/routes";
 import { forgetEnvironment, LAST_ENVIRONMENT_KEY, readLastEnvironment, rememberEnvironment } from "../src/shell/last-environment";
-import { advance, fakeClock, fixture, hold, nav, problem500, renderPage, until, where } from "./environments-helpers";
+import { advance, fakeClock, fixture, hold, nav, problem500, renderPage, testQueryClient, until, where } from "./environments-helpers";
 import {
   testOverviewButton,
   testOverviewH1,
@@ -177,6 +180,41 @@ describe("missing environment", () => {
     expectMissingShell();
     expect(where()).toBe("/e/qa-old");
     expect(stored()).toBeNull();
+  });
+
+  it("reloading an entry reached from / is a direct link: no longer registered, no redirect", async () => {
+    let at: Location | undefined;
+    function Capture() {
+      at = useLocation();
+      return null;
+    }
+    const mount = (entry: InitialEntry) =>
+      render(
+        <AppProviders queryClient={testQueryClient()}>
+          <MemoryRouter initialEntries={[entry]}>
+            <AppRoutes />
+            <Capture />
+          </MemoryRouter>
+        </AppProviders>,
+      );
+    localStorage.setItem(LAST_ENVIRONMENT_KEY, "kinds");
+    const first = mount("/");
+    await until(() => testOverviewButton("Environment kinds"));
+    await until(() => testOverviewH1("Overview"));
+    await until(() => expect(api.listCalls()).toBeGreaterThan(0));
+    await until(() => screen.getByText("Partial"));
+    expect(at?.pathname).toBe("/e/kinds");
+    const entry = at!;
+    first.unmount();
+    api.setList(withoutEnv("kinds"));
+    mount(entry);
+    await until(() => testOverviewH1(REMOVED));
+    expectMissingShell();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(at?.pathname).toBe("/e/kinds");
+    expect(screen.queryByRole("heading", { level: 1, name: "Environments" })).toBeNull();
   });
 
   it("comes back to the Overview when a later poll lists it again", async () => {
