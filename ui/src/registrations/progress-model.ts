@@ -22,6 +22,12 @@ export type SourceRow = {
 
 export type Progress = {
   steps: { id: StepId; state: StepState; notes: string[] }[];
+  /** The environment is in the last successful environment list. */
+  listed: boolean;
+  /** The instant every time in the notes was formatted against. */
+  now: Date;
+  /** The latest list request failed while earlier list data is still shown. */
+  stale: boolean;
   finished: boolean;
   late: boolean;
   result?: { id: number; status: AnalysisStatus; createdAt: string };
@@ -132,6 +138,9 @@ export function progressOf(input: Input): Progress {
   const rows = rowsOf(input, listed);
   const base = {
     rows,
+    listed,
+    now: input.now,
+    stale: input.listError !== undefined && input.list !== undefined,
     finished: false,
     late: false,
     ...(items && listed && { applications: items.length }),

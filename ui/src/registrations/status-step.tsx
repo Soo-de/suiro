@@ -1,7 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { describeError } from "../api/errors";
-import { environmentsQuery } from "../api/queries";
 import { DashedIcon, FailedIcon, PartialIcon } from "../components/icons";
 import { formatWhen } from "../lib/time";
 import { SuccessIcon } from "./icons";
@@ -10,7 +8,7 @@ import { removePendingRegistrations, usePendingRegistrations } from "./pending";
 import { entryValues, followOf } from "./pending-entry";
 import { ProgressSteps } from "./progress";
 import type { SourceRow } from "./progress-model";
-import { useClock, useRegistrationProgress } from "./use-progress";
+import { useRegistrationProgress } from "./use-progress";
 import { normalize } from "./values";
 
 const NEXT_STEP = {
@@ -74,12 +72,8 @@ export function StatusStep(props: {
     ...(values && { follow: followOf(values) }),
     ...(since !== undefined && { since }),
   });
-  const list = useQuery(environmentsQuery());
-  const now = useClock(list.dataUpdatedAt);
-  const listed = list.data?.items.some((e) => e.name === environment) ?? false;
-  const { finished, late, listError, applications } = progress;
   // "Open environment" follows the environment list alone, whatever the sources answer.
-  const canOpen = listed;
+  const { finished, late, listError, applications, listed, now, stale } = progress;
   const isNew = values ? values.environmentMode === "new" : !listed;
 
   function dismiss() {
@@ -98,7 +92,7 @@ export function StatusStep(props: {
         {listError && (
           <div className="reg-note reg-note-warning" role="status">
             <PartialIcon />
-            <span>{`${describeError(listError)}${list.data ? " The progress may be out of date." : ""}`}</span>
+            <span>{`${describeError(listError)}${stale ? " The progress may be out of date." : ""}`}</span>
           </div>
         )}
         {finished ? (
@@ -125,7 +119,7 @@ export function StatusStep(props: {
             <span>Taking longer than expected. The file may have been rejected; check the pull request and the server log.</span>
           </div>
         )}
-        <ProgressSteps progress={progress} now={now} />
+        <ProgressSteps progress={progress} />
         {progress.rows.length > 0 && (
           <ul className="reg-sources" aria-label="Sources">
             {progress.rows.map((row) => (
@@ -151,12 +145,12 @@ export function StatusStep(props: {
             Dismiss
           </button>
         )}
-        {!(finished && canOpen) && (
+        {!(finished && listed) && (
           <button type="button" className="reg-button" onClick={props.onClose}>
             Close
           </button>
         )}
-        {canOpen && (
+        {listed && (
           <button type="button" className="reg-button reg-primary" onClick={props.onOpen}>
             Open environment
           </button>

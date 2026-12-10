@@ -7,7 +7,7 @@ import { progressOf, type FollowedApplication, type Progress } from "./progress-
 const CLOCK_TICK_MS = 30_000;
 
 /** The current time, refreshed every 30 s; never older than `atLeast`. */
-export function useClock(atLeast = 0): Date {
+function useClock(atLeast = 0): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), CLOCK_TICK_MS);
