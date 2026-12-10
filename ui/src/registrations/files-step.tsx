@@ -105,7 +105,7 @@ export function FilesStep(props: {
             prepares the files, so every change goes through a pull request.
           </p>
         </div>
-        <p className="reg-instruction">
+        <p>
           {isNew
             ? "Add both files under the registrations folder of the Suiro configuration repository and open a pull request. After the merge, the environment appears in the list within about 10 seconds."
             : `Add the file under the registrations folder of the Suiro configuration repository and open a pull request. After the merge, the application appears in ${environment} within about 10 seconds.`}{" "}
