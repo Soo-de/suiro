@@ -42,6 +42,19 @@ function PartialStrip({ data }: { data: AnalysisSummary }) {
   );
 }
 
+/** The decision-16 strip: which analysis failed and when, its cause (empty while loading), then `closing`. */
+function FailedStrip(props: { which: "first" | "latest"; when: string; cause: string; closing: string }) {
+  const { which, when, cause, closing } = props;
+  return (
+    <Strip tone="failed">
+      <span>
+        <strong>{`The ${which} analysis failed · ${when}.`}</strong> {cause && `${cause} `}
+        {closing}
+      </span>
+    </Strip>
+  );
+}
+
 /**
  * What the reader must know before trusting the page: first that the latest analysis failed, then at most one
  * thing about the shown result (`data`, once loaded).
@@ -53,28 +66,26 @@ export function Strips(props: {
   now: Date;
 }) {
   const { status, data, attempt, now } = props;
-  const cause = attemptCause(attempt);
   let failure: ReactNode = null;
   if (status.kind === "failed-first") {
     failure = (
-      <Strip tone="failed">
-        <span>
-          <strong>{`The first analysis failed · ${formatWhen(status.attempt.createdAt, now)}.`}</strong>{" "}
-          {cause && `${cause} `}There is no result to show yet.
-        </span>
-      </Strip>
+      <FailedStrip
+        which="first"
+        when={formatWhen(status.attempt.createdAt, now)}
+        cause={attemptCause(attempt)}
+        closing="There is no result to show yet."
+      />
     );
   } else if (status.kind === "failed-older") {
     const commit = data && commitOf(data);
     const shown = `${formatWhen(status.baseline.createdAt, now)}${commit ? ` (commit ${commit})` : ""}`;
     failure = (
-      <Strip tone="failed">
-        <span>
-          <strong>{`The latest analysis failed · ${formatWhen(status.attempt.createdAt, now)}.`}</strong>{" "}
-          {cause && `${cause} `}
-          {`Showing the result from ${shown}. Changes since then have not been checked.`}
-        </span>
-      </Strip>
+      <FailedStrip
+        which="latest"
+        when={formatWhen(status.attempt.createdAt, now)}
+        cause={attemptCause(attempt)}
+        closing={`Showing the result from ${shown}. Changes since then have not been checked.`}
+      />
     );
   }
   let result: ReactNode = null;
