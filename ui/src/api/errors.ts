@@ -8,3 +8,10 @@ export function isApiError(e: unknown): e is ApiError {
   const { kind, status } = e as { kind?: unknown; status?: unknown };
   return kind === "unreachable" || (kind === "http" && typeof status === "number");
 }
+
+/** One sentence for a failed request; anything that is not an HTTP answer reads as unreachable. */
+export function describeError(e: unknown): string {
+  return isApiError(e) && e.kind === "http"
+    ? `The Suiro server returned an error (HTTP ${e.status}).`
+    : "Can't reach the Suiro server.";
+}

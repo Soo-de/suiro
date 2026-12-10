@@ -1,13 +1,13 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isApiError } from "../../api/errors";
+import { describeError } from "../../api/errors";
 import { usePermissions } from "../../app/permissions";
 import { analysisKey, analysisQuery, environmentsQuery } from "../../api/queries";
 import type { AnalysisSummary } from "../../api/types";
-import { formatClock, formatWhen } from "../../lib/time";
+import { formatSince } from "../../lib/time";
 import { removePendingRegistrations, usePendingRegistrations } from "../../registrations/pending";
 import { EnvironmentRow } from "./environment-row";
-import { ClearIcon, RefreshIcon, SearchIcon } from "./icons";
+import { ClearIcon, RefreshIcon, SearchIcon } from "../../components/icons";
 import {
   FILTERS,
   environmentRow,
@@ -46,17 +46,8 @@ function useNow(): Date {
   return now;
 }
 
-function updatedText(at: number, now: Date): string {
-  const d = new Date(at);
-  const when = formatWhen(d.toISOString(), now);
-  return `Updated ${when.startsWith("today ") ? formatClock(d) : when}`;
-}
-
 function errorMessage(error: unknown, hasData: boolean): string {
-  const base =
-    isApiError(error) && error.kind === "http"
-      ? `The Suiro server returned an error (HTTP ${error.status}).`
-      : "Can't reach the Suiro server.";
+  const base = describeError(error);
   return hasData ? `${base} The list may be out of date.` : base;
 }
 
@@ -215,7 +206,7 @@ export function EnvironmentsPage() {
             </div>
             {shown && (
               <div className="env-footer">
-                <span className="env-updated">{updatedText(list.dataUpdatedAt, now)}</span>
+                <span className="env-updated">{`Updated ${formatSince(list.dataUpdatedAt, now)}`}</span>
                 <button type="button" className="env-refresh" onClick={() => void reload(true)}>
                   <RefreshIcon />
                   Refresh

@@ -30,3 +30,9 @@ export function formatWhen(iso: string, now: Date): string {
   const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
   return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`;
 }
+
+/** Like formatWhen for an epoch time, except that a time of today reads as the clock alone ("09:14"). */
+export function formatSince(at: number, now: Date): string {
+  const d = new Date(at);
+  return dayNumber(d) === dayNumber(now) ? formatClock(d) : formatWhen(d.toISOString(), now);
+}

@@ -1,4 +1,16 @@
-import type { AnalysisRef, AnalysisSummary, Environment } from "../../api/types";
+import type { AnalysisSummary, Environment } from "../../api/types";
+import {
+  classify,
+  countsOf,
+  layersOf,
+  matchesName,
+  statusLabel,
+  statusTime,
+  totalOf,
+  type Counts,
+  type LayersCell,
+  type StatusKind,
+} from "../../lib/status";
 import { formatWhen } from "../../lib/time";
 import { WAITING_HINT_AFTER_MS, type PendingRegistration } from "../../registrations/pending";
 
@@ -21,15 +33,9 @@ export function parseFilter(value: string | null): Filter {
   return value === "attention" || value === "failed" || value === "waiting" ? value : "all";
 }
 
-export type Kind = "waiting" | "reading" | "failed-first" | "failed-older" | "partial" | "done" | "other";
+export type Kind = "waiting" | StatusKind;
 
-export type Counts = { allow: number; deny: number; placement: number; unknown: number };
-
-export type LayersCell =
-  | { kind: "skeleton" }
-  | { kind: "none-yet" }
-  | { kind: "unknown" }
-  | { kind: "known"; kubernetes: boolean; aws: boolean };
+export type { Counts, LayersCell };
 
 export type PathsCell =
   | { kind: "skeleton" }
@@ -65,42 +71,6 @@ export const isWaiting = (row: Row) => row.kind === "waiting";
 export const HINT_TEXT =
   "Taking longer than expected. The file may have been rejected; check the server log or the pull request.";
 
-/** The D1 kind of a listed environment, with the analysis refs that kind guarantees. */
-type Classified =
-  | { kind: "reading" }
-  | { kind: "failed-first"; attempt: AnalysisRef }
-  | { kind: "failed-older"; attempt: AnalysisRef; baseline: AnalysisRef }
-  | { kind: "partial" | "done" | "other"; baseline: AnalysisRef };
-
-function classify(env: Environment): Classified {
-  const { baseline, latestAttempt } = env;
-  if (latestAttempt?.status === "failed") {
-    return baseline
-      ? { kind: "failed-older", attempt: latestAttempt, baseline }
-      : { kind: "failed-first", attempt: latestAttempt };
-  }
-  if (!baseline) return { kind: "reading" };
-  const kind = baseline.status === "partial" ? "partial" : baseline.status === "done" ? "done" : "other";
-  return { kind, baseline };
-}
-
-function layersOf(data: AnalysisSummary): LayersCell {
-  const kubernetes = data.endpoints.some((e) => e.kind === "workload");
-  const aws = !data.unexamined.includes("aws-layer");
-  return kubernetes || aws ? { kind: "known", kubernetes, aws } : { kind: "unknown" };
-}
-
-function countsOf(data: AnalysisSummary): Counts {
-  const c: Counts = { allow: 0, deny: 0, placement: 0, unknown: 0 };
-  for (const e of data.edges) {
-    c.allow += e.verdicts.allow;
-    c.deny += e.verdicts.deny;
-    c.placement += e.verdicts.placement;
-    c.unknown += e.verdicts.unknown;
-  }
-  return c;
-}
-
 /** A row for a pending registration whose environment the server's list does not contain. */
 export function waitingRow(entry: PendingRegistration, now: Date): Row {
   const overdue = now.getTime() - new Date(entry.createdAt).getTime() >= WAITING_HINT_AFTER_MS;
@@ -121,12 +91,11 @@ export function waitingRow(entry: PendingRegistration, now: Date): Row {
 /** One row of the list; `summary` is the state of the baseline's summary request, if there is a baseline. */
 export function environmentRow(env: Environment, summary: SummaryState | undefined, now: Date): Row {
   const c = classify(env);
-  const base = { name: env.name, kind: c.kind, couldNotLoad: false };
+  const base = { name: env.name, kind: c.kind, label: statusLabel(c), time: statusTime(c), couldNotLoad: false };
 
   if (c.kind === "reading") {
     return {
       ...base,
-      label: "Reading sources",
       attention: false,
       layers: { kind: "none-yet" },
       paths: { kind: "text", text: "No result yet." },
@@ -136,8 +105,6 @@ export function environmentRow(env: Environment, summary: SummaryState | undefin
   if (c.kind === "failed-first") {
     return {
       ...base,
-      label: "Failed",
-      time: c.attempt.createdAt,
       attention: true,
       layers: { kind: "none-yet" },
       paths: { kind: "text", text: "No result" },
@@ -150,8 +117,6 @@ export function environmentRow(env: Environment, summary: SummaryState | undefin
   if (c.kind === "failed-older") {
     return {
       ...base,
-      label: "Failed",
-      time: c.attempt.createdAt,
       attention: true,
       layers,
       paths: { kind: "text", text: `Last result from ${formatWhen(c.baseline.createdAt, now)}` },
@@ -159,8 +124,7 @@ export function environmentRow(env: Environment, summary: SummaryState | undefin
     };
   }
 
-  const label = c.kind === "partial" ? "Partial" : c.kind === "done" ? "Done" : c.baseline.status;
-  const common = { ...base, label, time: c.baseline.createdAt, layers };
+  const common = { ...base, layers };
   if (sum.status === "pending") {
     return { ...common, attention: c.kind === "partial", paths: { kind: "skeleton" }, findings: { kind: "skeleton" } };
   }
@@ -174,12 +138,11 @@ export function environmentRow(env: Environment, summary: SummaryState | undefin
     };
   }
   const counts = countsOf(sum.data);
-  const total = counts.allow + counts.deny + counts.placement + counts.unknown;
   const n = sum.data.findings.length;
   return {
     ...common,
     attention: c.kind === "partial" || (c.kind === "done" && n > 0),
-    paths: total === 0 ? { kind: "text", text: "No paths" } : { kind: "bar", counts },
+    paths: totalOf(counts) === 0 ? { kind: "text", text: "No paths" } : { kind: "bar", counts },
     findings: { kind: "count", count: n },
   };
 }
@@ -198,8 +161,7 @@ export function matchesFilter(row: Row, filter: Filter): boolean {
 }
 
 export function matchesQuery(row: Row, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  return q === "" || row.name.toLowerCase().includes(q);
+  return matchesName(row.name, query);
 }
 
 /** Why the card shows no row although rows exist: a search, or a filter without a search. */

@@ -1,0 +1,38 @@
+.ui-logo-paper {
+  fill: var(--brand-paper);
+}
+
+.ui-logo-paper-current {
+  fill: currentcolor;
+}
+
+.ui-logo-red {
+  fill: var(--brand-red);
+}
+
+.ui-gate {
+  flex: none;
+  display: block;
+  margin: 0 3px;
+  color: var(--brand-red);
+}
+
+.ui-icon {
+  flex: none;
+}
+
+.ui-icon-done {
+  color: var(--muted);
+}
+
+.ui-icon-partial {
+  color: var(--status-placement);
+}
+
+.ui-icon-failed {
+  color: var(--status-deny);
+}
+
+.ui-icon-dashed {
+  color: var(--status-unknown);
+}

@@ -1,10 +1,10 @@
-import { Logo } from "./icons";
+import { Logo } from "../../components/icons";
 
 /** The brand column: logo, wordmark and tagline. It carries no version: nothing readable gives one. */
 export function Sidebar() {
   return (
     <>
-      <Logo />
+      <Logo className="env-logo" size={200} />
       <div className="env-sidebar">
         <div className="env-wordmark">
           <span className="env-wordmark-latin">suiro</span>
