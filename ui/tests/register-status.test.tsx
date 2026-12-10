@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { AppProviders } from "../src/app/providers";
 import { formatWhen } from "../src/lib/time";
 import { RegistrationProgress } from "../src/registrations/progress";
-import { advance, fakeClock, fixture, pend, problem500, renderPage, testQueryClient, until, where } from "./environments-helpers";
+import { advance, fakeClock, fixture, hold, pend, problem500, renderPage, testQueryClient, until, where } from "./environments-helpers";
 import * as h from "./register-helpers";
 
 const api = h.testRegSetup();
@@ -99,6 +99,41 @@ describe("status step", () => {
     await until(() => expect(api.sourceCalls()).toBeGreaterThan(0));
     await progressHas(WAITING);
     await h.testRegHas("Not read yet");
+  });
+
+  it("D18: sources not found, environment listed: Open environment is offered", async () => {
+    api.setList(fixture("environments-no-analysis"));
+    await open();
+    await until(() => expect(api.sourceCalls()).toBeGreaterThan(0));
+    await progressHas(WAITING);
+    await until(() => expect(control("Open environment")).not.toBeNull());
+    expect(control("Close")).not.toBeNull();
+  });
+
+  it("D18: sources not found, environment not listed: no Open environment", async () => {
+    api.setList(fixture("environments-empty"));
+    await open(asNew);
+    await until(() => expect(api.log.filter((u) => u.endsWith("/environments")).length).toBeGreaterThan(0));
+    await progressHas(WAITING);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(control("Open environment")).toBeNull();
+    expect(control("Close")).not.toBeNull();
+  });
+
+  it("M22: no late note while the first sources request is pending; it shows once sources answer without the app", async () => {
+    api.setList(fixture("environments-no-analysis"));
+    const held = hold();
+    api.sources.set(ENV, held.reply);
+    pend({ environment: ENV, createdAt: ago(11 * MIN), values: h.testRegStore });
+    await open(h.testRegStore, { addedAt: ago(11 * MIN) });
+    await until(() => expect(api.sourceCalls()).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(document.body.textContent).not.toContain("Taking longer than expected");
+    expect(control("Dismiss")).toBeNull();
+    held.release({ body: fixture("sources-cluster-namespaces-empty") });
+    await progressHas(`${ENV} is listed; waiting for the server to list ${APP}.`);
+    await until(() => h.testRegNote(LATE));
+    expect(control("Dismiss")).not.toBeNull();
   });
 
   it("M26: connecting: reading", async () => {
