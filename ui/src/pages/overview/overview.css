@@ -205,6 +205,29 @@
   list-style: none;
 }
 
+.ov-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid;
+  border-radius: 6px;
+}
+
+.ov-strip .ui-icon {
+  margin-top: 2px;
+}
+
+.ov-strip-failed {
+  background: color-mix(in srgb, var(--status-deny) 8%, var(--surface));
+  border-color: var(--status-deny);
+}
+
+.ov-strip-partial {
+  background: color-mix(in srgb, var(--status-placement) 8%, var(--surface));
+  border-color: var(--status-placement);
+}
+
 .ov .ov-button {
   height: 28px;
   padding: 0 10px;

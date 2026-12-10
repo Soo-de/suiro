@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isApiError } from "../../api/errors";
-import type { AnalysisSummary, Finding, RegisteredSource } from "../../api/types";
+import type { AnalysisRef, AnalysisSummary, Finding, RegisteredSource } from "../../api/types";
 
 /** The second line of the page's load error card. */
 export function loadErrorText(error: unknown): string {
@@ -40,6 +40,33 @@ export function commitOf(data: AnalysisSummary): string | undefined {
   const revisions = new Set(data.inputs.map((i) => i.revision).filter(Boolean));
   const [only] = revisions;
   return revisions.size === 1 && only ? shortSha(only) : undefined;
+}
+
+/** Sources were read, yet no workload came out of any of them. */
+export function hasNoWorkloads(data: AnalysisSummary): boolean {
+  return data.inputs.length > 0 && !data.endpoints.some((e) => e.kind === "workload");
+}
+
+const NOTICE_MS = 10_000;
+
+/**
+ * The time of an analysis that arrived during this visit, for 10 s after it did. `baseline` is undefined while
+ * the environment is unknown and null while it has no analysis; the first value seen is not news.
+ */
+export function useArrivedAnalysis(baseline: AnalysisRef | null | undefined): string | undefined {
+  const id = baseline === undefined ? undefined : (baseline?.id ?? null);
+  const [seen, setSeen] = useState(id);
+  const [arrived, setArrived] = useState<AnalysisRef>();
+  if (id !== undefined && id !== seen) {
+    setSeen(id);
+    if (seen !== undefined && baseline) setArrived(baseline);
+  }
+  useEffect(() => {
+    if (!arrived) return;
+    const timer = setTimeout(() => setArrived(undefined), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [arrived]);
+  return arrived?.createdAt;
 }
 
 type Label = { text: string; note?: string };
