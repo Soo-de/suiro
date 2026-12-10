@@ -153,6 +153,25 @@ describe("selector", () => {
     expect(back).not.toHaveFocus();
   });
 
+  it("choosing the environment already shown closes the menu, and coming Back later does not focus the button", async () => {
+    const { u, button } = await openListed();
+    await u.click(items(button)[2]!);
+    expect(where()).toBe("/e/kinds");
+    const chosen = await until(() => testOverviewButton("Environment kinds"));
+    expectClosed(chosen);
+    await until(() => expect(chosen).toHaveFocus());
+    await u.click(screen.getByRole("link", { name: "Suiro, all environments" }));
+    await until(() => testOverviewH1("Environments"));
+    await act(async () => nav.go(-1));
+    expect(where()).toBe("/e/kinds");
+    const back = await until(() => testOverviewButton("Environment kinds"));
+    await until(() => testOverviewH2("Result"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    expect(back).not.toHaveFocus();
+  });
+
   it("stays open with its filter and focus when the list answers after a resumed arrival", async () => {
     localStorage.setItem(LAST_ENVIRONMENT_KEY, "kinds");
     const h = hold();
