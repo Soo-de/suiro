@@ -1,7 +1,7 @@
 .ov {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .ov-title {
@@ -20,7 +20,7 @@
 }
 
 .ov h2 {
-  margin: 8px 0 0;
+  margin: 0;
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
@@ -31,7 +31,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
-  margin-top: 8px;
+  margin-top: 0;
 }
 
 .ov .ov-section-title h2 {
