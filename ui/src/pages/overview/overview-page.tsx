@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
 import { describeError } from "../../api/errors";
 import { analysisQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
+import { FailedIcon } from "../../components/icons";
 import { classify, layersOf, type LayersCell } from "../../lib/status";
 import { formatSince, formatWhen } from "../../lib/time";
 import { useLoadError } from "../../lib/use-load-error";
@@ -19,11 +20,14 @@ import "./overview.css";
 function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <div className="ov-card ov-error" role="alert">
-      <p className="ov-error-title">Could not load this analysis.</p>
-      <p className="ov-muted">{loadErrorText(error)}</p>
-      <button type="button" className="ov-button" onClick={onRetry}>
-        Retry
-      </button>
+      <FailedIcon className="ov-error-icon" />
+      <div className="ov-error-body">
+        <p className="ov-error-title">Could not load this analysis.</p>
+        <p className="ov-muted">{loadErrorText(error)}</p>
+        <button type="button" className="ov-button" onClick={onRetry}>
+          Retry
+        </button>
+      </div>
     </div>
   );
 }
