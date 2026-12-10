@@ -22,10 +22,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   box-sizing: border-box;
   min-height: 48px;
-  padding: 4px 16px;
+  padding: 0 16px;
   background: var(--bar);
   color: var(--on-bar);
 }
@@ -33,9 +33,8 @@
 .shell-brand {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--on-bar);
-  font: 700 20px/28px var(--font-display);
   text-decoration: none;
 }
 
@@ -45,13 +44,18 @@
   gap: 8px;
 }
 
+.shell-wordmark-latin {
+  font: 700 18px/1 var(--font-display);
+}
+
 .shell-wordmark-bar {
-  font: 400 14px/1 var(--font-sans);
-  color: color-mix(in srgb, var(--on-bar) 62%, var(--bar));
+  font: 400 13px/1 var(--font-sans);
+  color: inherit;
+  opacity: 0.6;
 }
 
 .shell-wordmark-jp {
-  font: 600 14px/1 var(--font-jp);
+  font: 600 13px/1 var(--font-jp);
 }
 
 .shell-brand:hover {

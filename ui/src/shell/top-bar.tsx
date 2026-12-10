@@ -19,7 +19,7 @@ export function TopBar({ name, list }: { name: string | undefined; list: UseQuer
   return (
     <header className="shell-bar">
       <Link className="shell-brand" to="/environments" aria-label="Suiro, all environments">
-        <Logo size={32} />
+        <Logo size={24} />
         <span className="shell-wordmark" aria-hidden="true">
           <span className="shell-wordmark-latin">suiro</span>
           <span className="shell-wordmark-bar">│</span>
