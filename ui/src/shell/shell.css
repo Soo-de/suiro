@@ -20,7 +20,7 @@
 
 .shell-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
   gap: 8px;
   box-sizing: border-box;
@@ -32,6 +32,7 @@
 
 .shell-brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   height: 32px;
@@ -78,14 +79,30 @@
   background: var(--shell-box-bg);
   border: 1px solid var(--shell-box-line);
   border-radius: 4px;
+  white-space: nowrap;
+}
+
+.shell-register {
+  flex: none;
+}
+
+/* The selector is what gives way in a tight bar: its environment name is cut, its label stays. */
+.shell-select {
+  max-width: 100%;
+}
+
+.shell-select > svg {
+  flex: none;
 }
 
 .shell-select-label {
+  flex: none;
   color: color-mix(in srgb, var(--on-bar) 62%, var(--bar));
 }
 
 .shell-select-name {
   font-weight: 500;
+  min-width: 0;
   max-width: 280px;
   overflow: hidden;
   white-space: nowrap;
@@ -245,6 +262,7 @@
 
 .shell-selector {
   position: relative;
+  min-width: 0;
 }
 
 .shell-menu {
@@ -337,4 +355,62 @@
   align-items: center;
   gap: 4px;
   font-weight: 400;
+}
+
+@media (width < 700px) {
+  .shell-bar {
+    padding: 0 8px;
+  }
+
+  .shell-register {
+    padding: 0 6px;
+  }
+
+  .shell-register-label {
+    display: none;
+  }
+}
+
+@media (width < 480px) {
+  .shell-wordmark-bar,
+  .shell-wordmark-jp {
+    display: none;
+  }
+}
+
+/* The side nav becomes a strip under the top bar, and the page gets the full width. */
+@media (width < 900px) {
+  .shell-body {
+    flex-direction: column;
+  }
+
+  .shell-side {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    width: auto;
+    padding: 6px 12px;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    container: shell-strip / inline-size;
+  }
+
+  .shell-nav-meta {
+    margin-top: 0;
+    margin-left: auto;
+    padding-top: 0;
+  }
+
+  .shell-main {
+    min-height: 0;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+
+@container shell-strip (width < 260px) {
+  .shell-nav-meta .app-version {
+    display: none;
+  }
 }
