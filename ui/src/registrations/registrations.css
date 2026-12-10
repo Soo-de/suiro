@@ -13,7 +13,7 @@
 .reg-scrim {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--text) 40%, transparent);
+  background: color-mix(in srgb, var(--bar) 45%, transparent);
 }
 
 .reg-panel {
@@ -26,6 +26,7 @@
   background: var(--surface);
   color: var(--text);
   border-left: 1px solid var(--line);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--bar) 22%, transparent);
   font: 13px/20px var(--font-sans);
 }
 
@@ -44,9 +45,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   gap: 12px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--line);
+  height: 56px;
+  padding: 0 12px 0 24px;
 }
 
 .reg-header h2 {
@@ -71,9 +73,11 @@
 
 .reg-steps {
   display: flex;
-  gap: 24px;
+  flex: none;
+  align-items: center;
+  gap: 12px;
   margin: 0;
-  padding: 12px 24px;
+  padding: 0 24px 16px;
   border-bottom: 1px solid var(--line);
   list-style: none;
 }
@@ -88,6 +92,19 @@
 /* Steps not reached yet; the current and the done steps set their own color. */
 .reg-steps li {
   color: var(--muted);
+}
+
+/* The connector between two steps belongs to the step before it. */
+.reg-steps li:not(:last-child) {
+  flex: 1;
+}
+
+.reg-steps li:not(:last-child)::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 4px;
+  background: var(--line);
 }
 
 .reg-panel .reg-steps button {
@@ -106,36 +123,46 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 20px;
   height: 20px;
   border: 1px solid var(--line);
   border-radius: 50%;
   font-size: 12px;
+  line-height: 16px;
+}
+
+.reg-steps button .reg-step-mark {
+  border-color: var(--muted);
 }
 
 .reg-steps li[aria-current="step"] .reg-step-mark {
   background: var(--text);
   border-color: var(--text);
-  color: var(--surface);
+  color: var(--bg);
 }
 
 .reg-body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   min-height: 0;
   overflow-y: auto;
+  box-sizing: border-box;
   padding: 20px 24px;
 }
 
 .reg-footer {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 64px;
   margin-top: auto;
-  padding: 12px 24px;
+  padding: 0 24px;
   border-top: 1px solid var(--line);
 }
 
@@ -146,7 +173,7 @@
 .reg-panel .reg-button {
   height: 32px;
   padding: 0 14px;
-  background: var(--surface);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 4px;
 }
@@ -154,13 +181,15 @@
 .reg-panel .reg-primary {
   background: var(--text);
   border-color: var(--text);
-  color: var(--surface);
-  font-weight: 600;
+  color: var(--bg);
+  font-weight: 500;
 }
 
-.reg-panel button:disabled {
-  opacity: 0.5;
-  cursor: default;
+.reg-panel .reg-primary:disabled {
+  background: var(--raised);
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 .reg-icon-success {
@@ -407,13 +436,13 @@
   list-style: none;
 }
 
-.reg-sources li {
+.reg-source {
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
-.reg-sources li:last-child {
+.reg-source:last-child {
   border-bottom: 0;
 }
 

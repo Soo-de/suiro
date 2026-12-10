@@ -123,7 +123,7 @@ export function StatusStep(props: {
         {progress.rows.length > 0 && (
           <ul className="reg-sources" aria-label="Sources">
             {progress.rows.map((row) => (
-              <li key={row.id}>
+              <li key={row.id} className="reg-source">
                 <div className="reg-source-name">{row.id}</div>
                 <div className="reg-mono reg-muted">{`${row.repoURL} · ${row.path || "."} · ${row.targetRevision}`}</div>
                 <SourceStatus row={row} now={now} />
