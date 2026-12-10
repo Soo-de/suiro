@@ -137,13 +137,13 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 48px 24px;
+  padding: 0 24px 8vh;
   text-align: center;
 }
 
 .shell-missing h1 {
   max-width: 640px;
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   font-size: 24px;
   line-height: 32px;
   font-weight: 600;
@@ -153,22 +153,38 @@
 .shell-missing p {
   margin: 0;
   color: var(--muted);
+  font-size: 14px;
 }
 
 .shell-missing-art {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  position: relative;
+  width: 96px;
+  height: 92px;
+}
+
+/* Centred on the 64 px torii box at x=16, y=0 of the 96x92 glyph. */
+.shell-missing-logo {
+  position: absolute;
+  top: calc(32px - 64px * 1.05 / 0.72 / 2);
+  left: calc(48px - 64px * 1.05 / 0.72 / 2);
+}
+
+.shell-missing-bars {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
 }
 
 .shell-missing-bar {
-  width: 120px;
-  border-top: 2px dashed var(--muted);
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
 }
 
 .shell-missing-bar-solid {
-  border-top-style: solid;
+  stroke-dasharray: none;
   opacity: 0.45;
 }
 
@@ -176,14 +192,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   box-sizing: border-box;
   min-width: 156px;
   height: 40px;
+  margin-top: 12px;
   padding: 0 16px;
   background: var(--action);
   border-radius: 4px;
   color: var(--on-action);
+  font-weight: 500;
   text-decoration: none;
 }
 
