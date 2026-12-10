@@ -83,6 +83,10 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Steps not reached yet; the current and the done steps set their own color. */
+.reg-steps li {
   color: var(--muted);
 }
 
@@ -323,7 +327,6 @@
 
 .reg-how p,
 .reg-card p,
-.reg-instruction,
 .reg-body > p {
   margin: 0;
 }
