@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router";
 import { environmentsQuery } from "../api/queries";
 import { usePermissions } from "../app/permissions";
@@ -74,25 +74,6 @@ function preselectedValues(values: RegisterValues, environment: string, names: s
   return { ...values, environmentMode: "existing", existingEnvironment: names.includes(environment) ? environment : "" };
 }
 
-/** Remembers what was last used outside the panel, to give it the focus back after closing. */
-function useOpener(open: boolean) {
-  const opener = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (open) return;
-    const remember = (e: Event) => {
-      const el = (e.target as Element | null)?.closest?.<HTMLElement>("a, button, input, [tabindex]");
-      if (el) opener.current = el;
-    };
-    document.addEventListener("focusin", remember, true);
-    document.addEventListener("click", remember, true);
-    return () => {
-      document.removeEventListener("focusin", remember, true);
-      document.removeEventListener("click", remember, true);
-    };
-  }, [open]);
-  return opener;
-}
-
 /** The register panel, opened and stepped by the URL. It renders nothing while closed and never writes to the server. */
 export function RegisterPanel() {
   const open = useRegisterPanelOpen();
@@ -115,13 +96,17 @@ export function RegisterPanel() {
   });
   const go = (to: RegisterStep, env?: string) =>
     void navigate(search({ step: to, ...(env !== undefined && { environment: env }) }));
-  const close = () => void navigate(search(null));
+  const close = useCallback(
+    () => void navigate({ pathname, search: registerSearch(params, null) }),
+    [navigate, pathname, params],
+  );
 
   // An unknown step, an unreachable one or a missing environment is corrected without a history entry.
   const correct = open && (url.step !== shown.step || (shown.step === "status" && url.environment === null));
+  const corrected = correct ? registerSearch(params, shown) : null;
   useEffect(() => {
-    if (correct) void navigate(search(shown), { replace: true });
-  });
+    if (corrected !== null) void navigate({ pathname, search: corrected }, { replace: true });
+  }, [corrected, navigate, pathname]);
 
   // On an environment's page that environment is preselected, once per environment.
   const preselect = step === "details" && pageEnvironment !== undefined && names !== undefined;
@@ -133,22 +118,28 @@ export function RegisterPanel() {
   // A status link opened in a fresh tab restores the form from the pending entry.
   const pending = usePendingRegistrations();
   const entry = step === "status" ? pending.find((p) => p.environment === environment) : undefined;
-  const restored = entry && isBlank(state.values) ? entryValues(entry) : undefined;
+  const restoreFrom = entry && isBlank(state.values) ? entry : undefined;
+  const restored = restoreFrom && entryValues(restoreFrom);
   useEffect(() => {
-    if (restored && environment !== undefined) {
-      update((s) => ({ ...s, values: restored, writtenEnvironment: environment }));
-    }
-  });
+    const values = restoreFrom && entryValues(restoreFrom);
+    if (values && environment !== undefined) update((s) => ({ ...s, values, writtenEnvironment: environment }));
+  }, [restoreFrom, environment, update]);
 
   const dialog = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const opener = useOpener(open);
+  // What had the focus when the panel opened gets it back after closing.
+  const opener = useRef<HTMLElement | null>(null);
   const previous = useRef<RegisterStep | null>(null);
   const leaving = useRef(false);
-  useEffect(() => {
+  // A layout effect, so the focus is read before the browser moves it out of the now inert page.
+  useLayoutEffect(() => {
     const before = previous.current;
     previous.current = step;
     if (step === before) return;
+    if (before === null) {
+      const active = document.activeElement;
+      opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    }
     if (step === null) {
       if (!leaving.current) {
         const target = opener.current?.isConnected
@@ -163,20 +154,16 @@ export function RegisterPanel() {
     } else {
       dialog.current?.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
     }
-  }, [step, opener]);
+  }, [step]);
 
-  const closeRef = useRef(close);
-  useEffect(() => {
-    closeRef.current = close;
-  });
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") closeRef.current();
+      if (e.key === "Escape") close();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, close]);
 
   const [generation, setGeneration] = useState(0);
   function startOver() {
