@@ -306,3 +306,125 @@
   line-height: 16px;
   color: var(--muted);
 }
+
+.reg-how h3,
+.reg-card h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.reg-how {
+  padding: 12px;
+  background: var(--raised);
+  border-radius: 4px;
+}
+
+.reg-how p,
+.reg-card p,
+.reg-instruction,
+.reg-body > p {
+  margin: 0;
+}
+
+.reg-file {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reg-file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reg-panel .reg-file-head .reg-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.reg-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.reg-file pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: 12px/18px var(--font-mono);
+}
+
+.reg-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.reg-muted {
+  color: var(--muted);
+}
+
+.reg-environment {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reg-card {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.reg-sources {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  list-style: none;
+}
+
+.reg-sources li {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.reg-sources li:last-child {
+  border-bottom: 0;
+}
+
+.reg-sources p {
+  margin: 2px 0 0;
+}
+
+.reg-source-name {
+  font-weight: 600;
+}
+
+.reg-source-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
