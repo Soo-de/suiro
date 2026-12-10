@@ -196,18 +196,21 @@
   color: var(--status-allow);
 }
 
+.reg-icon-done {
+  color: var(--muted);
+}
+
 .reg-icon-current {
-  color: var(--link);
+  color: var(--status-unknown);
 }
 
 .reg-icon-next {
-  color: var(--muted);
+  color: var(--line);
 }
 
 .reg-progress {
   display: flex;
   flex-direction: column;
-  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -216,15 +219,38 @@
 }
 
 .reg-progress-step {
-  display: flex;
-  gap: 10px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 12px;
+  padding-bottom: 16px;
 }
 
-.reg-progress-step > svg {
-  margin-top: 2px;
+.reg-progress-step:last-child {
+  padding-bottom: 0;
+}
+
+/* The rail between one step's icon and the next. */
+.reg-progress-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 4px;
+  left: 9.5px;
+  width: 1px;
+  background: var(--line);
+}
+
+.reg-progress-mark {
+  padding-top: 2px;
 }
 
 .reg-progress-title {
+  font-weight: 500;
+}
+
+.reg-progress-current .reg-progress-title,
+.reg-progress-warning .reg-progress-title {
   font-weight: 600;
 }
 
@@ -234,7 +260,9 @@
 }
 
 .reg-progress p {
-  margin: 2px 0 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -509,53 +537,91 @@
   color: var(--muted);
 }
 
+.reg-small {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.reg-strong {
+  font-weight: 500;
+}
+
+.reg-caption {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
 .reg-environment {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .reg-card {
   display: flex;
+  align-items: center;
   gap: 10px;
-  padding: 12px;
+  padding: 12px 14px;
+  background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   overflow-wrap: anywhere;
+}
+
+.reg-sources-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reg-sources-block .reg-caption {
+  font-weight: 500;
 }
 
 .reg-sources {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
   list-style: none;
 }
 
 .reg-source {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
   overflow-wrap: anywhere;
 }
 
-.reg-source:last-child {
-  border-bottom: 0;
+.reg-source p {
+  margin: 0;
 }
 
-.reg-sources p {
-  margin: 2px 0 0;
+.reg-source-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .reg-source-name {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
 }
 
 .reg-source-status {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
+  white-space: nowrap;
 }

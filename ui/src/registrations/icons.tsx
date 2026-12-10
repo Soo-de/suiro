@@ -28,9 +28,10 @@ export function InfoIcon() {
   );
 }
 
-export function SuccessIcon() {
+/** A check circle: muted by default, in the allow color only where it is the outcome. */
+export function SuccessIcon(props: { colored?: boolean }) {
   return (
-    <Icon className="reg-icon reg-icon-success">
+    <Icon className={props.colored ? "reg-icon reg-icon-success" : "reg-icon reg-icon-done"}>
       <circle cx="8" cy="8" r="5.5" />
       <path d="m5.6 8.2 1.7 1.7 3.1-3.6" />
     </Icon>
@@ -40,8 +41,7 @@ export function SuccessIcon() {
 export function CurrentIcon() {
   return (
     <Icon className="reg-icon reg-icon-current">
-      <circle cx="8" cy="8" r="5.5" />
-      <circle cx="8" cy="8" r="2" fill="currentColor" />
+      <circle cx="8" cy="8" r="5.5" strokeDasharray="2.6 2.6" />
     </Icon>
   );
 }

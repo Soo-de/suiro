@@ -33,7 +33,9 @@ export function ProgressSteps({ progress }: { progress: Progress }) {
     <ol className="reg-progress" aria-label="Progress">
       {progress.steps.map((step) => (
         <li key={step.id} className={`reg-progress-step reg-progress-${step.state}`}>
-          <StepIcon step={step} progress={progress} />
+          <span className="reg-progress-mark">
+            <StepIcon step={step} progress={progress} />
+          </span>
           <div>
             <div className="reg-progress-title">{TITLES[step.id]}</div>
             {step.notes.map((note) => (
