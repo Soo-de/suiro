@@ -31,10 +31,10 @@ function Shell({ name }: { name: string }) {
   if (env && !seen) setSeen(true);
 
   const listed = env !== undefined;
-  // A cached list may predate the environment's removal, so only a successful answer writes the memory.
+  // Remembered once a list answer names it; a failed request neither writes nor clears the memory.
   useEffect(() => {
-    if (listed && list.isSuccess) rememberEnvironment(name);
-  }, [listed, list.isSuccess, list.dataUpdatedAt, name]);
+    if (listed && readLastEnvironment() !== name) rememberEnvironment(name);
+  }, [listed, name]);
 
   // The browser keeps history state across a reload, which must behave like a direct link. So the mark is
   // dropped once the environment is known to exist.
