@@ -171,9 +171,35 @@
   border-top: 0;
 }
 
+/* Columns keep their minimum widths; a narrower table scrolls sideways (min-width: the minimums, gaps, padding). */
+.ov-table {
+  overflow-x: auto;
+}
+
 .ov-sources-row {
-  grid-template-columns: 160px minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(160px, 200px) minmax(240px, 1.5fr) minmax(220px, 1fr);
+  min-width: calc(160px + 240px + 220px + 2 * 12px + 2 * 16px);
   min-height: 56px;
+}
+
+/* One line per cell, and per line in a stacked cell: text past the column ends with "…". */
+.ov-table [role="cell"],
+.ov-table [role="columnheader"],
+.ov-table [role="cell"] > *,
+.ov-state > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ov-table .ov-name,
+.ov-table .ov-stack {
+  overflow-wrap: normal;
+}
+
+.ov-state > .ui-icon {
+  flex: none;
 }
 
 .ov-row-head {
@@ -220,10 +246,10 @@
 }
 
 .ov-findings-row {
-  grid-template-columns: 260px minmax(0, 1fr) 160px;
+  grid-template-columns: minmax(200px, 260px) minmax(240px, 1fr) minmax(140px, 160px);
+  min-width: calc(200px + 240px + 140px + 2 * 12px + 2 * 12px);
   min-height: 44px;
   padding: 4px 12px;
-  overflow-wrap: anywhere;
 }
 
 .ov-list {

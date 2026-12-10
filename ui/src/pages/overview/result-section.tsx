@@ -18,7 +18,7 @@ function Paths({ data }: { data: AnalysisSummary }) {
 function Kind({ finding }: { finding: Finding }) {
   const { text, note } = findingLabel(finding);
   return (
-    <span role="cell">
+    <span role="cell" title={note ? `${text} · ${note}` : text}>
       {text}
       {note && <span className="ov-muted">{` · ${note}`}</span>}
     </span>
@@ -33,7 +33,7 @@ function Findings({ findings }: { findings: Finding[] }) {
       {findings.length === 0 ? (
         <span className="ov-muted">No findings.</span>
       ) : (
-        <div className="ov-findings" role="table" aria-label="Findings">
+        <div className="ov-findings ov-table" role="table" aria-label="Findings">
           <div className="ov-row ov-findings-row ov-row-head" role="row">
             <span role="columnheader">Rule</span>
             <span role="columnheader">Subject</span>
@@ -42,10 +42,10 @@ function Findings({ findings }: { findings: Finding[] }) {
           {findings.slice(0, MAX_FINDINGS).map((f, i) => (
             // Rule and subject need not be unique, and the list of one analysis never reorders.
             <div key={i} className="ov-row ov-findings-row" role="row">
-              <span className="ov-mono" role="cell">
+              <span className="ov-mono" role="cell" title={f.rule}>
                 {f.rule}
               </span>
-              <span className="ov-mono" role="cell">
+              <span className="ov-mono" role="cell" title={f.subject}>
                 {f.subject}
               </span>
               <Kind finding={f} />

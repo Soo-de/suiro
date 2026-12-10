@@ -46,16 +46,21 @@ function State({ source, now }: { source: RegisteredSource; now: Date }) {
   }
   if (view === "not-read") {
     const next = nextStep(source.reason);
+    const cause = causeText(source.reason, source.message);
     return (
       <>
         <div className="ov-state">
           <FailedIcon />
-          <span>
+          <span title={`Not read · ${cause}`}>
             <span className="ov-strong">Not read</span>{" "}
-            <span className="ov-muted">{`· ${causeText(source.reason, source.message)}`}</span>
+            <span className="ov-muted">{`· ${cause}`}</span>
           </span>
         </div>
-        {next && <span className="ov-lb ov-state-note">{next}</span>}
+        {next && (
+          <span className="ov-lb ov-state-note" title={next}>
+            {next}
+          </span>
+        )}
         {(source.revision || source.readAt) && (
           <span className="ov-lb ov-state-note">
             {"Last read · "}
@@ -74,9 +79,17 @@ function State({ source, now }: { source: RegisteredSource; now: Date }) {
   );
 }
 
+function SourceLine({ text }: { text: string }) {
+  return (
+    <span className="ov-mono" title={text}>
+      {text}
+    </span>
+  );
+}
+
 function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
   return (
-    <div className="ov-card" role="table" aria-label="What was read">
+    <div className="ov-card ov-table" role="table" aria-label="What was read">
       <div className="ov-row ov-sources-row ov-row-head" role="row">
         <span role="columnheader">Application</span>
         <span role="columnheader">Source</span>
@@ -84,12 +97,14 @@ function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
       </div>
       {items.map((s) => (
         <div key={s.id} className="ov-row ov-sources-row" role="row">
-          <span className="ov-name" role="cell">
+          <span className="ov-name" role="cell" title={s.id}>
             {s.id}
           </span>
           <div className="ov-stack" role="cell">
-            <span className="ov-mono ov-muted">{s.repoURL}</span>
-            <span className="ov-mono">{`${s.path === "." ? "(root)" : s.path} · ${s.targetRevision}`}</span>
+            <span className="ov-mono ov-muted" title={s.repoURL}>
+              {s.repoURL}
+            </span>
+            <SourceLine text={`${s.path === "." ? "(root)" : s.path} · ${s.targetRevision}`} />
           </div>
           <div className="ov-stack" role="cell">
             <State source={s} now={now} />
