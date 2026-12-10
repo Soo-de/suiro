@@ -63,11 +63,21 @@ export function FilesStep(props: {
   const [copied, setCopied] = useState<ReadonlySet<string>>(new Set());
   const [announced, setAnnounced] = useState("");
 
-  // Only a new environment is pending: an existing one is already listed.
+  // Only a new environment is pending: an existing one is already listed. An entry written earlier under another
+  // name (a typo, or a switch to an existing environment) is removed so that nothing is left waiting for it.
   function writePending() {
-    if (!isNew) return;
     if (writtenEnvironment !== undefined && writtenEnvironment !== environment) {
       removePendingRegistrations([writtenEnvironment]);
+    }
+    if (!isNew) {
+      if (writtenEnvironment !== undefined) {
+        props.update((s) => {
+          const next = { ...s };
+          delete next.writtenEnvironment;
+          return next;
+        });
+      }
+      return;
     }
     addPendingRegistration(pendingEntry(values, new Date()));
     props.update((s) => ({ ...s, writtenEnvironment: environment }));
