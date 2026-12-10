@@ -1,17 +1,19 @@
 import { Logo } from "../../components/icons";
-import { ThemeSelect } from "../../components/theme-select";
+import { ModeToggle } from "../../components/mode-toggle";
+import { SettingsLink } from "../../components/settings-link";
 import { VersionLabel } from "../../components/version-label";
 
 function Meta({ className }: { className: string }) {
   return (
-    <div className={className}>
+    <div className={`app-meta ${className}`}>
       <VersionLabel />
-      <ThemeSelect />
+      <ModeToggle />
+      <SettingsLink />
     </div>
   );
 }
 
-/** The brand column: logo, wordmark and tagline centred, the version and theme select at its foot. */
+/** The brand column: logo, wordmark and tagline centred, the version and appearance buttons at its foot. */
 export function Sidebar() {
   return (
     <div className="env-sidebar">

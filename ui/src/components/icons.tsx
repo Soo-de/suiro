@@ -231,3 +231,29 @@ export function RefreshIcon() {
     </Icon>
   );
 }
+
+export function SunIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="2.75" />
+      <path d="M8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06" />
+    </Icon>
+  );
+}
+
+export function MoonIcon() {
+  return (
+    <Icon>
+      <path d="M13.5 9.5A5.75 5.75 0 0 1 6.5 2.5a5.75 5.75 0 1 0 7 7Z" />
+    </Icon>
+  );
+}
+
+export function GearIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="2" />
+      <path d="M8 1.75l1.1 1.6 1.9-.45.45 1.9 1.6 1.1-1 1.1 1 1.1-1.6 1.1-.45 1.9-1.9-.45L8 14.25l-1.1-1.6-1.9.45-.45-1.9-1.6-1.1 1-1.1-1-1.1 1.6-1.1.45-1.9 1.9.45Z" />
+    </Icon>
+  );
+}

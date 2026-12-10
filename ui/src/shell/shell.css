@@ -98,17 +98,22 @@
   min-height: 0;
 }
 
-.shell-nav {
+.shell-side {
   box-sizing: border-box;
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   width: 216px;
   padding: 12px;
   overflow-y: auto;
   background: var(--surface);
   border-right: 1px solid var(--line);
+}
+
+.shell-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .shell-nav a {
@@ -128,16 +133,8 @@
 }
 
 .shell-nav-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
   margin-top: auto;
   padding-top: 12px;
-}
-
-.shell-nav-meta .app-theme {
-  width: 100%;
 }
 
 .shell-main {

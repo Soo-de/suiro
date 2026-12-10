@@ -3,7 +3,8 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { usePermissions } from "../app/permissions";
 import type { EnvironmentList } from "../api/types";
 import { Logo, OverviewIcon, PlusIcon } from "../components/icons";
-import { ThemeSelect } from "../components/theme-select";
+import { ModeToggle } from "../components/mode-toggle";
+import { SettingsLink } from "../components/settings-link";
 import { VersionLabel } from "../components/version-label";
 import { EnvironmentSelector } from "./environment-selector";
 import { environmentPath } from "./navigation";
@@ -44,15 +45,19 @@ export function TopBar({ name, list }: { name: string | undefined; list: UseQuer
 
 export function SideNav({ name }: { name: string }) {
   return (
-    <nav className="shell-nav" aria-label="Pages">
-      <NavLink to={environmentPath(name)} end>
-        <OverviewIcon />
-        Overview
-      </NavLink>
-      <div className="shell-nav-meta">
+    // The version and appearance buttons sit at the column's foot, outside the Pages nav: they are not pages.
+    <div className="shell-side">
+      <nav className="shell-nav" aria-label="Pages">
+        <NavLink to={environmentPath(name)} end>
+          <OverviewIcon />
+          Overview
+        </NavLink>
+      </nav>
+      <div className="app-meta shell-nav-meta">
         <VersionLabel />
-        <ThemeSelect />
+        <ModeToggle />
+        <SettingsLink />
       </div>
-    </nav>
+    </div>
   );
 }

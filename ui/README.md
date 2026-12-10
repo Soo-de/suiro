@@ -29,8 +29,10 @@ The version label shows the version fixed at build time, the same one the server
 when it is set (`SUIRO_VERSION=0.2.0 npm run build`), else the repository's `VERSION` file, else `dev`. A value that
 starts with a digit gets a leading `v` (`v0.1.0`). Tests see the same value.
 
-The theme is chosen in the theme select and stored in `localStorage["suiro.theme"]`; a script in `index.html`
-applies it before the first paint (default `washi`).
+The appearance (theme family Washi, Kami or Kiri, mode light, dark or system, and color-blind statuses) is set on
+the settings page (`/settings`, the gear) and with the mode toggle, and stored in `localStorage["suiro.appearance"]`;
+a script in `index.html` applies it before the first paint (default Washi, light). A legacy `suiro.theme` value is
+migrated once.
 
 Fixtures in `src/mocks/fixtures/` are recorded responses of the real server, edited only where a state needs it
 (`derived_from` and `changes` say how). `src/mocks/recorded/` is untracked input for building them.

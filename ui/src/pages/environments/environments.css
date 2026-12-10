@@ -46,18 +46,10 @@
 }
 
 .env-sidebar-footer {
-  display: flex;
   grid-row: 3;
   align-self: end;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--env-box-line);
-}
-
-.env-sidebar-footer .app-theme {
-  min-width: 0;
 }
 
 .env-brandrow {

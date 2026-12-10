@@ -4,13 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Suiro</title>
-    <!-- Applies the stored theme before the first paint; see src/theme/theme.ts. -->
+    <!-- Applies the stored appearance before the first paint, by the same rules as src/theme/theme.ts. -->
     <script>
       (function () {
+        var pairs = { washi: ["washi", "sumi"], kami: ["kami", "urushi"], kiri: ["kiri", "gece"] };
         var theme = "washi";
         try {
-          var stored = localStorage.getItem("suiro.theme");
-          if (/^(washi|kami|kiri|sumi|gece|urushi)(-cb)?$/.test(stored)) theme = stored;
+          var a = null;
+          try {
+            a = JSON.parse(localStorage.getItem("suiro.appearance"));
+          } catch (e) {}
+          if (
+            a &&
+            Object.prototype.hasOwnProperty.call(pairs, a.family) &&
+            (a.mode === "light" || a.mode === "dark" || a.mode === "system") &&
+            typeof a.colorBlind === "boolean"
+          ) {
+            var dark =
+              a.mode === "dark" ||
+              (a.mode === "system" && !!window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+            theme = pairs[a.family][dark ? 1 : 0] + (a.colorBlind ? "-cb" : "");
+          } else {
+            var legacy = localStorage.getItem("suiro.theme");
+            if (/^(washi|kami|kiri|sumi|gece|urushi)(-cb)?$/.test(legacy)) theme = legacy;
+          }
         } catch (e) {}
         document.documentElement.setAttribute("data-theme", theme);
       })();
