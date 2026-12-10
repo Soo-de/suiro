@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiGet } from "./client";
-import type { AnalysisSummary, EnvironmentList } from "./types";
+import type { AnalysisSummary, EnvironmentList, SourceList } from "./types";
 
 export const ENVIRONMENTS_POLL_MS = 5000;
 
@@ -26,5 +26,19 @@ export function analysisQuery(id: number) {
     queryFn: ({ signal }) => apiGet<AnalysisSummary>(`/api/v1/analyses/${id}`, undefined, { signal }),
     staleTime: Infinity,
     retryOnMount: false,
+  });
+}
+
+/** The usual poll interval for sources; each caller sets its own `refetchInterval`. */
+export const SOURCES_POLL_MS = 5000;
+
+export const sourcesKey = (environment: string) => ["sources", environment] as const;
+
+/** The registered sources of one environment. Does not poll by itself. */
+export function sourcesQuery(environment: string) {
+  return queryOptions({
+    queryKey: sourcesKey(environment),
+    queryFn: ({ signal }) =>
+      apiGet<SourceList>(`/api/v1/environments/${encodeURIComponent(environment)}/sources`, undefined, { signal }),
   });
 }
