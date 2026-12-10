@@ -107,6 +107,74 @@
   font-weight: 600;
 }
 
+.ov-pad {
+  padding: 14px 16px;
+}
+
+.ov-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ov-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ov-medium {
+  font-weight: 500;
+}
+
+.ov-strong {
+  font-weight: 600;
+}
+
+.ov-row {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.ov-row:first-child {
+  border-top: 0;
+}
+
+.ov-sources-row {
+  grid-template-columns: 160px minmax(0, 1.5fr) minmax(0, 1fr);
+  min-height: 56px;
+}
+
+.ov-row-head {
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.ov-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ov-state .ui-icon {
+  margin-top: 2px;
+}
+
+.ov-state-note {
+  padding-left: 22px;
+}
+
+.ov-sources-error {
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .ov .ov-button {
   height: 28px;
   padding: 0 10px;
