@@ -47,16 +47,7 @@ func derive(envs []model.EnvironmentSpec, apps []model.ApplicationSpec) (*Regist
 	sources := make(map[string][]model.Source, len(envs))
 	for _, e := range envs {
 		r.names = append(r.names, e.Name)
-		if e.AWS != nil {
-			sources[e.Name] = append(sources[e.Name], model.Source{
-				ID: awsID(e.Name), Kind: model.SourceAWS, Environment: e.Name, AWS: e.AWS,
-			})
-		}
-		if e.Cluster != nil {
-			sources[e.Name] = append(sources[e.Name], model.Source{
-				ID: clusterID(e.Name), Kind: model.SourceCluster, Environment: e.Name, Cluster: e.Cluster,
-			})
-		}
+		sources[e.Name] = append(sources[e.Name], environmentSources(e)...)
 	}
 	slices.Sort(r.names)
 	for _, a := range apps {
@@ -72,6 +63,21 @@ func derive(envs []model.EnvironmentSpec, apps []model.ApplicationSpec) (*Regist
 		r.environments[name] = environment{sources: list, problems: problems}
 	}
 	return r, nil
+}
+
+// environmentSources returns the aws and cluster sources e sets, in that
+// order.
+func environmentSources(e model.EnvironmentSpec) []model.Source {
+	var out []model.Source
+	if e.AWS != nil {
+		out = append(out, model.Source{ID: awsID(e.Name), Kind: model.SourceAWS, Environment: e.Name, AWS: e.AWS})
+	}
+	if e.Cluster != nil {
+		out = append(out, model.Source{
+			ID: clusterID(e.Name), Kind: model.SourceCluster, Environment: e.Name, Cluster: e.Cluster,
+		})
+	}
+	return out
 }
 
 func applicationSource(a model.ApplicationSpec) model.Source {

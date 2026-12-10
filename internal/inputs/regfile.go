@@ -37,18 +37,7 @@ func (g registration) sources() []model.Source {
 	if g.app != nil {
 		return []model.Source{applicationSource(*g.app)}
 	}
-	var out []model.Source
-	if g.env.AWS != nil {
-		out = append(out, model.Source{
-			ID: awsID(g.env.Name), Kind: model.SourceAWS, Environment: g.env.Name, AWS: g.env.AWS,
-		})
-	}
-	if g.env.Cluster != nil {
-		out = append(out, model.Source{
-			ID: clusterID(g.env.Name), Kind: model.SourceCluster, Environment: g.env.Name, Cluster: g.env.Cluster,
-		})
-	}
-	return out
+	return environmentSources(*g.env)
 }
 
 // parseRegistration reads one registration file (see model.EnvironmentFile
