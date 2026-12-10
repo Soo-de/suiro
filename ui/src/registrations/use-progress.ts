@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { isApiError, type ApiError } from "../api/errors";
 import { analysisQuery, environmentsQuery, SOURCES_POLL_MS, sourcesQuery } from "../api/queries";
@@ -43,7 +43,8 @@ export function useRegistrationProgress(a: {
     refetchInterval: finished ? false : SOURCES_POLL_MS,
   });
   const ref = env?.latestAttempt ?? env?.baseline;
-  const summary = useQuery({ ...analysisQuery(ref?.id ?? 0), enabled: ref !== undefined });
+  // No analysis query exists at all until there is a ref to read.
+  const [summary] = useQueries({ queries: (ref ? [ref.id] : []).map((id) => analysisQuery(id)) });
 
   const listError = useFailure(list);
   const sourcesError = useFailure(sources);
@@ -54,7 +55,7 @@ export function useRegistrationProgress(a: {
   const sourcesStatus =
     env === undefined ? "idle" : notFound ? "not-found" : sourcesError ? "error" : sources.data ? "ok" : "loading";
   const summaryStatus =
-    ref === undefined ? "idle" : summary.data ? "ok" : summary.errorUpdatedAt > 0 ? "error" : "loading";
+    summary === undefined ? "idle" : summary.data ? "ok" : summary.errorUpdatedAt > 0 ? "error" : "loading";
 
   const progress = progressOf({
     environment: a.environment,
@@ -63,7 +64,7 @@ export function useRegistrationProgress(a: {
     ...(sources.data && { sources: sources.data }),
     sourcesStatus,
     ...(sourcesError && env && { sourcesError }),
-    ...(summary.data && { summary: summary.data }),
+    ...(summary?.data && { summary: summary.data }),
     summaryStatus,
     follow: a.follow ?? [],
     ...(a.since !== undefined && { since: a.since }),
