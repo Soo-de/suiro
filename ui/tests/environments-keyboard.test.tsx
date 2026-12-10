@@ -48,7 +48,7 @@ describe("keyboard", () => {
     await waitList();
     act(() => link("kinds").focus());
     await u.keyboard("{Enter}");
-    expect(await screen.findByRole("heading", { level: 1, name: "kinds" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
     expect(where()).toBe("/e/kinds");
   });
 
