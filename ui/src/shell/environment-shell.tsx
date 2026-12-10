@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Navigate, Outlet, useLocation, useParams } from "react-router";
+import { Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { environmentsQuery } from "../api/queries";
 import type { Environment, EnvironmentList } from "../api/types";
 import { forgetEnvironment, readLastEnvironment, rememberEnvironment } from "./last-environment";
@@ -34,6 +34,16 @@ function Shell({ name }: { name: string }) {
   useEffect(() => {
     if (listed && list.isSuccess) rememberEnvironment(name);
   }, [listed, list.isSuccess, list.dataUpdatedAt, name]);
+
+  // The browser keeps history state across a reload, which must behave like a direct link. So the mark is
+  // dropped once the environment is known to exist.
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (listed && (location.state as { resumed?: boolean } | null)?.resumed) {
+      const { pathname, search, hash } = location;
+      void navigate({ pathname, search, hash }, { replace: true, state: null });
+    }
+  }, [listed, location, navigate]);
 
   const removed = missing && (seen || wasRemembered);
   const redirect = missing && resumed && !seen;
