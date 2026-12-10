@@ -91,16 +91,16 @@ function rowsOf(input: Input, listed: boolean): SourceRow[] {
   });
 }
 
+// The analysis used the application's target-branch read (not a pull-request read).
+const usedInput = (summary: AnalysisSummary, id: string) =>
+  summary.inputs.some((i) => i.key.source === id && i.key.pullRequest === undefined);
+
 // An analysis covers an application when it used its target-branch read or reports a problem about it.
-function covers(summary: AnalysisSummary, id: string): boolean {
-  return (
-    summary.inputs.some((i) => i.key.source === id && i.key.pullRequest === undefined) ||
-    summary.problems.some((p) => p.subject === id)
-  );
-}
+const covers = (summary: AnalysisSummary, id: string) =>
+  usedInput(summary, id) || summary.problems.some((p) => p.subject === id);
 
 function resultNotes(input: Input, status: AnalysisStatus, createdAt: string): string[] {
-  const notes = [`${RESULT_WORDS[status] ?? status} · ${formatWhen(createdAt, input.now)}`];
+  const notes = [`${RESULT_WORDS[status]} · ${formatWhen(createdAt, input.now)}`];
   if (input.summaryStatus === "error") return [...notes, "Details of the analysis are not available."];
   const { summary } = input;
   if (!summary) return notes;
@@ -115,8 +115,7 @@ function resultNotes(input: Input, status: AnalysisStatus, createdAt: string): s
   }
   if (status === "done" || status === "partial") {
     for (const app of input.follow) {
-      const used = summary.inputs.some((i) => i.key.source === app.id && i.key.pullRequest === undefined);
-      if (!used || summary.endpoints.some((e) => e.kind === "workload" && e.source === app.id)) continue;
+      if (!usedInput(summary, app.id) || summary.endpoints.some((e) => e.kind === "workload" && e.source === app.id)) continue;
       const source = input.sources?.items.find((s) => s.id === app.id);
       notes.push(`${app.id}: No workloads were found in ${folder(source?.path ?? app.path)}. Check the path.`);
     }
