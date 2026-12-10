@@ -1,0 +1,11 @@
+apiVersion: suiro/v1
+kind: Application
+name: "api"
+team: "payments"
+environment: "payments-dev"
+source:
+  repoURL: "https://github.com/acme/payments"
+  path: "./overlays/dev"
+  targetRevision: "main"
+  render: "kustomize"
+destination: {namespace: "payments"}

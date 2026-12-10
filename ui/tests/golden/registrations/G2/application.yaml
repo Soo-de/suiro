@@ -1,0 +1,11 @@
+apiVersion: suiro/v1
+kind: Application
+name: "report"
+team: "shop"
+environment: "lab"
+source:
+  repoURL: "https://github.com/acme/shop"
+  path: ""
+  targetRevision: "main"
+  render: "plain"
+destination: {namespace: "shop"}

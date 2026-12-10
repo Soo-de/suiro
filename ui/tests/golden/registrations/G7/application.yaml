@@ -1,0 +1,11 @@
+apiVersion: suiro/v1
+kind: Application
+name: "x: y #z"
+team: "a\"b\\c"
+environment: "ödeme ortamı"
+source:
+  repoURL: "https://GitHub.com:443/Acme/Pay.ments.git/"
+  path: "deploy/my chart/"
+  targetRevision: "release/2026.12"
+  render: "plain"
+destination: {namespace: "ns\u0009one"}

@@ -1,0 +1,12 @@
+apiVersion: suiro/v1
+kind: Application
+name: "api"
+team: "payments"
+environment: "payments-dev"
+source:
+  repoURL: "https://github.com/acme/payments"
+  path: "deploy/chart"
+  targetRevision: "main"
+  render: "helm"
+  helm: {valueFiles: ["values.yaml", "values-dev.yaml"]}
+destination: {namespace: "payments"}

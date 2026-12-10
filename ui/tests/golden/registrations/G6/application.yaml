@@ -1,0 +1,12 @@
+apiVersion: suiro/v1
+kind: Application
+name: "no"
+team: "yes"
+environment: "on"
+source:
+  repoURL: "https://github.com/acme/null"
+  path: "0755"
+  targetRevision: "1.0"
+  render: "helm"
+  helm: {valueFiles: ["~", "1e3", "0x1F", "2001-12-14", ".inf", "y", "off", "true", "null"]}
+destination: {namespace: "123"}
