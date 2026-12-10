@@ -263,6 +263,51 @@ describe("requests", () => {
     expect(api.analysisCalls(1)).toBe(1);
   });
 
+  // Opens `back` (with `away` one entry before it), goes to `away` for longer than 5 minutes, then comes back.
+  async function leaveAndReturn(back: string, away: string, ready: () => unknown) {
+    later();
+    renderPage({ entries: ["/e/" + away, "/e/" + back] });
+    await until(ready);
+    await act(async () => nav.go(-1));
+    await until(() => testOverviewButton("Environment " + away));
+    await until(() => testOverviewH2("What was read"));
+    await advance(6 * 60_000);
+    await act(async () => nav.go(1));
+    await until(() => testOverviewButton("Environment " + back));
+    await until(ready);
+    await advance(1000);
+  }
+
+  it("does not refetch a summary after more than 5 minutes away", async () => {
+    await leaveAndReturn("expectations", "kinds", () => testOverviewH2("Result"));
+    expect(where()).toBe("/e/expectations");
+    expect(screen.getByRole("img", { name: /^Paths:/ })).toBeInTheDocument();
+    expect(api.analysisCalls(2)).toBe(1);
+  });
+
+  it("does not refetch a failed attempt's summary after more than 5 minutes away", async () => {
+    const list = fixture("environments");
+    list.items[0] = fixture("environments-failed-attempt").items[0];
+    api.setList(list);
+    await leaveAndReturn("cluster-namespaces", "kinds", () =>
+      testOverviewHas("The analysis did not finish within its time budget."),
+    );
+    expect(api.analysisCalls(25)).toBe(1);
+    expect(api.analysisCalls(1)).toBe(1);
+  });
+
+  it("shows a summary error again after more than 5 minutes away without a new request until Retry", async () => {
+    api.analyses.set(2, problem500);
+    await leaveAndReturn("expectations", "kinds", () =>
+      expect(screen.getByRole("alert")).toHaveTextContent("(HTTP 500)"),
+    );
+    expect(api.analysisCalls(2)).toBe(1);
+    api.setAnalysis(2, fixture("analysis-2"));
+    await testOverviewClick(testOverviewButton("Retry"));
+    await until(() => testOverviewH2("Result"));
+    expect(api.analysisCalls(2)).toBe(2);
+  });
+
   it("polls the list every 5 s, fetches the summary once and never a non-failed attempt", async () => {
     later();
     renderPage({ path: "/e/expectations" });
