@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { describeError } from "../../api/errors";
 import { usePermissions } from "../../app/permissions";
 import { analysisKey, analysisQuery, environmentsQuery } from "../../api/queries";
@@ -21,7 +21,7 @@ import {
   type SummaryState,
 } from "./model";
 import { EmptyBlock, NoMatchBlock, SkeletonRows, Strip } from "./page-states";
-import { BrandRow, Sidebar } from "./sidebar";
+import { BrandFrame } from "./sidebar";
 import { useFirstView } from "./use-first-view";
 import { useFocusFallback } from "./use-focus-fallback";
 import { useListUrlState } from "./use-list-url-state";
@@ -46,23 +46,6 @@ function useNow(): Date {
     return () => clearInterval(id);
   }, []);
   return now;
-}
-
-// Below 1200 px the brand column gives way to a slim row at the top of the main column (see environments.css).
-const NARROW_QUERY = "(max-width: 1199.98px)";
-
-function subscribeNarrow(onChange: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia(NARROW_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-/** Whether the window is too narrow for the brand column; false where media queries are not available. */
-function useNarrow(): boolean {
-  return useSyncExternalStore(subscribeNarrow, () =>
-    typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY).matches : false,
-  );
 }
 
 function errorMessage(error: unknown, hasData: boolean): string {
@@ -132,7 +115,6 @@ export function EnvironmentsPage() {
   const failed = list.isError || (!answered && list.errorUpdatedAt > 0);
 
   const { canRegister } = usePermissions();
-  const narrow = useNarrow();
   const empty = shown && rows.length === 0;
 
   const { filter, query, setFilter, setQuery } = useListUrlState();
@@ -170,94 +152,89 @@ export function EnvironmentsPage() {
   }
 
   return (
-    <div className="env-page">
-      <main className="env-main">
-        {narrow && <BrandRow />}
-        {failed ? (
-          <Strip message={errorMessage(lastError, answered)} onRetry={() => void reload(false)} />
-        ) : (
-          <div className="env-slot" aria-hidden="true" />
-        )}
-        {empty ? (
-          <>
-            <div className="env-header-only">
-              <h1>Environments</h1>
-            </div>
-            <EmptyBlock canRegister={canRegister} />
-          </>
-        ) : (
-          <>
-            <div className="env-header">
-              <h1>Environments</h1>
-              <div className="env-filters" role="group" aria-label="Filter environments">
-                {FILTERS.map((f) => (
-                  <button
-                    key={f.id}
-                    ref={f.id === "all" ? allRef : undefined}
-                    type="button"
-                    aria-pressed={f.id === filter}
-                    onClick={() => setFilter(f.id)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-              <div className="env-spacer" />
-              {canRegister && <RegisterButton />}
-            </div>
-            <div className="env-search">
-              <SearchIcon />
-              <input
-                ref={searchRef}
-                aria-label="Search environments"
-                placeholder="Search environments"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setQuery("");
-                }}
-              />
-              {query !== "" && (
-                <button type="button" className="env-clear" aria-label="Clear search" onClick={clearSearch}>
-                  <ClearIcon />
+    <BrandFrame mainClassName="env-main">
+      {failed ? (
+        <Strip message={errorMessage(lastError, answered)} onRetry={() => void reload(false)} />
+      ) : (
+        <div className="env-slot" aria-hidden="true" />
+      )}
+      {empty ? (
+        <>
+          <div className="env-header-only">
+            <h1>Environments</h1>
+          </div>
+          <EmptyBlock canRegister={canRegister} />
+        </>
+      ) : (
+        <>
+          <div className="env-header">
+            <h1>Environments</h1>
+            <div className="env-filters" role="group" aria-label="Filter environments">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  ref={f.id === "all" ? allRef : undefined}
+                  type="button"
+                  aria-pressed={f.id === filter}
+                  onClick={() => setFilter(f.id)}
+                >
+                  {f.label}
                 </button>
-              )}
+              ))}
             </div>
-            <div className="env-card" aria-busy={shown ? undefined : "true"}>
-              <div className="env-head" aria-hidden="true">
-                <span>Name</span>
-                <span>Layers</span>
-                <span>Last analysis</span>
-                <span>Paths</span>
-                <span>Findings</span>
-                <span />
-              </div>
-              {!shown ? (
-                <SkeletonRows />
-              ) : noMatch ? (
-                <NoMatchBlock reason={noMatch} onClearSearch={clearSearch} onShowAll={showAll} />
-              ) : (
-                <ul ref={listRef} className="env-list" aria-label="Environments" {...focusHandlers}>
-                  {visible.map((row) => (
-                    <EnvironmentRow key={row.name} row={row} now={now} onDismiss={(name) => removePendingRegistrations([name])} />
-                  ))}
-                </ul>
-              )}
-            </div>
-            {shown && (
-              <div className="env-footer">
-                <span className="env-updated">{`Updated ${formatSince(list.dataUpdatedAt, now)}`}</span>
-                <button type="button" className="env-refresh" onClick={() => void reload(true)}>
-                  <RefreshIcon />
-                  Refresh
-                </button>
-              </div>
+            <div className="env-spacer" />
+            {canRegister && <RegisterButton />}
+          </div>
+          <div className="env-search">
+            <SearchIcon />
+            <input
+              ref={searchRef}
+              aria-label="Search environments"
+              placeholder="Search environments"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setQuery("");
+              }}
+            />
+            {query !== "" && (
+              <button type="button" className="env-clear" aria-label="Clear search" onClick={clearSearch}>
+                <ClearIcon />
+              </button>
             )}
-          </>
-        )}
-      </main>
-      {/* After the main column in tab order, drawn to its left (order: -1 in environments.css). */}
-      {!narrow && <Sidebar />}
-    </div>
+          </div>
+          <div className="env-card" aria-busy={shown ? undefined : "true"}>
+            <div className="env-head" aria-hidden="true">
+              <span>Name</span>
+              <span>Layers</span>
+              <span>Last analysis</span>
+              <span>Paths</span>
+              <span>Findings</span>
+              <span />
+            </div>
+            {!shown ? (
+              <SkeletonRows />
+            ) : noMatch ? (
+              <NoMatchBlock reason={noMatch} onClearSearch={clearSearch} onShowAll={showAll} />
+            ) : (
+              <ul ref={listRef} className="env-list" aria-label="Environments" {...focusHandlers}>
+                {visible.map((row) => (
+                  <EnvironmentRow key={row.name} row={row} now={now} onDismiss={(name) => removePendingRegistrations([name])} />
+                ))}
+              </ul>
+            )}
+          </div>
+          {shown && (
+            <div className="env-footer">
+              <span className="env-updated">{`Updated ${formatSince(list.dataUpdatedAt, now)}`}</span>
+              <button type="button" className="env-refresh" onClick={() => void reload(true)}>
+                <RefreshIcon />
+                Refresh
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </BrandFrame>
   );
 }

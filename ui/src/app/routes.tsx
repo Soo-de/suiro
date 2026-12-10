@@ -1,6 +1,7 @@
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { EnvironmentsPage } from "../pages/environments/environments-page";
 import { OverviewPage } from "../pages/overview/overview-page";
+import { SettingsPage } from "../pages/settings/settings-page";
 import { RegisterPanel, useRegisterPanelOpen } from "../registrations/panel";
 import { EnvironmentShell } from "../shell/environment-shell";
 import { readLastEnvironment } from "../shell/last-environment";
@@ -47,6 +48,7 @@ export function AppRoutes() {
       <Route element={<PageLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/environments" element={<EnvironmentsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/e/:environment" element={<EnvironmentShell />}>
           <Route index element={<OverviewPage />} />
         </Route>
