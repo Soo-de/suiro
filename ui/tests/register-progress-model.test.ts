@@ -227,6 +227,16 @@ describe("progressOf", () => {
     expect(step(progressOf(analyzed()), "result").notes.join("\n")).not.toContain("No workloads");
   });
 
+  it("M32: no workloads note only for an app in inputs, not for one covered by a problem alone", () => {
+    const s = fixture("analysis-1-no-workloads");
+    s.inputs = s.inputs.filter((i: Doc) => i.key.source !== APP);
+    s.problems.push({ reason: "render-failed", subject: APP, message: "could not render" });
+    const p = progressOf(analyzed({ summary: s }));
+    // Covered by the problem alone, so the Result is done and its notes are computed.
+    expect(p.finished).toBe(true);
+    expect(step(p, "result").notes.join("\n")).not.toContain("No workloads");
+  });
+
   it("M33: a list error keeps the progress of the earlier data", () => {
     const p = progressOf(analyzed({ listError: { kind: "unreachable" } }));
     expect(p.listError).toEqual({ kind: "unreachable" });

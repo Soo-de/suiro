@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AppProviders } from "../src/app/providers";
 import { formatWhen } from "../src/lib/time";
@@ -274,6 +274,63 @@ describe("status step", () => {
     expect(h.testRegQueryDialog()).toBeNull();
   });
 
+  it("M31: a failed Result shows the deny x-circle, not the done check", async () => {
+    const shapes = (el: Element) => Array.from(el.querySelectorAll("svg")).map((svg) => svg.innerHTML);
+    const resultStep = () => h.testRegProgress().children[3]!;
+
+    listedWith("connected", "environments");
+    await open();
+    await progressHas("Done · ");
+    const check = shapes(resultStep());
+    expect(check.length).toBeGreaterThan(0);
+    cleanup();
+
+    listedWith("access-error");
+    await open();
+    await h.testRegHas("Access error");
+    const accessError = shapes(h.testRegDialog());
+    cleanup();
+
+    listedWith("connected", "environments-first-failed");
+    api.setAnalysis(1, fixture("analysis-1-failed"));
+    await open();
+    await progressHas("Failed · ");
+    const failed = shapes(resultStep());
+    expect(failed.length).toBeGreaterThan(0);
+    for (const shape of failed) expect(check).not.toContain(shape);
+    // The x-circle of the access-error row is the deny icon.
+    expect(failed.some((shape) => accessError.includes(shape))).toBe(true);
+  });
+
+  it("M36: Open environment does not move focus onto an opener, unlike Close", async () => {
+    const opener = document.createElement("button");
+    opener.setAttribute("data-register-opener", "");
+    opener.textContent = "outside opener";
+    document.body.appendChild(opener);
+    const onOpener = () => document.activeElement?.hasAttribute("data-register-opener") ?? false;
+    try {
+      listedWith("connected", "environments");
+      await open();
+      await until(() => h.testRegControl("Open environment"));
+      // Control: closing restores focus to an opener.
+      h.testRegPress("Close panel");
+      await until(() => expect(h.testRegQueryDialog()).toBeNull());
+      await until(() => expect(onOpener()).toBe(true));
+
+      await h.testRegBack();
+      await h.testRegOpen();
+      await until(() => h.testRegControl("Open environment"));
+      (document.activeElement as HTMLElement | null)?.blur();
+      h.testRegPress("Open environment");
+      await until(() => expect(where()).toBe(`/e/${ENV}`));
+      expect(h.testRegQueryDialog()).toBeNull();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(onOpener()).toBe(false);
+    } finally {
+      opener.remove();
+    }
+  });
+
   it("M37: from a pending entry in a fresh tab: follows its application and can go back to the form", async () => {
     api.setList(fixture("environments-empty"));
     pend({ environment: ENV, createdAt: ago(11 * MIN), values: asNew });
@@ -315,6 +372,26 @@ describe("requests", () => {
     expect(api.sourceCalls()).toBe(done);
     expect(api.analysisCalls(1)).toBe(1);
     expect(h.testRegQueryDialog()).not.toBeNull();
+  });
+
+  it("requests sources only once the environment is listed, and none after Close", async () => {
+    fakeClock();
+    api.setList(fixture("environments-empty"));
+    api.setSources(ENV, "sources-cluster-namespaces-connecting");
+    await open(asNew);
+    await progressHas(WAITING);
+    await advance(11_000);
+    expect(api.listCalls()).toBeGreaterThanOrEqual(2);
+    expect(api.sourceCalls()).toBe(0);
+    api.setList(fixture("environments-no-analysis"));
+    await advance(5200);
+    await until(() => expect(api.sourceCalls()).toBeGreaterThan(0));
+    await progressHas(READING);
+    h.testRegPress("Close");
+    await until(() => expect(h.testRegQueryDialog()).toBeNull());
+    const n = api.sourceCalls();
+    await advance(20_000);
+    expect(api.sourceCalls()).toBe(n);
   });
 
   it("stops polling sources once the panel is closed", async () => {
