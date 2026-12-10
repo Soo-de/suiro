@@ -378,7 +378,7 @@ describe("remount", () => {
     await until(() => expect(rowNames()).toEqual(["expectations", "kinds", "cluster-namespaces"]));
     api.list = hold().reply;
     await u.click(within(row("kinds")).getByRole("link"));
-    await screen.findByRole("heading", { level: 1, name: "kinds" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
     expect(where()).toBe("/e/kinds");
     await act(async () => nav.go(-1));
     expect(screen.getByRole("list", { name: "Environments" })).toBeInTheDocument();
@@ -393,7 +393,7 @@ describe("remount", () => {
     await until(() => within(row("expectations")).getByText("Could not load"));
     const failed = api.analysisCalls(2);
     await u.click(within(row("kinds")).getByRole("link"));
-    await screen.findByRole("heading", { level: 1, name: "kinds" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
     await act(async () => nav.go(-1));
     expect(screen.getByRole("list", { name: "Environments" })).toBeInTheDocument();
     expect(busy()).toBeNull();

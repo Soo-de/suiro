@@ -1,38 +1,18 @@
-import { useEffect } from "react";
-import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { EnvironmentsPage } from "../pages/environments/environments-page";
+import { OverviewPage } from "../pages/overview/overview-page";
 import { RegisterPanel, useRegisterPanelOpen } from "../registrations/panel";
+import { EnvironmentShell } from "../shell/environment-shell";
+import { readLastEnvironment } from "../shell/last-environment";
 import { ErrorBoundary } from "./error-boundary";
 
-export const LAST_ENVIRONMENT_KEY = "suiro.lastEnvironment";
+export { LAST_ENVIRONMENT_KEY } from "../shell/last-environment";
 
-function readLastEnvironment(): string {
-  try {
-    return localStorage.getItem(LAST_ENVIRONMENT_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
+// `resumed` tells the shell that nobody asked for this environment by name: if it is gone, show the list.
 function Home() {
   const last = readLastEnvironment();
-  return <Navigate replace to={last === "" ? "/environments" : `/e/${encodeURIComponent(last)}`} />;
-}
-
-function EnvironmentPage() {
-  const { environment = "" } = useParams();
-  useEffect(() => {
-    try {
-      localStorage.setItem(LAST_ENVIRONMENT_KEY, environment);
-    } catch {
-      // Remembering the last environment is a convenience; storage may be unavailable.
-    }
-  }, [environment]);
-  return (
-    <main>
-      <h1>{environment}</h1>
-    </main>
-  );
+  if (last === "") return <Navigate replace to="/environments" />;
+  return <Navigate replace to={`/e/${encodeURIComponent(last)}`} state={{ resumed: true }} />;
 }
 
 function NotFoundPage() {
@@ -66,7 +46,9 @@ export function AppRoutes() {
       <Route element={<PageLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/environments" element={<EnvironmentsPage />} />
-        <Route path="/e/:environment" element={<EnvironmentPage />} />
+        <Route path="/e/:environment" element={<EnvironmentShell />}>
+          <Route index element={<OverviewPage />} />
+        </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

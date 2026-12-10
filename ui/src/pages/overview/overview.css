@@ -1,0 +1,117 @@
+.ov {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 960px;
+}
+
+.ov-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.ov h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.ov h2 {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.ov-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.ov-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  padding: 14px 16px;
+}
+
+.ov-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ov-lb {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.ov-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ov-muted {
+  color: var(--muted);
+}
+
+.ov-skel {
+  display: block;
+  background: var(--raised);
+  border-radius: 2px;
+}
+
+.ov-skel-status {
+  width: 120px;
+  height: 16px;
+}
+
+.ov-block {
+  background: var(--raised);
+  border-radius: 6px;
+}
+
+.ov-block-sources {
+  height: 110px;
+}
+
+.ov-block-result {
+  height: 375px;
+}
+
+.ov-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.ov-error p {
+  margin: 0;
+}
+
+.ov-error-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ov .ov-button {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+}

@@ -38,7 +38,7 @@ describe("row link", () => {
   it("opens the environment on click", async () => {
     await show();
     await userEvent.click(within(row("kinds")).getByRole("link"));
-    expect(await screen.findByRole("heading", { level: 1, name: "kinds" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
   });
 });
 

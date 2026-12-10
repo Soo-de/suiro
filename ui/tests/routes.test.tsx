@@ -39,7 +39,7 @@ describe("routes", () => {
   it("/ goes to the stored environment, encoded", async () => {
     localStorage.setItem(LAST_ENVIRONMENT_KEY, "lab one/x");
     renderAt("/");
-    expect(await screen.findByRole("heading", { level: 1, name: "lab one/x" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
     expect(screen.getByTestId("where")).toHaveTextContent("/e/lab%20one%2Fx");
   });
 
@@ -64,7 +64,7 @@ describe("routes", () => {
         </MemoryRouter>
       </AppProviders>,
     );
-    await screen.findByRole("heading", { level: 1, name: "lab" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
     await userEvent.click(screen.getByText("back"));
     expect(screen.getByTestId("where")).toHaveTextContent("/start");
   });
@@ -74,10 +74,11 @@ describe("routes", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Environments" })).toBeInTheDocument();
   });
 
-  it("/e/a%20b shows the decoded name and stores it", async () => {
+  it("/e/a%20b shows the decoded name", async () => {
     renderAt("/e/a%20b");
-    expect(await screen.findByRole("heading", { level: 1, name: "a b" })).toBeInTheDocument();
-    expect(localStorage.getItem(LAST_ENVIRONMENT_KEY)).toBe("a b");
+    expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+    expect(screen.getAllByText("a b").length).toBeGreaterThan(0);
+    expect(localStorage.getItem(LAST_ENVIRONMENT_KEY)).toBeNull();
   });
 
   it("LAST_ENVIRONMENT_KEY is suiro.lastEnvironment", () => {
