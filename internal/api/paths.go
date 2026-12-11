@@ -22,7 +22,7 @@ func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 		h.writeProblem(w, http.StatusBadRequest, codeInvalidParameter, err.Error())
 		return
 	}
-	if len(pq.namespaces) == 0 && pq.endpoint == "" && pq.source == "" && pq.destination == "" {
+	if len(pq.namespaces) == 0 && len(pq.srcNS) == 0 && len(pq.dstNS) == 0 && pq.endpoint == "" && pq.source == "" && pq.destination == "" {
 		h.writeProblem(w, http.StatusBadRequest, codeScopeRequired,
 			"The path list needs a scope: namespace, endpoint, source or destination.")
 		return
@@ -35,12 +35,14 @@ func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := store.PathFilter{
-		Namespaces:  pq.namespaces,
-		Endpoint:    pq.endpoint,
-		Source:      pq.source,
-		Destination: pq.destination,
-		Ports:       pq.ports,
-		Verdicts:    pq.verdicts,
+		Namespaces:            pq.namespaces,
+		SourceNamespaces:      pq.srcNS,
+		DestinationNamespaces: pq.dstNS,
+		Endpoint:              pq.endpoint,
+		Source:                pq.source,
+		Destination:           pq.destination,
+		Ports:                 pq.ports,
+		Verdicts:              pq.verdicts,
 	}
 	page, err := h.o.Analyses.Paths(r.Context(), id, f, store.Page{After: pq.after, Limit: pq.limit})
 	if errors.Is(err, store.ErrNotFound) {
