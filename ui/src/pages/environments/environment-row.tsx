@@ -25,7 +25,7 @@ function Paths({ cell }: { cell: PathsCell }) {
       return <span className="env-muted">—</span>;
     case "text":
       return (
-        <div className={cell.strong ? "env-note" : "env-muted"} title={cell.text}>
+        <div className={cell.strong ? "env-note env-hint" : "env-muted"} title={cell.text}>
           {cell.text}
         </div>
       );
