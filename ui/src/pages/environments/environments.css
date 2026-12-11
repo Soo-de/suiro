@@ -284,7 +284,7 @@
   /* Minimum widths per column; a card too narrow for their sum changes layout (see the env-card queries below).
      Paths is the flexible track, so it gives up its width first, then the others shrink together. */
   grid-template-columns:
-    minmax(120px, 136px) minmax(100px, 144px) minmax(150px, 162px) minmax(140px, 1fr)
+    minmax(120px, 168px) minmax(100px, 144px) minmax(150px, 162px) minmax(140px, 1fr)
     minmax(110px, 114px) 16px;
   column-gap: var(--env-col-gap);
   align-content: start;
@@ -711,7 +711,7 @@
 @container env-card (width < 750px) {
   .env-card {
     grid-template-columns:
-      minmax(120px, 136px) minmax(150px, 162px) minmax(140px, 1fr)
+      minmax(120px, 168px) minmax(150px, 162px) minmax(140px, 1fr)
       minmax(110px, 114px) 16px;
     column-gap: 16px;
   }
