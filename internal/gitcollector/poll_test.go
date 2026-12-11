@@ -212,15 +212,19 @@ func TestPollStress(t *testing.T) {
 		return fakeAnswer{snap: testSnap(c.Source, c.Revision, s.clock.Now())}, true
 	})
 
-	var overlap atomic.Int32
-	emit := func(model.SourceStatus) {
-		if overlap.Add(1) != 1 {
-			t.Error("emit called concurrently")
+	// Emits are serial per Watch call only: a replaced stream may finish an
+	// emit while the next one starts, so each call gets its own overlap counter.
+	testNewEmit := func() func(model.SourceStatus) {
+		var overlap atomic.Int32
+		return func(model.SourceStatus) {
+			if overlap.Add(1) != 1 {
+				t.Error("emit of one Watch call called concurrently")
+			}
+			overlap.Add(-1)
 		}
-		overlap.Add(-1)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
+	var wg, watches sync.WaitGroup
 	for g := range 4 {
 		wg.Add(1)
 		go func() {
@@ -230,7 +234,9 @@ func TestPollStress(t *testing.T) {
 				case 0: // Watch swaps; each ends when the next one replaces it
 					list := all[testIntN(n/2) : n/2+testIntN(n/2)+1]
 					wctx, wcancel := context.WithCancel(ctx)
-					go func() { _ = s.Watch(wctx, list, emit); wcancel() }()
+					emit := testNewEmit()
+					watches.Add(1)
+					go func() { defer watches.Done(); _ = s.Watch(wctx, list, emit); wcancel() }()
 				case 1:
 					_ = s.Refresh(ctx, model.SourceID("s"+strconv.Itoa(testIntN(n))))
 				default:
@@ -244,6 +250,13 @@ func TestPollStress(t *testing.T) {
 	}
 	wg.Wait()
 	cancel()
+	watched := make(chan struct{})
+	go func() { watches.Wait(); close(watched) }()
+	select {
+	case <-watched:
+	case <-time.After(testWait):
+		t.Fatal("a Watch call did not return after cancellation")
+	}
 	done := make(chan struct{})
 	go func() { s.Close(); close(done) }()
 	select {
