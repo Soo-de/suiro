@@ -166,5 +166,9 @@
   {
     "file": "analysis-1-no-workloads.json",
     "state": "Analysis 1: done, with no workloads and no edges"
+  },
+  {
+    "file": "environments-new-analysis.json",
+    "state": "Three environments; cluster-namespaces has a newer baseline (analysis 2) than in environments.json"
   }
 ]

@@ -23,11 +23,20 @@ function sameQuery(a: URLSearchParams, b: URLSearchParams): boolean {
 // One resolver per scenario: a request is answered only by a fixture with the same method, path and full
 // query; anything else under /api/ is logged and fails like an unreachable server.
 // `delayMs` holds back only matched fixtures; an unrecorded request still fails at once.
-function handlersFor(names: string[], opts?: { delayMs?: number }): RequestHandler[] {
-  const fxs = names.map(fixture);
+// `swap` answers with fixture `to` instead of `from` once `afterMs` have passed since the first request.
+function handlersFor(
+  names: string[],
+  opts?: { delayMs?: number; swap?: { from: string; to: string; afterMs: number } },
+): RequestHandler[] {
+  const all = names.map((name) => ({ name, fx: fixture(name) }));
+  let firstRequestAt: number | undefined;
   return [
     http.all("/api/*", async ({ request }) => {
       const url = new URL(request.url);
+      firstRequestAt ??= Date.now();
+      const swap = opts?.swap;
+      const swapped = swap !== undefined && Date.now() - firstRequestAt >= swap.afterMs;
+      const fxs = all.filter((f) => !swap || f.name !== (swapped ? swap.from : swap.to)).map((f) => f.fx);
       const fx = fxs.find((f) => {
         const want = new URL(f.request.url, "http://mock");
         return (
@@ -96,6 +105,11 @@ export const scenarios: Record<string, RequestHandler[]> = {
     clusterSources,
     ...otherSources,
   ]),
+  // A newer analysis of cluster-namespaces becomes its baseline 8 s after the first request.
+  "new-analysis": handlersFor(
+    [...defaultFixtures.filter((n) => n !== "environments.json"), "environments.json", "environments-new-analysis.json"],
+    { swap: { from: "environments.json", to: "environments-new-analysis.json", afterMs: 8000 } },
+  ),
   "list-error": handlersFor(["environments-error.json"]),
   "no-paths": handlersFor(["environments-partial.json", ...reasons, "analysis-3-no-paths.json", "sources-kinds.json"]),
   "long-name": handlersFor(["environments-long-name.json", ...threeAnalyses, "sources-long-name.json", ...otherSources]),

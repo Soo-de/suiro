@@ -73,3 +73,21 @@ describe.each(Object.keys(scenarios))("scenario %s: unrecorded requests", (name)
     expect(await rejection(apiGet(path, query))).toEqual({ kind: "unreachable" });
   });
 });
+
+describe("scenario new-analysis", () => {
+  it("answers the environment list with a newer baseline once 8 s have passed", async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    server.use(...scenarios["new-analysis"]!);
+    const baselineOf = async () => {
+      const list = (await apiGet("/api/v1/environments")) as { items: { name: string; baseline: { id: number } }[] };
+      return list.items.find((e) => e.name === "cluster-namespaces")?.baseline.id;
+    };
+    expect(await baselineOf()).toBe(1);
+    now.mockReturnValue(start + 7_000);
+    expect(await baselineOf()).toBe(1);
+    now.mockReturnValue(start + 9_000);
+    expect(await baselineOf()).toBe(2);
+    server.resetHandlers();
+  });
+});
