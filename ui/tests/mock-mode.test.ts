@@ -75,10 +75,15 @@ describe.each(Object.keys(scenarios))("scenario %s: unrecorded requests", (name)
 });
 
 describe("scenario new-analysis", () => {
+  afterEach(() => server.resetHandlers(...scenarios.default!));
+
   it("answers the environment list with a newer baseline once 8 s have passed", async () => {
+    // A fresh module gives the scenario its own swap clock, which starts at this test's first request.
+    vi.resetModules();
+    const fresh = await import("../src/mocks/handlers");
     const start = Date.now();
     const now = vi.spyOn(Date, "now").mockReturnValue(start);
-    server.use(...scenarios["new-analysis"]!);
+    server.resetHandlers(...fresh.scenarios["new-analysis"]!);
     const baselineOf = async () => {
       const list = (await apiGet("/api/v1/environments")) as { items: { name: string; baseline: { id: number } }[] };
       return list.items.find((e) => e.name === "cluster-namespaces")?.baseline.id;
@@ -88,6 +93,5 @@ describe("scenario new-analysis", () => {
     expect(await baselineOf()).toBe(1);
     now.mockReturnValue(start + 9_000);
     expect(await baselineOf()).toBe(4);
-    server.resetHandlers();
   });
 });
