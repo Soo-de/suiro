@@ -349,6 +349,12 @@ func (q *query) endsWhere(id, condition string) {
 	q.add(` AND (p.source IN ` + ends + ` OR p.destination IN ` + ends + `)`)
 }
 
+// endWhere keeps paths whose end column (p.source or p.destination) is among
+// the endpoints of analysis id (a placeholder) for which condition holds.
+func (q *query) endWhere(column, id, condition string) {
+	q.add(` AND ` + column + ` IN (SELECT e.key FROM analysis_endpoints e WHERE e.analysis_id = ` + id + ` AND ` + condition + `)`)
+}
+
 // pathsQuery selects at most fetch paths of analysis id that f keeps, after
 // the key after.
 func pathsQuery(id model.AnalysisID, f store.PathFilter, after model.PathKey, fetch int) (string, []any) {
@@ -362,6 +368,12 @@ func pathsQuery(id model.AnalysisID, f store.PathFilter, after model.PathKey, fe
 		source + `, ` + destination + `, ` + protocol + `, ` + port + `)`)
 	if len(f.Namespaces) > 0 {
 		q.endsWhere(analysis, `e.namespace = ANY(`+q.bind(byteStrings(f.Namespaces))+`)`)
+	}
+	if len(f.SourceNamespaces) > 0 {
+		q.endWhere(`p.source`, analysis, `e.namespace = ANY(`+q.bind(byteStrings(f.SourceNamespaces))+`)`)
+	}
+	if len(f.DestinationNamespaces) > 0 {
+		q.endWhere(`p.destination`, analysis, `e.namespace = ANY(`+q.bind(byteStrings(f.DestinationNamespaces))+`)`)
 	}
 	if len(f.NodeGroups) > 0 {
 		q.endsWhere(analysis, `e.node_groups && `+q.bind(byteStrings(f.NodeGroups)))
