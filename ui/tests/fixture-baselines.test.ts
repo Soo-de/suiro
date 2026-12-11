@@ -8,7 +8,7 @@ const byFile = (re: RegExp) => Object.entries(all).filter(([p]) => re.test(p.spl
 
 const lists = byFile(/^environments.*\.json$/);
 
-// Environment of each analysis fixture, by the id in its request url; undefined for bodies without one (errors).
+// Environment of each analysis fixture, by the id in its request url; an empty set for bodies without one (errors).
 const analyses = new Map<string, Set<string>>();
 for (const [, fx] of Object.entries(all)) {
   const m = /^\/api\/v1\/analyses\/([^/?]+)$/.exec(fx.request.url);

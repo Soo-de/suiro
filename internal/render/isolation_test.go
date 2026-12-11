@@ -32,7 +32,8 @@ const (
 	testMsgOOM = "memory limit reached"
 
 	// testSlowTimeout lets the 40-object job finish under -race on an
-	// efficiency core (~65s there).
+	// efficiency core, where it took 117-121 s on an M3 (about 30 s on a
+	// performance core).
 	testSlowTimeout = 5 * time.Minute
 )
 
