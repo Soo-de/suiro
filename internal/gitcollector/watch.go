@@ -223,9 +223,11 @@ func interrupted(ctx context.Context, w *watcher) error {
 }
 
 // stream emits batch, then every change, and a heartbeat of all sources
-// once per Heartbeat, from the caller's goroutine. The wait between emits
-// ends the stream at once; an emit in progress finishes first, and no emit
-// starts after the stream is interrupted.
+// once per Heartbeat, from the caller's goroutine, one emit at a time. The
+// wait between emits ends the stream at once, and an emit in progress
+// finishes first. Interruption is checked before each emit, so one emit may
+// still start after the stream was ended: a stream that a newer Watch
+// replaced can overlap that Watch's first emits.
 func (s *Service) stream(ctx context.Context, w *watcher, emit func(model.SourceStatus), batch []model.SourceStatus, start time.Time) error {
 	next := start.Add(s.heartbeat)
 	beat, stopBeat := s.clock.Timer(next)
