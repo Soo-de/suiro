@@ -18,8 +18,8 @@ describe("empty", () => {
     renderPage();
     expect(await screen.findByRole("heading", { level: 2, name: "No environments yet" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Environments" })).toBeInTheDocument();
-    expect(screen.getByText(/An environment appears here once an application is registered for it\./)).toHaveTextContent(
-      "An environment appears here once an application is registered for it.Registrations live in your platform repository and are added by pull request.",
+    expect(screen.getByText(/An environment appears here once it is declared in a registration file\./)).toHaveTextContent(
+      "An environment appears here once it is declared in a registration file.Registrations live in your platform repository and are added by pull request.",
     );
     NO_CONTROLS();
     expect(api.analysisCalls()).toBe(0);

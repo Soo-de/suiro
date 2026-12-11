@@ -62,7 +62,7 @@ export function EmptyBlock(props: { canRegister: boolean }) {
       {props.canRegister ? (
         <>
           <p>
-            An environment appears here once an application is registered for it.
+            An environment appears here once it is declared in a registration file.
             <br />
             Registrations live in your platform repository and are added by pull request.
           </p>
