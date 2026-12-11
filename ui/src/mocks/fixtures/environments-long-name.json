@@ -10,7 +10,7 @@
       {
         "name": "payments-platform-production-eu-west-1-blue-green",
         "baseline": {
-          "id": 1,
+          "id": 5,
           "status": "done",
           "createdAt": "2026-12-09T15:55:32.736971Z"
         }
@@ -34,5 +34,5 @@
     ]
   },
   "derived_from": "001-environments.json",
-  "changes": "Kept the first three environments and renamed cluster-namespaces to payments-platform-production-eu-west-1-blue-green."
+  "changes": "Kept the first three environments and renamed cluster-namespaces to payments-platform-production-eu-west-1-blue-green; its baseline is analysis 5, analysis 1 renamed to that environment."
 }
