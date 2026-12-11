@@ -132,7 +132,8 @@ paths:
       operationId: listPaths
       summary: Path summaries in a scope, filtered and paged
       description: >-
-        At least one of namespace, endpoint, source or destination is required;
+        At least one of namespace, sourceNamespace, destinationNamespace,
+        endpoint, source or destination is required;
         verdict and ports alone are not a scope. All given parameters must hold.
         No verdict is filtered out unless verdict asks for it. Pages follow the
         canonical path order and do not shift, since a stored analysis never
@@ -142,6 +143,27 @@ paths:
         - name: namespace
           in: query
           description: A workload end of the path is in one of these namespaces.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: sourceNamespace
+          in: query
+          description: >-
+            The source is a workload in one of these namespaces. With
+            destinationNamespace it gives the paths counted in one
+            namespace-to-namespace edge of the analysis summary.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: destinationNamespace
+          in: query
+          description: The destination is a workload in one of these namespaces.
           style: form
           explode: true
           schema:
