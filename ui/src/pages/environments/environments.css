@@ -250,6 +250,11 @@
   color: inherit;
 }
 
+/* The container's ring marks focus; the page-wide ring would draw a second border inside it. */
+.env-search input:focus-visible {
+  outline: none;
+}
+
 .env-search input::placeholder {
   color: var(--env-muted-bar);
 }
