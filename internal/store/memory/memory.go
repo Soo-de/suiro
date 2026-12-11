@@ -277,6 +277,8 @@ func (r *record) keeps(f store.PathFilter, p model.Path) bool {
 	}
 	return (len(f.Namespaces) == 0 || inNamespaces(source) || inNamespaces(destination)) &&
 		(len(f.NodeGroups) == 0 || inNodeGroups(source) || inNodeGroups(destination)) &&
+		(len(f.SourceNamespaces) == 0 || slices.Contains(f.SourceNamespaces, source.namespace) && source.namespace != "") &&
+		(len(f.DestinationNamespaces) == 0 || slices.Contains(f.DestinationNamespaces, destination.namespace) && destination.namespace != "") &&
 		(f.Endpoint == "" || k.Source == f.Endpoint || k.Destination == f.Endpoint) &&
 		(f.Source == "" || k.Source == f.Source) &&
 		(f.Destination == "" || k.Destination == f.Destination) &&
