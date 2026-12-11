@@ -251,7 +251,8 @@ func TestSpecParameters(t *testing.T) {
 		"listSources":      {"environment": {in: "path", required: true, kind: "string"}},
 		"getAnalysis":      {"id": id},
 		"listPaths": {
-			"id": id, "namespace": repeated, "endpoint": text, "source": text, "destination": text,
+			"id": id, "namespace": repeated, "sourceNamespace": repeated, "destinationNamespace": repeated,
+			"endpoint": text, "source": text, "destination": text,
 			"ports": text, "verdict": repeated, "limit": {in: "query", kind: "integer"}, "cursor": text,
 		},
 		"getPathDetail": {"id": id, "source": required, "destination": required, "ports": required},

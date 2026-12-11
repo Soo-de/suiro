@@ -93,6 +93,10 @@ type AnalysisStore interface {
 type PathFilter struct {
 	// Namespaces keeps paths with a workload end in one of them.
 	Namespaces []string
+	// SourceNamespaces keeps paths whose source is a workload in one of
+	// them, and DestinationNamespaces those whose destination is.
+	SourceNamespaces      []string
+	DestinationNamespaces []string
 	// NodeGroups keeps paths with an end that has a placement class in one
 	// of them.
 	NodeGroups []string
