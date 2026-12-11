@@ -285,7 +285,7 @@
   position: relative;
 }
 
-.shell-menu-search .ui-icon {
+.shell-menu-search svg {
   position: absolute;
   top: 50%;
   left: 10px;
