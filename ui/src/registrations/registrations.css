@@ -96,15 +96,15 @@
 
 /* The connector between two steps belongs to the step before it. */
 .reg-steps li:not(:last-child) {
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 .reg-steps li:not(:last-child)::after {
   content: "";
   flex: 1;
-  height: 1px;
+  height: 2px;
   margin-left: 4px;
-  background: var(--line);
+  background: var(--muted);
 }
 
 .reg-panel .reg-steps button {
@@ -444,6 +444,10 @@
 .reg-panel .reg-link:hover {
   color: var(--text);
   text-decoration: underline;
+}
+
+.reg-panel .reg-footer .reg-link {
+  height: 32px;
 }
 
 .reg-reason {

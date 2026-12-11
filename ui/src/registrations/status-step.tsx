@@ -172,7 +172,7 @@ export function StatusStep(props: {
       </div>
       <div className="reg-footer">
         {!finished && late && (
-          <button type="button" className="reg-button reg-left" onClick={dismiss}>
+          <button type="button" className="reg-link reg-left" onClick={dismiss}>
             Dismiss
           </button>
         )}
