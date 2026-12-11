@@ -165,7 +165,8 @@
   container: env-header / inline-size;
 }
 
-.env-header h1 {
+.env-header h1,
+.env-header-only h1 {
   margin: 0;
   font-size: 20px;
   line-height: 28px;
@@ -625,7 +626,13 @@
 }
 
 .env-empty .env-empty-how {
+  color: var(--env-muted-bar);
+  text-decoration: none;
+}
+
+.env-empty .env-empty-how:hover {
   color: var(--on-bar);
+  text-decoration: underline;
 }
 
 .env-card .env-name-link {

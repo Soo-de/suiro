@@ -61,8 +61,11 @@ export function EmptyBlock(props: { canRegister: boolean }) {
       <h2>No environments yet</h2>
       {props.canRegister ? (
         <>
-          <p>An environment appears here once it is declared in a registration file.</p>
-          <p>Registrations live in your platform repository and are added by pull request.</p>
+          <p>
+            An environment appears here once an application is registered for it.
+            <br />
+            Registrations live in your platform repository and are added by pull request.
+          </p>
           <div className="env-empty-actions">
             <Link className="env-empty-primary" to={register} data-register-opener="">
               Register an application
