@@ -42,7 +42,7 @@ describe("details step", () => {
 
   it("M6: the new environment name has its help line", async () => {
     await open();
-    await h.testRegHas('Shown in the environment list. It cannot contain "/".');
+    await h.testRegHas("Lowercase letters, digits and hyphens. Shown in the environment list.");
   });
 
   it("M7: a taken name shows a note and blocks Continue, without marking the input invalid", async () => {

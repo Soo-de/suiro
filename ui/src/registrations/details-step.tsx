@@ -129,7 +129,7 @@ export function DetailsStep(props: {
                 field="environment"
                 label="Environment name"
                 placeholder="e.g. payments-dev"
-                help={showTaken ? undefined : 'Shown in the environment list. It cannot contain "/".'}
+                help={showTaken ? undefined : "Lowercase letters, digits and hyphens. Shown in the environment list."}
                 {...(showTaken && { describedBy: takenNote })}
                 value={values.newEnvironment}
                 onChange={(newEnvironment) => onChange({ newEnvironment })}
@@ -290,7 +290,7 @@ export function DetailsStep(props: {
         </section>
       </div>
       <div className="reg-footer">
-        <button type="button" className="reg-button reg-left" onClick={props.onStartOver}>
+        <button type="button" className="reg-link reg-left" onClick={props.onStartOver}>
           Start over
         </button>
         {reason && (
