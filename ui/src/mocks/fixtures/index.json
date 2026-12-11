@@ -32,6 +32,10 @@
     "state": "Analysis 1: done, 7 endpoints, 32 edges, no problems"
   },
   {
+    "file": "analysis-4.json",
+    "state": "Analysis 4: analysis 1 after a change to data/store that leaves the paths as they were (derived from analysis-1.json)"
+  },
+  {
     "file": "paths-1.json",
     "state": "Paths of analysis 1: 64 paths, one page"
   },
@@ -169,6 +173,6 @@
   },
   {
     "file": "environments-new-analysis.json",
-    "state": "Three environments; cluster-namespaces has a newer baseline (analysis 2) than in environments.json"
+    "state": "Three environments; cluster-namespaces has a newer baseline (analysis 4) than in environments.json"
   }
 ]
