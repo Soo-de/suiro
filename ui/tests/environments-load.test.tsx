@@ -276,7 +276,7 @@ describe("refresh", () => {
 });
 
 describe("unreachable", () => {
-  it("first load: strip with Retry after the retries, still busy; a later success shows the list", async () => {
+  it("first load: strip with Retry after the retries, no skeleton left; a later success shows the list", async () => {
     api.list = "network";
     fakeClock();
     renderPage({ clientRetryDelay: true });
@@ -284,10 +284,12 @@ describe("unreachable", () => {
     expect(stripEl()).toHaveTextContent("Can't reach the Suiro server.");
     expect(stripEl()).not.toHaveTextContent("out of date");
     expect(within(stripEl()).getByRole("button", { name: "Retry" })).toBeInTheDocument();
-    expect(busy()).not.toBeNull();
+    expect(busy()).toBeNull();
+    expect(screen.getByText("The environment list could not be loaded.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Environments" })).toBeNull();
     api.setList(fixture("environments"));
     await waitList(15000);
+    expect(screen.queryByText("The environment list could not be loaded.")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
 
