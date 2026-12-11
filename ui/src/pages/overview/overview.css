@@ -235,15 +235,15 @@
   border-top: 0;
 }
 
+/* The table runs the card's full width; its row lines are the only frame. */
 .ov-findings {
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  margin: 0 -16px;
 }
 
 .ov-findings-row {
   grid-template-columns: minmax(200px, 260px) minmax(240px, 1fr) minmax(140px, 160px);
   min-height: 44px;
-  padding: 4px 12px;
+  padding: 4px 16px;
   overflow-wrap: anywhere;
 }
 
