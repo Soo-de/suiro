@@ -129,7 +129,7 @@ export function DetailsStep(props: {
                 field="environment"
                 label="Environment name"
                 placeholder="e.g. payments-dev"
-                help={showTaken ? undefined : "Lowercase letters, digits and hyphens. Shown in the environment list."}
+                help={showTaken ? undefined : 'Shown in the environment list. It cannot contain "/".'}
                 {...(showTaken && { describedBy: takenNote })}
                 value={values.newEnvironment}
                 onChange={(newEnvironment) => onChange({ newEnvironment })}
