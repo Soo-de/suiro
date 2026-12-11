@@ -3,14 +3,15 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent
 import { Link, useLocation } from "react-router";
 import { describeError } from "../api/errors";
 import type { Environment, EnvironmentList } from "../api/types";
-import { CheckIcon, ChevronDownIcon, GridIcon, StatusIcon } from "../components/icons";
+import { CheckIcon, ChevronDownIcon, GridIcon, SearchIcon, StatusIcon } from "../components/icons";
+import { inListOrder } from "../lib/list-order";
 import { classify, matchesName, statusLabel } from "../lib/status";
 import { useLoadError } from "../lib/use-load-error";
 import { environmentPath, readShellState, useDropShellMark, type ShellHistoryState } from "./navigation";
 
 /**
  * The environment switcher of the top bar: a disclosure with a filter and one link per listed environment, in
- * server order. `current` is the environment being shown, undefined when the address names none that exists.
+ * the order of the Environments list. `current` is the environment being shown, undefined when the address names none that exists.
  */
 export function EnvironmentSelector({ current, list }: { current: string | undefined; list: UseQueryResult<EnvironmentList> }) {
   const location = useLocation();
@@ -112,15 +113,18 @@ export function EnvironmentSelector({ current, list }: { current: string | undef
       </button>
       {open && (
         <div className="shell-menu" id={menuId}>
-          <input
-            ref={input}
-            className="shell-menu-filter"
-            type="text"
-            aria-label="Filter environments"
-            placeholder="Filter environments"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+          <div className="shell-menu-search">
+            <SearchIcon />
+            <input
+              ref={input}
+              className="shell-menu-filter"
+              type="text"
+              aria-label="Filter environments"
+              placeholder="Filter environments"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
           <Items list={list} filter={filter} current={current} onChoose={choose} />
           <div className="shell-menu-all">
             <Link className="shell-menu-item" to="/environments" onClick={choose}>
@@ -145,7 +149,7 @@ function Items(props: {
   if (!list.data) {
     return <p className="shell-menu-note">{error !== undefined ? describeError(error) : "Loading environments…"}</p>;
   }
-  const shown = list.data.items.filter((e) => matchesName(e.name, filter));
+  const shown = inListOrder(list.data.items).filter((e) => matchesName(e.name, filter));
   if (shown.length === 0) {
     return filter.trim() === "" ? null : <p className="shell-menu-note">{`No environment matches “${filter.trim()}”.`}</p>;
   }
