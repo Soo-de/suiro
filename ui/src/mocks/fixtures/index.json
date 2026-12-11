@@ -36,6 +36,10 @@
     "state": "Analysis 4: analysis 1 after a change to data/store that leaves the paths as they were (derived from analysis-1.json)"
   },
   {
+    "file": "analysis-5.json",
+    "state": "Analysis 5: analysis 1 as the baseline of the long-named environment (derived from analysis-1.json)"
+  },
+  {
     "file": "paths-1.json",
     "state": "Paths of analysis 1: 64 paths, one page"
   },
