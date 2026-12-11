@@ -1,0 +1,38 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "name": "cluster-namespaces",
+        "baseline": {
+          "id": 2,
+          "status": "done",
+          "createdAt": "2026-12-09T16:20:00Z"
+        }
+      },
+      {
+        "name": "expectations",
+        "baseline": {
+          "id": 2,
+          "status": "done",
+          "createdAt": "2026-12-09T15:55:32.738744Z"
+        }
+      },
+      {
+        "name": "kinds",
+        "baseline": {
+          "id": 3,
+          "status": "partial",
+          "createdAt": "2026-12-09T15:55:32.739782Z"
+        }
+      }
+    ]
+  },
+  "derived_from": "001-environments.json",
+  "changes": "Replaced the baseline of cluster-namespaces by analysis 2, created later than analysis 1."
+}
