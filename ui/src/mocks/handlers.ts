@@ -107,7 +107,12 @@ export const scenarios: Record<string, RequestHandler[]> = {
   ]),
   // A newer analysis of cluster-namespaces becomes its baseline 8 s after the first request.
   "new-analysis": handlersFor(
-    [...defaultFixtures.filter((n) => n !== "environments.json"), "environments.json", "environments-new-analysis.json"],
+    [
+      ...defaultFixtures.filter((n) => n !== "environments.json"),
+      "environments.json",
+      "environments-new-analysis.json",
+      "analysis-4.json",
+    ],
     { swap: { from: "environments.json", to: "environments-new-analysis.json", afterMs: 8000 } },
   ),
   "list-error": handlersFor(["environments-error.json"]),

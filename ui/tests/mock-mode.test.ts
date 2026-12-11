@@ -87,7 +87,7 @@ describe("scenario new-analysis", () => {
     now.mockReturnValue(start + 7_000);
     expect(await baselineOf()).toBe(1);
     now.mockReturnValue(start + 9_000);
-    expect(await baselineOf()).toBe(2);
+    expect(await baselineOf()).toBe(4);
     server.resetHandlers();
   });
 });
