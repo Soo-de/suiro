@@ -4,6 +4,7 @@ import { describeError } from "../../api/errors";
 import { usePermissions } from "../../app/permissions";
 import { analysisKey, analysisQuery, environmentsQuery } from "../../api/queries";
 import type { AnalysisSummary } from "../../api/types";
+import { rememberListOrder } from "../../lib/list-order";
 import { formatSince } from "../../lib/time";
 import { useNavigate, useSearchParams } from "react-router";
 import { registerSearch } from "../../registrations/panel-url";
@@ -111,6 +112,11 @@ export function EnvironmentsPage() {
 
   const [sortEpoch, setSortEpoch] = useState(0);
   const ordered = useRowOrder(rows, shown, sortEpoch);
+  // The environment selector lists in this order too.
+  const orderKey = ordered.map((r) => r.name).join("\n");
+  useEffect(() => {
+    if (orderKey !== "") rememberListOrder(orderKey.split("\n"));
+  }, [orderKey]);
 
   // The last failure is kept while a retry runs, so the strip does not flicker with every poll.
   const [lastError, setLastError] = useState<unknown>(null);

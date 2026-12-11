@@ -281,11 +281,24 @@
   color: var(--text);
 }
 
+.shell-menu-search {
+  position: relative;
+}
+
+.shell-menu-search .ui-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 .shell-menu-filter {
   box-sizing: border-box;
   width: 100%;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 8px 0 32px;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 4px;

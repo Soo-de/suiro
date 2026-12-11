@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { rememberListOrder } from "../src/lib/list-order";
 import { LAST_ENVIRONMENT_KEY } from "../src/shell/last-environment";
 import { fixture, hold, nav, problem500, renderPage, until, where } from "./environments-helpers";
 import {
@@ -14,6 +15,8 @@ import {
 } from "./overview-helpers";
 
 const api = testOverviewSetup();
+// Opening the Environments list in one test must not decide the order in the next.
+beforeEach(() => rememberListOrder([]));
 const LONG = "payments-platform-production-eu-west-1-blue-green";
 
 const filter = () => screen.getByRole("textbox", { name: "Filter environments" });
@@ -75,6 +78,21 @@ describe("selector", () => {
     );
     expect(items(button)[3]).toHaveTextContent(/np-invalid.*Failed/);
     expect(items(button)[4]).toHaveTextContent(/svc-mapping.*Reading sources/);
+  });
+
+  it("follows the order the Environments list showed, names it did not show last", async () => {
+    rememberListOrder(["np-invalid", "kinds", "expectations"]);
+    api.useList("environments-mixed");
+    const { button } = await open();
+    await until(() => expect(items(button)).toHaveLength(5));
+    expect(hrefs(button)).toEqual(
+      ["np-invalid", "kinds", "expectations", "cluster-namespaces", "svc-mapping"].map((n) => "/e/" + n),
+    );
+  });
+
+  it("marks the filter field with a search icon", async () => {
+    await openListed();
+    expect(filter().parentElement?.querySelector("svg")).not.toBeNull();
   });
 
   it("filters case-insensitively and says when nothing matches", async () => {
