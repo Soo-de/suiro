@@ -21,6 +21,7 @@ func testGaps(t *testing.T, open opener) {
 	t.Run("latest pull request of any status", func(t *testing.T) { testLatestStatus(t, open) })
 	t.Run("concurrent createdAt", func(t *testing.T) { testConcurrentCreatedAt(t, open) })
 	t.Run("namespace of a non-workload", func(t *testing.T) { testNonWorkloadNamespace(t, open) })
+	t.Run("directional namespace of a non-workload", func(t *testing.T) { testNonWorkloadDirectionalNamespace(t, open) })
 }
 
 func testCanceledMisses(t *testing.T, open opener) {
@@ -156,4 +157,19 @@ func testNonWorkloadNamespace(t *testing.T, open opener) {
 	}
 	id := save(t, s, a)
 	wantPage(t, s, id, store.PathFilter{Namespaces: []string{"ops"}}, store.Page{Limit: 100}, false)
+}
+
+// The internet endpoint carries namespace "shop", yet only workloads match
+// the directional filters: its paths (1, 2 as source; 4 as destination) stay out.
+func testNonWorkloadDirectionalNamespace(t *testing.T, open opener) {
+	s := open(t)
+	a := Lab()
+	a.Endpoints[0].Namespace = "shop"
+	if err := a.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	id := save(t, s, a)
+	page := store.Page{Limit: 100}
+	wantPage(t, s, id, store.PathFilter{SourceNamespaces: []string{"shop"}}, page, false, 4, 5, 6, 7, 8, 9)
+	wantPage(t, s, id, store.PathFilter{DestinationNamespaces: []string{"shop"}}, page, false, 2, 3, 7, 9)
 }
