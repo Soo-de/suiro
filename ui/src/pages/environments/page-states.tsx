@@ -82,6 +82,16 @@ export function EmptyBlock(props: { canRegister: boolean }) {
   );
 }
 
+/** The card body when the first load failed: the strip above says why, this says what happens next. */
+export function UnavailableBlock() {
+  return (
+    <div className="env-block">
+      <p className="env-block-title">The environment list could not be loaded.</p>
+      <p className="env-block-note">It loads once the server answers.</p>
+    </div>
+  );
+}
+
 const FILTER_EMPTY_TEXT = {
   attention: "No environments need attention.",
   failed: "No failed environments.",

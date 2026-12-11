@@ -21,7 +21,7 @@ import {
   type Row,
   type SummaryState,
 } from "./model";
-import { EmptyBlock, NoMatchBlock, SkeletonRows, Strip } from "./page-states";
+import { EmptyBlock, NoMatchBlock, SkeletonRows, Strip, UnavailableBlock } from "./page-states";
 import { BrandFrame } from "./sidebar";
 import { useFirstView } from "./use-first-view";
 import { useFocusFallback } from "./use-focus-fallback";
@@ -116,6 +116,8 @@ export function EnvironmentsPage() {
   const [lastError, setLastError] = useState<unknown>(null);
   if (list.error && list.error !== lastError) setLastError(list.error);
   const failed = list.isError || (!answered && list.errorUpdatedAt > 0);
+  // Nothing was ever loaded and the server does not answer: skeleton rows would wait for data that is not coming.
+  const unavailable = failed && !answered;
 
   const { canRegister } = usePermissions();
   const empty = shown && rows.length === 0;
@@ -228,7 +230,7 @@ export function EnvironmentsPage() {
           </div>
           {/* The box's width decides the table's layout: a container query cannot restyle the container itself. */}
           <div className="env-card-box">
-            <div className="env-card" aria-busy={shown ? undefined : "true"}>
+            <div className="env-card" aria-busy={shown || unavailable ? undefined : "true"}>
               <div className="env-head" aria-hidden="true">
                 <span>Name</span>
                 <span>Layers</span>
@@ -237,7 +239,9 @@ export function EnvironmentsPage() {
                 <span>Findings</span>
                 <span />
               </div>
-              {!shown ? (
+              {unavailable ? (
+                <UnavailableBlock />
+              ) : !shown ? (
                 <SkeletonRows />
               ) : noMatch ? (
                 <NoMatchBlock reason={noMatch} onClearSearch={clearSearch} onShowAll={showAll} />
