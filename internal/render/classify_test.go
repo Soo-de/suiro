@@ -369,7 +369,10 @@ func TestIsolationStandInKillsTheProcessGroup(t *testing.T) {
 	})
 	t.Run("past the timeout", func(t *testing.T) {
 		o := testIsoOptions(t)
-		o.Timeout = 500 * time.Millisecond
+		// The timer starts before the worker does, and the first exec of a new
+		// script costs up to ~0.6s on macOS; the timeout must leave room for the
+		// script to write its pid first.
+		o.Timeout = 4 * time.Second
 		s := testIsoService(t, o)
 		pidFile := filepath.Join(t.TempDir(), "pid")
 		testStandIn(t, s, "sleep 300 </dev/null >/dev/null 2>&1 &\necho $! > "+pidFile+"\ncat "+testResultFile(t, valid)+"\nsleep 30\n")
