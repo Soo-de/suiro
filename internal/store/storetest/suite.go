@@ -529,6 +529,41 @@ func filterCases() []filterCase {
 		}, []int{8}},
 		{"endpoint and source", f{Endpoint: LabWeb, Source: LabAPI}, []int{7}},
 		{"source and namespace", f{Source: model.EndpointInternet, Namespaces: []string{"data"}}, []int{1}},
+		{"source namespace data", f{SourceNamespaces: []string{"data"}}, []int{3}},
+		{"source namespace shop", f{SourceNamespaces: []string{"shop"}}, []int{4, 5, 6, 7, 8, 9}},
+		{"source namespace ops", f{SourceNamespaces: []string{"ops"}}, nil},
+		{"source namespaces data and shop", f{SourceNamespaces: []string{"data", "shop"}}, []int{3, 4, 5, 6, 7, 8, 9}},
+		{"source namespace repeated", f{SourceNamespaces: []string{"shop", "shop"}}, []int{4, 5, 6, 7, 8, 9}},
+		{"destination namespace data", f{DestinationNamespaces: []string{"data"}}, []int{1, 5, 6, 8}},
+		{"destination namespace shop", f{DestinationNamespaces: []string{"shop"}}, []int{2, 3, 7, 9}},
+		{"destination namespace ops", f{DestinationNamespaces: []string{"ops"}}, nil},
+		{"destination namespaces data and shop", f{DestinationNamespaces: []string{"data", "shop"}}, []int{1, 2, 3, 5, 6, 7, 8, 9}},
+		{"destination namespace repeated", f{DestinationNamespaces: []string{"data", "data"}}, []int{1, 5, 6, 8}},
+		{"shop to data", f{SourceNamespaces: []string{"shop"}, DestinationNamespaces: []string{"data"}}, []int{5, 6, 8}},
+		{"data to shop", f{SourceNamespaces: []string{"data"}, DestinationNamespaces: []string{"shop"}}, []int{3}},
+		{"shop to shop", f{SourceNamespaces: []string{"shop"}, DestinationNamespaces: []string{"shop"}}, []int{7, 9}},
+		{"data to data", f{SourceNamespaces: []string{"data"}, DestinationNamespaces: []string{"data"}}, nil},
+		{"shop to data and shop", f{
+			SourceNamespaces: []string{"shop"}, DestinationNamespaces: []string{"data", "shop"},
+		}, []int{5, 6, 7, 8, 9}},
+		{"source shop and namespace data", f{
+			SourceNamespaces: []string{"shop"}, Namespaces: []string{"data"},
+		}, []int{5, 6, 8}},
+		{"shop to data and verdict", f{
+			SourceNamespaces: []string{"shop"}, DestinationNamespaces: []string{"data"},
+			Verdicts: []model.Verdict{model.PlacementDependent},
+		}, []int{8}},
+		{"source shop and verdict allow", f{
+			SourceNamespaces: []string{"shop"}, Verdicts: []model.Verdict{model.Allow},
+		}, []int{4, 5, 9}},
+		{"shop to data and ports", f{
+			SourceNamespaces: []string{"shop"}, DestinationNamespaces: []string{"data"}, Ports: ports(tcpP, 5432, 5432),
+		}, []int{5, 8}},
+		{"destination shop and endpoint web", f{DestinationNamespaces: []string{"shop"}, Endpoint: LabWeb}, []int{2, 7, 9}},
+		{"source shop and source api and destination data", f{
+			SourceNamespaces: []string{"shop"}, Source: LabAPI, DestinationNamespaces: []string{"data"},
+		}, []int{5, 6}},
+		{"source data and source api", f{SourceNamespaces: []string{"data"}, Source: LabAPI}, nil},
 	}
 }
 
