@@ -30,6 +30,10 @@ const (
 	testIsoCM  = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: default\n"
 	testMiB    = 1 << 20
 	testMsgOOM = "memory limit reached"
+
+	// testSlowTimeout lets the 40-object job finish under -race on an
+	// efficiency core (~65s there).
+	testSlowTimeout = 5 * time.Minute
 )
 
 func testIsoOptions(t *testing.T) render.Options {
@@ -183,6 +187,7 @@ func TestIsolationMemoryLimit(t *testing.T) {
 	t.Run("large limit", func(t *testing.T) {
 		o := testIsoOptions(t)
 		o.MemoryLimit = 2 << 30
+		o.Timeout = testSlowTimeout
 		testWantObjects(t, testIsoRender(t, testIsoService(t, o), req), 40)
 		testWantEmptyDir(t, o.TempDir)
 	})
@@ -230,6 +235,7 @@ func TestIsolationCancelMidJob(t *testing.T) {
 
 func TestIsolationWaitingForASlotHonoursContext(t *testing.T) {
 	o := testIsoOptions(t)
+	o.Timeout = testSlowTimeout
 	s := testIsoService(t, o)
 	req := testBigRequest()
 	first := testStart(context.Background(), s, req)
