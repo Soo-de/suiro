@@ -134,6 +134,12 @@
   font-weight: 600;
 }
 
+/* Sits close to the card it comments on, closing the gap the page's column adds. */
+.ov-after-card {
+  margin: -8px 0 0;
+  font-size: 13px;
+}
+
 .ov-pad {
   padding: 14px 16px;
 }

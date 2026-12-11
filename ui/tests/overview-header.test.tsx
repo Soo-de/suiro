@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { formatFullTime, formatWhen } from "../src/lib/time";
@@ -248,16 +248,24 @@ describe("header card", () => {
     expect(testOverviewQueryH2("Result")).toBeNull();
   });
 
-  it("waiting: Reading sources, no layers, no Result and no Progress", async () => {
+  it("waiting: Reading sources, no layers, no Result, the Progress card and the self-update line", async () => {
     api.useList("environments-no-analysis");
     api.setSources("cluster-namespaces", fixture("sources-cluster-namespaces-connecting"));
     renderPage({ path: "/e/cluster-namespaces" });
-    await until(() => screen.getByText("Reading sources"));
+    await until(() => screen.getAllByText("Reading sources"));
     await until(() => screen.getByText("Connecting"));
     expect(layers("No layers yet")).toBeInTheDocument();
     expect(testOverviewQueryH2("Result")).toBeNull();
-    expect(testOverviewQueryH2("Progress")).toBeNull();
-    expect(screen.queryByText("This page updates by itself.")).toBeNull();
+    expect(testOverviewH2("Progress")).toBeInTheDocument();
+    const steps = screen.getByRole("list", { name: "Progress" });
+    expect(within(steps).getAllByRole("listitem").map((li) => li.querySelector(".reg-progress-title")?.textContent)).toEqual([
+      "Registered",
+      "Reading sources",
+      "Analyzing",
+      "Result",
+    ]);
+    expect(steps).toHaveTextContent("Suiro is reading the sources listed below.");
+    expect(screen.getByText("This page updates by itself.")).toBeInTheDocument();
     expect(api.analysisCalls()).toBe(0);
   });
 

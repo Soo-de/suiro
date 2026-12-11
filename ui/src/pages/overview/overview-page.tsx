@@ -7,6 +7,7 @@ import { classify, layersOf, type LayersCell } from "../../lib/status";
 import { formatSince, formatWhen } from "../../lib/time";
 import { useLoadError } from "../../lib/use-load-error";
 import { useNow } from "../../lib/use-now";
+import { RegistrationProgress } from "../../registrations/progress";
 import type { ShellContext } from "../../shell/environment-shell";
 import { HeaderCard, type HeaderState } from "./header-card";
 import { commitOf, loadErrorText } from "./model";
@@ -89,6 +90,16 @@ export function OverviewPage() {
           attempt={{ data: attemptRef && attempt.data, failed: attemptError !== undefined }}
           now={now}
         />
+        {/* An environment without applications has nothing to follow; its sources block says so. */}
+        {status.kind === "reading" && sources.data?.items.length !== 0 && (
+          <>
+            <h2>Progress</h2>
+            <div className="ov-card ov-pad">
+              <RegistrationProgress environment={name} />
+            </div>
+            <p className="ov-muted ov-after-card">This page updates by itself.</p>
+          </>
+        )}
         <SourcesSection
           data={sources.data}
           error={sourcesError}
