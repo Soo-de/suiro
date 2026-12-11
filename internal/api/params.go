@@ -30,6 +30,8 @@ func parseID(s string) (model.AnalysisID, bool) {
 // pathQuery is the parsed query of listPaths.
 type pathQuery struct {
 	namespaces  []string
+	srcNS       []string
+	dstNS       []string
 	endpoint    model.EndpointKey
 	source      model.EndpointKey
 	destination model.EndpointKey
@@ -83,8 +85,8 @@ func parseQuery(raw string) (url.Values, error) {
 }
 
 // parsePathQuery parses the listPaths parameters, reporting the first
-// failure in the order namespace, endpoint, source, destination, ports,
-// verdict, limit, cursor.
+// failure in the order namespace, sourceNamespace, destinationNamespace,
+// endpoint, source, destination, ports, verdict, limit, cursor.
 func parsePathQuery(raw string) (pathQuery, error) {
 	q, err := parseQuery(raw)
 	if err != nil {
@@ -96,6 +98,17 @@ func parsePathQuery(raw string) (pathQuery, error) {
 			return pq, paramError("The namespace parameter must not be empty.")
 		}
 		pq.namespaces = append(pq.namespaces, ns)
+	}
+	for _, f := range []struct {
+		name string
+		to   *[]string
+	}{{"sourceNamespace", &pq.srcNS}, {"destinationNamespace", &pq.dstNS}} {
+		for _, ns := range q[f.name] {
+			if ns == "" {
+				return pq, paramError("The " + f.name + " parameter must not be empty.")
+			}
+			*f.to = append(*f.to, ns)
+		}
 	}
 	for _, f := range []struct {
 		name string
