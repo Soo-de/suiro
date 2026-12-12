@@ -153,6 +153,19 @@ export const scenarios: Record<string, RequestHandler[]> = {
     connectedSources,
     ...otherSources,
   ]),
+  // data/store was never read, so the analysis has no workload: the problem explains it.
+  "no-workloads-unread": handlersFor([
+    "environments-no-workloads-unread.json",
+    ...reasons,
+    "analysis-28-no-workloads-unread.json",
+    "sources-cluster-namespaces-access-error.json",
+  ]),
+  "unknown-values": handlersFor([
+    "environments-unknown-values.json",
+    ...reasons,
+    "analysis-29-unknown-values.json",
+    connectedSources,
+  ]),
   "no-applications": handlersFor([...unanalyzed("sources-cluster-namespaces-empty.json"), ...reasons]),
   "sources-error": handlersFor(defaultWith("sources-cluster-namespaces-error.json")),
   "sources-access-error": handlersFor([...unanalyzed("sources-cluster-namespaces-access-error.json"), ...reasons]),

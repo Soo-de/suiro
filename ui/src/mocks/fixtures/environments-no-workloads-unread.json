@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "name": "cluster-namespaces",
+        "baseline": {
+          "id": 28,
+          "status": "partial",
+          "createdAt": "2026-12-09T15:55:32.736971Z"
+        }
+      }
+    ]
+  },
+  "derived_from": "environments.json",
+  "changes": "Kept only cluster-namespaces; its baseline has id 28 and status partial (analysis-28-no-workloads-unread.json)."
+}

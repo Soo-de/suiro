@@ -178,5 +178,21 @@
   {
     "file": "environments-new-analysis.json",
     "state": "Three environments; cluster-namespaces has a newer baseline (analysis 4) than in environments.json"
+  },
+  {
+    "file": "analysis-28-no-workloads-unread.json",
+    "state": "Analysis 28: partial, data/store unread and no workloads (derived from analysis-1-no-workloads.json)"
+  },
+  {
+    "file": "environments-no-workloads-unread.json",
+    "state": "cluster-namespaces with the partial baseline 28"
+  },
+  {
+    "file": "analysis-29-unknown-values.json",
+    "state": "Analysis 29: partial with a problem of an unknown code (derived from analysis-1.json)"
+  },
+  {
+    "file": "environments-unknown-values.json",
+    "state": "cluster-namespaces with the partial baseline 29"
   }
 ]
