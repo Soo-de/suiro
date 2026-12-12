@@ -24,10 +24,13 @@ export class TestOverviewApi {
   list: ReplyFn = "network";
   analyses = new Map<number, ReplyFn>();
   sources = new Map<string, ReplyFn>();
+  /** The reason table; its requests are not logged. */
+  reasons: ReplyFn = "network";
   log: string[] = [];
 
   reset(): void {
     this.list = { body: fixture("environments") };
+    this.reasons = { body: fixture("reasons") };
     this.analyses = new Map<number, ReplyFn>([
       [1, { body: fixture("analysis-1") }],
       [2, { body: fixture("analysis-2") }],
@@ -71,6 +74,7 @@ export function testOverviewSetup(): TestOverviewApi {
   const api = new TestOverviewApi();
   const record = (request: Request) => api.log.push(new URL(request.url).pathname);
   const server = setupServer(
+    http.get("*/api/v1/reasons", () => testOverviewRespond(api.reasons)),
     http.get("*/api/v1/environments", ({ request }) => {
       record(request);
       return testOverviewRespond(api.list);
