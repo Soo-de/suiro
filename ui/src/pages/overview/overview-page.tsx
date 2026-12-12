@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
 import { describeError } from "../../api/errors";
-import { analysisQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
+import { analysisQuery, reasonsQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
 import { FailedIcon } from "../../components/icons";
 import { classify, layersOf, type LayersCell } from "../../lib/status";
 import { formatSince, formatWhen } from "../../lib/time";
@@ -41,6 +41,8 @@ export function OverviewPage() {
   const baseline = useQuery({ ...analysisQuery(baselineRef?.id ?? 0), enabled: baselineRef !== undefined });
   const attempt = useQuery({ ...analysisQuery(attemptRef?.id ?? 0), enabled: attemptRef !== undefined });
   const sources = useQuery({ ...sourcesQuery(name), refetchInterval: SOURCES_POLL_MS, enabled: env !== undefined });
+  // Not part of the load error or Retry: without the table every code counts as input level.
+  const reasons = useQuery(reasonsQuery());
   const now = useNow(Math.max(list.dataUpdatedAt, sources.dataUpdatedAt));
   const retry = useRetryFailed([list, baseline, attempt, sources]);
 
@@ -88,6 +90,8 @@ export function OverviewPage() {
           status={status}
           data={baselineRef && baseline.data}
           attempt={{ data: attemptRef && attempt.data, failed: attemptError !== undefined }}
+          sources={sources.data?.items}
+          levels={reasons.data}
           now={now}
         />
         {/* An environment without applications has nothing to follow; its sources block says so. */}

@@ -30,11 +30,6 @@ export function commitOf(data: AnalysisSummary): string | undefined {
   return revisions.size === 1 && only ? shortSha(only) : undefined;
 }
 
-/** Sources were read, yet no workload came out of any of them. */
-export function hasNoWorkloads(data: AnalysisSummary): boolean {
-  return data.inputs.length > 0 && !data.endpoints.some((e) => e.kind === "workload");
-}
-
 type Label = { text: string; note?: string };
 
 const FINDING_KINDS = new Map([
