@@ -37,6 +37,7 @@ export function testRegSetup(): FakeRegApi {
   const api = new FakeRegApi();
   const get = (request: Request) => api.log.push(new URL(request.url).pathname);
   const server = setupServer(
+    http.get("*/api/v1/reasons", () => fakeRegRespond({ body: fixture("reasons") })),
     http.get("*/api/v1/environments", ({ request }) => {
       get(request);
       return fakeRegRespond(api.list);
