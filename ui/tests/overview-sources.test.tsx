@@ -76,14 +76,15 @@ describe("rows", () => {
 
   it("connecting without a commit", async () => {
     await show(fixture("sources-cluster-namespaces-connecting"));
-    has("Connecting");
+    has("Not read yet.");
     expect(lacks("commit")).toBe(true);
-    expect(lacks("Not read")).toBe(true);
+    expect(lacks("Connecting")).toBe(true);
   });
 
-  it("connecting with an earlier read shows Read", async () => {
+  it("connecting with an earlier read says it is reading again", async () => {
     await show(edited({ state: "connecting" }));
-    has(`Read · commit 3f9c2a7 · ${when()}`);
+    has("Reading again.");
+    has(`Last read · commit 3f9c2a7 · ${when()}`);
     expect(lacks("Connecting")).toBe(true);
   });
 
@@ -93,58 +94,49 @@ describe("rows", () => {
     expect(lacks("commit")).toBe(true);
   });
 
-  it("access error: cause and next step, no Last read", async () => {
+  const ACCESS_WHAT = "Suiro cannot access this repository.";
+  const ACCESS_NEXT =
+    "Install the Suiro GitHub App on the repository, add the repository to the installation, " +
+    "or ask your GitHub admin to resume it.";
+  const NOT_INSTALLED =
+    "The Suiro GitHub App is not installed on it, its installation does not cover this repository, " +
+    "or the installation is suspended.";
+  const REFUSED = "GitHub refused access to the repository.";
+  const READ_FAILED =
+    "The latest read failed. The branch or tag may not exist, or the read stopped part way. " +
+    "Check the branch or tag in the registration; the detail below has the collector's message.";
+
+  it("access error: cause, next step and the collector message", async () => {
     await show(fixture("sources-cluster-namespaces-access-error"));
-    has("Not read · The Suiro GitHub App cannot access this repository");
-    has("Install the Suiro GitHub App on the repository.");
+    has(`${ACCESS_WHAT} ${NOT_INSTALLED} ${ACCESS_NEXT}`);
+    has("gitcollector: GitHub denied access to the repository");
     expect(lacks("Last read")).toBe(true);
-    expect(lacks("GitHub denied access")).toBe(true);
+    expect(lacks("stays in use")).toBe(true);
   });
 
   it("read error: collector message and the earlier read", async () => {
     await show(fixture("sources-cluster-namespaces-read-error"));
-    has('Not read · gitcollector: target revision not found: "release"');
-    has(`Last read · commit 3f9c2a7 · ${when()}`);
+    has(`${READ_FAILED} The read from commit 3f9c2a7 stays in use.`);
+    has('gitcollector: target revision not found: "release"');
+    expect(lacks("Last read")).toBe(true);
+  });
+
+  it("a read error keeps its text whatever the reason", async () => {
+    await show(
+      edited({ state: "read-error", reason: "render-failed", message: "raw collector text", revision: undefined, readAt: undefined }),
+    );
+    has(`${READ_FAILED} raw collector text`);
+    expect(lacks("manifests could not be rendered")).toBe(true);
   });
 
   it.each([
-    ["access-denied", "The Suiro GitHub App cannot access this repository", "Install the Suiro GitHub App on the repository."],
-    ["source-unread", "No complete read of this source yet", "Check the repository address, the branch and the path."],
-    ["source-path-missing", "The registered path does not exist at this commit", "Check the path in the registration."],
-    ["render-failed", "The manifests could not be rendered", "Check that the manifests render."],
-    ["render-timeout", "Rendering the manifests took too long", ""],
-    ["render-limit", "The source is over a size limit", ""],
-    [
-      "remote-resource",
-      "Rendering needs something outside the repository",
-      "Pin chart dependencies in Chart.lock; remote bases and plugins are not fetched.",
-    ],
-    ["chart-dependency-unavailable", "A chart dependency could not be fetched", ""],
-    ["symlink-unresolved", "A symbolic link under the path points outside the repository", ""],
-    ["submodule-unread", "A submodule under the path is not read", ""],
-    ["conflicting-resource", "Two sources define the same object differently", ""],
-    ["ip-family-unsupported", "The cluster is IPv6; only IPv4 is modelled", ""],
-    ["object-invalid", "An object the API server would reject", ""],
-    ["number-too-large", "A number in the manifests is too large to read exactly", ""],
-    ["snapshot-limit", "The read holds more objects than the limit", ""],
-    ["analysis-limit", "An analysis limit was reached; some pairs were not computed", ""],
-    ["analysis-timeout", "The analysis did not finish within its time budget", ""],
-    ["aws-controller-effect", "A kind that changes what the network allows is outside the model", ""],
-    ["workload-kind-unsupported", "A kind creates pods the model does not see", ""],
-  ])("reason %s has its table text", async (reason, cause, step) => {
-    await show(edited({ state: "read-error", reason, message: "raw collector text", revision: undefined, readAt: undefined }));
-    has(`Not read · ${cause}`);
-    if (step) has(step);
-    expect(lacks("raw collector text")).toBe(true);
-  });
-
-  it.each([
-    ["an unlisted code with a message", { reason: "made-up-code", message: "x" }, "Not read · x"],
-    ["an unlisted code without a message", { reason: "made-up-code", message: undefined }, "Not read · made-up-code"],
-    ["no reason and no message", { reason: undefined, message: undefined }, "Not read · No cause given"],
+    ["an unlisted code with a message", { reason: "made-up-code", message: "x" }, `${REFUSED} ${ACCESS_NEXT} x`],
+    ["an unlisted code without a message", { reason: "made-up-code", message: undefined }, `${REFUSED} ${ACCESS_NEXT}`],
+    ["no reason and no message", { reason: undefined, message: undefined }, `${REFUSED} ${ACCESS_NEXT}`],
   ])("%s", async (_t, changes, want) => {
     await show(edited({ state: "access-error", revision: undefined, readAt: undefined, ...changes }));
-    has(want);
+    has(`${ACCESS_WHAT} ${want}`);
+    expect(lacks("made-up-code")).toBe(true);
   });
 
   it("bundle mode without a read says Not read yet", async () => {
@@ -277,16 +269,16 @@ describe("polling", () => {
 
   it("a change between polls shows up", async () => {
     await show(fixture("sources-cluster-namespaces-connecting"));
-    has("Connecting");
+    has("Not read yet.");
     api.setSources(ENV, fixture("sources-cluster-namespaces-access-error"));
     await advance(5200);
-    await until(() => has("Not read · The Suiro GitHub App cannot access this repository"));
-    expect(lacks("Connecting")).toBe(true);
+    await until(() => has("Suiro cannot access this repository."));
+    expect(lacks("Not read yet.")).toBe(true);
   });
 
   it("a waiting environment shows what is being read", async () => {
     api.useList("environments-no-analysis");
     await show(fixture("sources-cluster-namespaces-connecting"));
-    has("Connecting");
+    has("Not read yet.");
   });
 });

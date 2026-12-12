@@ -1,5 +1,5 @@
 import { isApiError } from "../../api/errors";
-import type { AnalysisSummary, Finding, RegisteredSource } from "../../api/types";
+import type { AnalysisSummary, Finding } from"../../api/types";
 
 /** The second line of the page's load error card. */
 export function loadErrorText(error: unknown): string {
@@ -8,17 +8,6 @@ export function loadErrorText(error: unknown): string {
       ? `The server returned an error (HTTP ${error.status}).`
       : "The server did not answer.";
   return `${base} Try again in a moment.`;
-}
-
-export type SourceView = "read" | "not-read" | "connecting" | "not-yet" | "other";
-
-/** How a source's row reads. A failed state wins over an earlier read. */
-export function sourceView(source: RegisteredSource): SourceView {
-  const state: string | undefined = source.state;
-  if (state === "access-error" || state === "read-error") return "not-read";
-  if (state !== undefined && state !== "connected" && state !== "connecting") return "other";
-  if (source.revision || source.readAt) return "read";
-  return state === "connecting" ? "connecting" : "not-yet";
 }
 
 export const shortSha = (revision: string): string => revision.slice(0, 7);
