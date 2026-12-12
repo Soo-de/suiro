@@ -48,6 +48,10 @@ const DERIVED = [
   "sources-kinds-connected",
   "sources-long-name",
   "analysis-1-no-workloads",
+  "analysis-28-no-workloads-unread",
+  "environments-no-workloads-unread",
+  "analysis-29-unknown-values",
+  "environments-unknown-values",
 ];
 
 describe("sources fixtures", () => {
@@ -229,6 +233,24 @@ const answers: [string, string[]][] = [
       "sources-cluster-namespaces-connected",
       "sources-expectations",
       "sources-kinds",
+    ],
+  ],
+  [
+    "no-workloads-unread",
+    [
+      "environments-no-workloads-unread",
+      "analysis-28-no-workloads-unread",
+      "sources-cluster-namespaces-access-error",
+      "reasons",
+    ],
+  ],
+  [
+    "unknown-values",
+    [
+      "environments-unknown-values",
+      "analysis-29-unknown-values",
+      "sources-cluster-namespaces-connected",
+      "reasons",
     ],
   ],
   ["no-applications", ["environments-no-analysis", "sources-cluster-namespaces-empty"]],
