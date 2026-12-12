@@ -1,5 +1,5 @@
 import { isApiError } from "../../api/errors";
-import type { AnalysisSummary, Finding } from"../../api/types";
+import type { AnalysisSummary, Finding } from "../../api/types";
 
 /** The second line of the page's load error card. */
 export function loadErrorText(error: unknown): string {
