@@ -10,3 +10,4 @@ export type RegisteredSource = components["schemas"]["RegisteredSource"];
 export type SourceState = components["schemas"]["SourceState"];
 export type Finding = components["schemas"]["Finding"];
 export type AnalysisProblem = components["schemas"]["Problem"];
+export type ReasonList = components["schemas"]["ReasonList"];
