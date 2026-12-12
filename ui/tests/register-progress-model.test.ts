@@ -80,7 +80,12 @@ describe("progressOf", () => {
     const p = progressOf(listed(kind));
     expect(step(p, "registered").state).toBe("done");
     expect(step(p, "reading").state).toBe("warning");
-    expect(step(p, "reading").notes).toEqual([`${APP} can't be read. The analysis runs without it.`]);
+    const what = kind === "access-error" ? "Suiro cannot access this repository." : "The latest read failed.";
+    expect(step(p, "reading").notes).toEqual([
+      `${APP} · ${what}`,
+      sources(kind).items[0].message,
+      "The analysis runs without it.",
+    ]);
     expect(p.rows[0]).toMatchObject({ id: APP, status: kind, message: sources(kind).items[0].message });
   });
 
@@ -95,9 +100,9 @@ describe("progressOf", () => {
     body.items.push({ ...body.items[0], id: "data/other", application: "other" });
     const p = progressOf(listed("access-error", { sources: body, follow: [...follow, { ...follow[0]!, id: "data/other" }] }));
     const note = step(p, "reading").notes.join(" ");
-    expect(note).toContain(APP);
-    expect(note).toContain("data/other");
-    expect(note).toContain("can't be read. The analysis runs without them.");
+    expect(note).toContain(`${APP} · Suiro cannot access this repository.`);
+    expect(note).toContain("data/other · Suiro cannot access this repository.");
+    expect(note).toContain("The analysis runs without them.");
   });
 
   it("M28: no application and nothing followed", () => {
@@ -200,13 +205,13 @@ describe("progressOf", () => {
     s.problems.push({ reason: "r-one", subject: "shop/app", message: "first message" });
     s.problems.push({ reason: "r-two", subject: "shop/app", message: "second message" });
     const notes = step(progressOf(partial(s)), "result").notes;
-    expect(notes).toContain("shop/app: first message");
+    expect(notes.slice(1)).toEqual(["shop/app · r-one", "first message"]);
     expect(notes.join("\n")).not.toContain("second message");
     expect(notes).not.toContain("Some inputs were not usable; the environment shows which.");
 
     const bare = fixture("analysis-3");
     bare.problems.push({ reason: "r-one", subject: "shop/app" });
-    expect(step(progressOf(partial(bare)), "result").notes).toContain("shop/app: r-one");
+    expect(step(progressOf(partial(bare)), "result").notes).toContain("shop/app · r-one");
   });
 
   it("M31: failed without a problem of the app gives the generic line", () => {
@@ -220,7 +225,10 @@ describe("progressOf", () => {
 
   it("M32: an analyzed app without workloads says so", () => {
     const p = progressOf(analyzed({ summary: fixture("analysis-1-no-workloads") }));
-    expect(step(p, "result").notes).toContain(`${APP}: No workloads were found in .. Check the path.`);
+    expect(step(p, "result").notes.slice(1)).toEqual([
+      `No workloads were found in ${APP}.`,
+      "The registered paths hold no workload manifests at this commit. Check the path and the branch in the registration.",
+    ]);
   });
 
   it("M32: no such note when the app has workloads", () => {

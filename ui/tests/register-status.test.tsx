@@ -149,21 +149,27 @@ describe("status step", () => {
   it("M27: access error: label, server message and next step", async () => {
     listedWith("access-error");
     await open();
-    await progressHas(`${APP} can't be read. The analysis runs without it.`);
+    await progressHas(`${APP} · Suiro cannot access this repository.`);
+    await progressHas("The analysis runs without it.");
     await h.testRegHas("Access error");
     expect(h.testRegText()).toContain("gitcollector: GitHub denied access to the repository");
-    expect(h.testRegText()).toContain("Check that Suiro's GitHub App is installed on this repository.");
+    expect(h.testRegText()).toContain(
+      "Install the Suiro GitHub App on the repository, add the repository to the installation, or ask your GitHub admin to resume it.",
+    );
     expect(h.testRegText()).not.toContain("Last read");
     expect(control("Open environment")).not.toBeNull();
   });
 
-  it("M27: read error: also shows the last read still in use", async () => {
+  it("M27: read error: also names the read still in use", async () => {
     listedWith("read-error");
     await open();
     await h.testRegHas("Read error");
     expect(h.testRegText()).toContain('gitcollector: target revision not found: "release"');
-    expect(h.testRegText()).toContain("Check the branch or tag; the server log has details.");
-    expect(h.testRegText()).toContain(`Last read · commit 3f9c2a7 · ${formatWhen("2026-12-09T15:55:00Z", new Date())}`);
+    expect(h.testRegText()).toContain(
+      "Check the branch or tag in the registration; the detail below has the collector's message. " +
+        "The read from commit 3f9c2a7 stays in use.",
+    );
+    expect(h.testRegText()).not.toContain("Last read");
   });
 
   it("M28: a shared link to an environment without applications", async () => {
@@ -217,7 +223,8 @@ describe("status step", () => {
     listedWith("connected", "environments");
     api.setAnalysis(1, fixture("analysis-1-no-workloads"));
     await open();
-    await progressHas(`${APP}: No workloads were found in .. Check the path.`);
+    await progressHas(`No workloads were found in ${APP}.`);
+    await progressHas("Check the path and the branch in the registration.");
   });
 
   it.each([

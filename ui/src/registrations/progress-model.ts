@@ -1,5 +1,14 @@
 import type { ApiError } from "../api/errors";
 import type { AnalysisStatus, AnalysisSummary, EnvironmentList, RegisteredSource, SourceList } from "../api/types";
+import {
+  advice,
+  explainNoWorkloads,
+  explainProblem,
+  explainSource,
+  isPartialCause,
+  levelOf,
+  type Levels,
+} from "../lib/reasons";
 import { formatWhen } from "../lib/time";
 import { WAITING_HINT_AFTER_MS } from "./pending";
 
@@ -17,6 +26,8 @@ export type SourceRow = {
   status: "not-listed" | "unknown" | "connecting" | "read" | "access-error" | "read-error";
   revision?: string;
   readAt?: string;
+  state?: string;
+  reason?: string;
   message?: string;
 };
 
@@ -49,6 +60,8 @@ type Input = {
   follow: FollowedApplication[];
   since?: string;
   now: Date;
+  /** Absent while the reason table is not there; every code then counts as input level. */
+  levels?: Levels | undefined;
 };
 
 const RESULT_WORDS: Record<AnalysisStatus, string> = {
@@ -58,10 +71,8 @@ const RESULT_WORDS: Record<AnalysisStatus, string> = {
   no_preview: "No preview",
 };
 
-const folder = (path: string) => (path === "" ? "." : path);
-
 function rowOf(source: RegisteredSource): SourceRow {
-  const { id, repoURL, path, targetRevision, state, revision, readAt, message } = source;
+  const { id, repoURL, path, targetRevision, state, revision, readAt, reason, message } = source;
   const status =
     state === "access-error" || state === "read-error"
       ? state
@@ -76,6 +87,8 @@ function rowOf(source: RegisteredSource): SourceRow {
     status,
     ...(revision !== undefined && { revision }),
     ...(readAt !== undefined && { readAt }),
+    ...(state !== undefined && { state }),
+    ...(reason !== undefined && { reason }),
     ...(message !== undefined && { message }),
   };
 }
@@ -102,12 +115,14 @@ const covers = (summary: AnalysisSummary, id: string) =>
 function resultNotes(input: Input, status: AnalysisStatus, createdAt: string): string[] {
   const notes = [`${RESULT_WORDS[status]} · ${formatWhen(createdAt, input.now)}`];
   if (input.summaryStatus === "error") return [...notes, "Details of the analysis are not available."];
-  const { summary } = input;
+  const { summary, levels } = input;
   if (!summary) return notes;
   if (status === "partial" || status === "failed") {
     const causes = input.follow.flatMap((app) => {
-      const p = summary.problems.find((x) => x.subject === app.id);
-      return p ? [`${app.id}: ${p.message || p.reason}`] : [];
+      const p = summary.problems.find((x) => x.subject === app.id && isPartialCause(levels, x.reason));
+      if (!p) return [];
+      const e = explainProblem(p, input.sources?.items.find((s) => s.id === app.id));
+      return [`${app.id} · ${e.what}`, advice(e), e.detail].filter((note) => note !== undefined);
     });
     if (causes.length > 0) notes.push(...causes);
     else if (status === "partial") notes.push("Some inputs were not usable; the environment shows which.");
@@ -115,9 +130,11 @@ function resultNotes(input: Input, status: AnalysisStatus, createdAt: string): s
   }
   if (status === "done" || status === "partial") {
     for (const app of input.follow) {
-      if (!usedInput(summary, app.id) || summary.endpoints.some((e) => e.kind === "workload" && e.source === app.id)) continue;
-      const source = input.sources?.items.find((s) => s.id === app.id);
-      notes.push(`${app.id}: No workloads were found in ${folder(source?.path ?? app.path)}. Check the path.`);
+      const read = usedInput(summary, app.id) && !summary.endpoints.some((e) => e.kind === "workload" && e.source === app.id);
+      // An input-level problem already says why nothing came out of this application.
+      if (!read || summary.problems.some((p) => p.subject === app.id && levelOf(levels, p.reason) === "input")) continue;
+      const e = explainNoWorkloads([app.id]);
+      notes.push(e.what, ...[advice(e)].filter((note) => note !== undefined));
     }
   }
   return notes;
@@ -147,11 +164,11 @@ export function progressOf(input: Input): Progress {
     ...(input.sourcesError && { sourcesError: input.sourcesError }),
   };
   // `current` is the index of the first step that is not done.
-  const steps = (current: number, state: StepState, note?: string): Progress["steps"] =>
+  const steps = (current: number, state: StepState, ...notes: string[]): Progress["steps"] =>
     IDS.map((id, i) => ({
       id,
       state: i < current ? "done" : i === current ? state : "next",
-      notes: i === current && note ? [note] : [],
+      notes: i === current ? notes : [],
     }));
   // Late only once the server has answered without the registration; a pending answer is not that.
   const answered = listed ? sourcesStatus === "ok" || sourcesStatus === "not-found" : input.list !== undefined;
@@ -190,9 +207,11 @@ export function progressOf(input: Input): Progress {
 
   const broken = rows.filter((r) => r.status === "access-error" || r.status === "read-error");
   if (broken.length > 0) {
-    const ids = broken.map((r) => r.id).join(", ");
+    const named = broken.flatMap((r) =>
+      [`${r.id} · ${explainSource(r)?.what}`, r.message].filter((note) => note !== undefined),
+    );
     const them = broken.length > 1 ? "them" : "it";
-    return { ...base, steps: steps(1, "warning", `${ids} can't be read. The analysis runs without ${them}.`) };
+    return { ...base, steps: steps(1, "warning", ...named, `The analysis runs without ${them}.`) };
   }
   if (items?.length === 0 && follow.length === 0) {
     const note = "No application is registered in this environment. It is analyzed once one is.";
