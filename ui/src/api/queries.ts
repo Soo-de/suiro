@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiGet } from "./client";
-import type { AnalysisSummary, EnvironmentList, SourceList } from "./types";
+import type { AnalysisSummary, EnvironmentList, ReasonList, SourceList } from "./types";
 
 export const ENVIRONMENTS_POLL_MS = 5000;
 
@@ -42,5 +42,23 @@ export function sourcesQuery(environment: string) {
     queryKey: sourcesKey(environment),
     queryFn: ({ signal }) =>
       apiGet<SourceList>(`/api/v1/environments/${encodeURIComponent(environment)}/sources`, undefined, { signal }),
+  });
+}
+
+const levelsOf = (list: ReasonList) => new Map(list.items.map((r) => [r.code, r.level]));
+
+/**
+ * The level of every reason code. Fetched at most once in a session, a failure included: readers treat a
+ * missing table as input level and show no error.
+ */
+export function reasonsQuery() {
+  return queryOptions({
+    queryKey: ["reasons"],
+    queryFn: ({ signal }) => apiGet<ReasonList>("/api/v1/reasons", undefined, { signal }),
+    select: levelsOf,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retryOnMount: false,
+    refetchOnReconnect: false,
   });
 }
