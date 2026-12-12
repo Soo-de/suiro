@@ -2,8 +2,8 @@ import { describeError } from "../../api/errors";
 import type { RegisteredSource, SourceList } from "../../api/types";
 import { DashedIcon, DoneIcon, FailedIcon } from "../../components/icons";
 import { formatFullTime, formatWhen } from "../../lib/time";
-import { shortSha, sourceView } from "./model";
-import { causeText, nextStep } from "./reasons";
+import { advice, explainSource } from "../../lib/reasons";
+import { shortSha } from "./model";
 
 /** "commit abc1234 · today 09:14" of the last read, each part only if known. */
 function LastRead({ source, now }: { source: RegisteredSource; now: Date }) {
@@ -29,8 +29,17 @@ function LastRead({ source, now }: { source: RegisteredSource; now: Date }) {
 }
 
 function State({ source, now }: { source: RegisteredSource; now: Date }) {
-  const view = sourceView(source);
-  if (view === "read") {
+  const e = explainSource(source);
+  if (!e) {
+    // Read and fine, or bundle mode, which sends no state.
+    if (!source.revision && !source.readAt) {
+      return (
+        <div className="ov-state">
+          <DashedIcon />
+          <span className="ov-muted">Not read yet</span>
+        </div>
+      );
+    }
     return (
       <div className="ov-state">
         <DoneIcon />
@@ -44,38 +53,24 @@ function State({ source, now }: { source: RegisteredSource; now: Date }) {
       </div>
     );
   }
-  if (view === "not-read") {
-    const next = nextStep(source.reason);
-    const cause = causeText(source.reason, source.message);
-    return (
-      <>
-        <div className="ov-state">
-          <FailedIcon />
-          <span title={`Not read · ${cause}`}>
-            <span className="ov-strong">Not read</span>{" "}
-            <span className="ov-muted">{`· ${cause}`}</span>
-          </span>
-        </div>
-        {next && (
-          <span className="ov-lb ov-state-note" title={next}>
-            {next}
-          </span>
-        )}
-        {(source.revision || source.readAt) && (
-          <span className="ov-lb ov-state-note">
-            {"Last read · "}
-            <LastRead source={source} now={now} />
-          </span>
-        )}
-      </>
-    );
-  }
-  const label = view === "connecting" ? "Connecting" : view === "not-yet" ? "Not read yet" : source.state;
+  const state: string | undefined = source.state;
+  const failed = state === "access-error" || state === "read-error";
+  const line = advice(e);
   return (
-    <div className="ov-state">
-      <DashedIcon />
-      <span className="ov-muted">{label}</span>
-    </div>
+    <>
+      <div className="ov-state">
+        {failed ? <FailedIcon /> : <DashedIcon />}
+        <span className={failed ? "ov-strong" : "ov-muted"}>{e.what}</span>
+      </div>
+      {state === "connecting" && source.revision && (
+        <span className="ov-lb ov-state-note">
+          {"Last read · "}
+          <LastRead source={source} now={now} />
+        </span>
+      )}
+      {line && <span className="ov-state-note">{line}</span>}
+      {e.detail && <span className="ov-lb ov-state-note">{e.detail}</span>}
+    </>
   );
 }
 

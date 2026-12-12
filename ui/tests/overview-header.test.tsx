@@ -253,7 +253,7 @@ describe("header card", () => {
     api.setSources("cluster-namespaces", fixture("sources-cluster-namespaces-connecting"));
     renderPage({ path: "/e/cluster-namespaces" });
     await until(() => screen.getAllByText("Reading sources"));
-    await until(() => screen.getByText("Connecting"));
+    await until(() => screen.getByText("Not read yet."));
     expect(layers("No layers yet")).toBeInTheDocument();
     expect(testOverviewQueryH2("Result")).toBeNull();
     expect(testOverviewH2("Progress")).toBeInTheDocument();
