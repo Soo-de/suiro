@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { describeError } from "../api/errors";
 import { DashedIcon, FailedIcon, PartialIcon } from "../components/icons";
+import { advice, explainSource } from "../lib/reasons";
 import { formatWhen } from "../lib/time";
 import { SuccessIcon } from "./icons";
 import type { PanelState, UpdatePanelState } from "./panel-state";
@@ -11,16 +12,8 @@ import type { SourceRow } from "./progress-model";
 import { useRegistrationProgress } from "./use-progress";
 import { normalize } from "./values";
 
-const NEXT_STEP = {
-  "access-error": "Check that Suiro's GitHub App is installed on this repository.",
-  "read-error": "Check the branch or tag; the server log has details.",
-};
-
 const readLine = (row: SourceRow, now: Date) =>
   [row.revision && `commit ${row.revision.slice(0, 7)}`, row.readAt && formatWhen(row.readAt, now)].filter(Boolean);
-
-const isError = (row: SourceRow): row is SourceRow & { status: "access-error" | "read-error" } =>
-  row.status === "access-error" || row.status === "read-error";
 
 function SourceStatus({ row, now }: { row: SourceRow; now: Date }) {
   switch (row.status) {
@@ -59,7 +52,9 @@ function SourceStatus({ row, now }: { row: SourceRow; now: Date }) {
 }
 
 function SourceCard({ row, now }: { row: SourceRow; now: Date }) {
-  const last = isError(row) ? readLine(row, now) : [];
+  const e = explainSource(row);
+  const line = e && advice(e);
+  const last = row.state === "connecting" && row.revision ? readLine(row, now) : [];
   return (
     <li className="reg-source">
       <div className="reg-source-head">
@@ -67,11 +62,12 @@ function SourceCard({ row, now }: { row: SourceRow; now: Date }) {
         <SourceStatus row={row} now={now} />
       </div>
       <div className="reg-mono reg-muted">{`${row.repoURL} · ${row.path || "."} · ${row.targetRevision}`}</div>
-      {isError(row) && (
+      {e && (
         <>
-          {row.message && <p>{row.message}</p>}
-          <p>{NEXT_STEP[row.status]}</p>
+          <p>{e.what}</p>
           {last.length > 0 && <p className="reg-muted">{["Last read", ...last].join(" · ")}</p>}
+          {line && <p>{line}</p>}
+          {e.detail && <p className="reg-muted">{e.detail}</p>}
         </>
       )}
     </li>

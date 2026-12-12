@@ -38,8 +38,9 @@ export function ProgressSteps({ progress }: { progress: Progress }) {
           </span>
           <div>
             <div className="reg-progress-title">{TITLES[step.id]}</div>
-            {step.notes.map((note) => (
-              <p key={note}>{note}</p>
+            {/* Two applications can get the same line, so the text is no key. */}
+            {step.notes.map((note, i) => (
+              <p key={i}>{note}</p>
             ))}
           </div>
         </li>
