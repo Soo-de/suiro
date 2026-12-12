@@ -16,7 +16,9 @@ import {
 
 const api = testOverviewSetup();
 const ENV = "cluster-namespaces";
-const NO_WORKLOADS = "No workloads were found in the sources read. Check the path.";
+const noWorkloads = (ids: string) =>
+  `No workloads were found in ${ids}. The registered paths hold no workload manifests at this commit. ` +
+  "Check the path and the branch in the registration.";
 const PARTIAL = "The result is partial. Paths that an incomplete input reaches are shown as unknown.";
 const TIMEOUT = "The analysis did not finish within its time budget.";
 const IN_LOG = "The cause is in the server log.";
@@ -126,7 +128,7 @@ describe("no workloads", () => {
   it("says so and shows No paths", async () => {
     api.setAnalysis(1, fixture("analysis-1-no-workloads"));
     open();
-    await until(() => has(NO_WORKLOADS));
+    await until(() => has(noWorkloads("data/store")));
     has("No paths");
   });
 
@@ -135,7 +137,7 @@ describe("no workloads", () => {
     a.endpoints = a.endpoints.filter((e: { kind: string }) => e.kind !== "workload");
     api.setAnalysis(3, a);
     open("kinds");
-    await until(() => has(NO_WORKLOADS));
+    await until(() => has(noWorkloads("shop/app")));
     expect(lacks("The result is partial.")).toBe(true);
   });
 
@@ -157,8 +159,8 @@ describe("no workloads", () => {
 });
 
 describe("partial", () => {
-  const OUTSIDE = "A kind that changes what the network allows is outside the model";
-  const PODS = "A kind creates pods the model does not see";
+  const OUTSIDE = "A kind that changes what the network allows is outside the model.";
+  const PODS = "A kind creates pods the model does not see.";
   const TGB = "k8s:elbv2.k8s.aws/TargetGroupBinding/edge/web";
   const INGRESS = "k8s:networking.k8s.io/Ingress/edge/web";
   const ROLLOUT = "k8s:argoproj.io/Rollout/rollouts/canary";
@@ -166,9 +168,9 @@ describe("partial", () => {
   it("names the partial causes only", async () => {
     open("kinds");
     await until(() => has(PARTIAL));
-    has(`${OUTSIDE} · ${TGB}`);
-    has(`${OUTSIDE} · ${INGRESS}`);
-    has(`${PODS} · ${ROLLOUT}`);
+    has(`${TGB} · ${OUTSIDE}`);
+    has(`${INGRESS} · ${OUTSIDE}`);
+    has(`${ROLLOUT} · ${PODS}`);
     expect(lacks("CiliumNetworkPolicy")).toBe(true);
     expect(lacks("Certificate/app/tls")).toBe(true);
     expect(lacks("and 1 more")).toBe(true);
@@ -183,8 +185,8 @@ describe("partial", () => {
     api.setAnalysis(3, a);
     open("kinds");
     await until(() => has(PARTIAL));
-    has(`${OUTSIDE} · ${TGB}`);
-    has(`${PODS} · ${ROLLOUT}`);
+    has(`${TGB} · ${OUTSIDE}`);
+    has(`${ROLLOUT} · ${PODS}`);
     has("and 2 more");
     expect(lacks("shop/extra-one")).toBe(true);
     expect(lacks("shop/extra-two")).toBe(true);
