@@ -7,7 +7,7 @@ import type { AnalysisSummary, Endpoint, PathList } from "../../api/types";
 import { FailedStrip, NoWorkloadsLine, PartialCauses, PartialStrip } from "../../components/analysis-strips";
 import { LoadError } from "../../components/load-error";
 import { PageTitle } from "../../components/page-title";
-import { endpointIndex, endpointName } from "../../lib/endpoints";
+import { endpointIndex, endpointName, workloadNamespaces } from "../../lib/endpoints";
 import { exactCounts, footerLine } from "../../lib/path-counts";
 import { ignoredNote, pathsRequest, type PathsRequest } from "../../lib/path-filter";
 import { isPartialCause, noWorkloadSources } from "../../lib/reasons";
@@ -20,6 +20,7 @@ import { useRetryFailed } from "../../lib/use-retry-failed";
 import { environmentPath } from "../../shell/navigation";
 import type { ShellContext } from "../../shell/environment-shell";
 import { CountRow } from "./count-row";
+import { Filters } from "./filters";
 import { PathsTable, TableSkeleton } from "./paths-table";
 import { usePathsUrl } from "./use-paths-url";
 import { useTakingLong } from "./use-taking-long";
@@ -267,6 +268,13 @@ function Results(props: {
   const counted = code !== NOT_AVAILABLE && unknownEnds.length === 0 && !empty && (exact || rows.length > 0);
   return (
     <>
+      <Filters
+        url={url}
+        environment={name}
+        namespaces={workloadNamespaces(data)}
+        endpoints={index}
+        unknown={new Set(unknownEnds.map((e) => e.key))}
+      />
       {url.ignored.length > 0 && <p className="paths-note ui-muted">{ignoredNote(url.ignored)}</p>}
       {request.missingNamespaces.map(({ key, value }) => (
         <div key={`${key}=${value}`} className="paths-problem">
