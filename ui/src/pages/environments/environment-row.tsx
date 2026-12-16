@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import { usePermissions } from "../../app/permissions";
 import { ChevronIcon } from "../../components/icons";
+import "../../components/page.css";
 import { registerSearch } from "../../registrations/panel-url";
 import { environmentPath } from "../../shell/navigation";
 import { formatCount } from "../../lib/status";
@@ -18,8 +19,8 @@ function Paths({ cell }: { cell: PathsCell }) {
     case "skeleton":
       return (
         <div className="env-skel-paths" aria-hidden="true">
-          <span className="env-skel env-skel-bar" />
-          <span className="env-skel env-skel-line" />
+          <span className="ui-skel env-skel-bar" />
+          <span className="ui-skel env-skel-line" />
         </div>
       );
     case "dash":
@@ -38,7 +39,7 @@ function Paths({ cell }: { cell: PathsCell }) {
 function Findings({ cell, onDismiss }: { cell: FindingsCell; onDismiss: () => void }) {
   switch (cell.kind) {
     case "skeleton":
-      return <span className="env-skel env-skel-findings" aria-hidden="true" />;
+      return <span className="ui-skel env-skel-findings" aria-hidden="true" />;
     case "empty":
       return <span />;
     case "dismiss":

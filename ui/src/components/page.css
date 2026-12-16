@@ -1,0 +1,126 @@
+/* Styles the pages share: card, button, placeholder, text helpers, title row, strips and the load error. */
+
+.ui-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* :root outranks the shell's button reset, which would take the text colour. */
+:root .ui-button {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+}
+
+.ui-skel {
+  display: block;
+  background: var(--raised);
+  border-radius: 2px;
+}
+
+.ui-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ui-muted {
+  color: var(--muted);
+}
+
+.ui-medium {
+  font-weight: 500;
+}
+
+.ui-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ui-page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.ui-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.ui-page-title h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.ui-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid;
+  border-radius: 6px;
+}
+
+.ui-strip .ui-icon {
+  margin-top: 2px;
+}
+
+.ui-strip-failed {
+  background: color-mix(in srgb, var(--status-deny) 8%, var(--surface));
+  border-color: var(--status-deny);
+}
+
+.ui-strip-partial {
+  background: color-mix(in srgb, var(--status-placement) 8%, var(--surface));
+  border-color: var(--status-placement);
+}
+
+.ui-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 20px 24px;
+}
+
+.ui-load-error-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ui-load-error .ui-load-error-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.ui-load-error .ui-button {
+  margin-top: 8px;
+}
+
+.ui-load-error p {
+  margin: 0;
+}
+
+.ui-load-error-title {
+  font-size: 14px;
+  font-weight: 600;
+}

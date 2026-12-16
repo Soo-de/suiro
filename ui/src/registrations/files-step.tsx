@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { CheckIcon, PartialIcon } from "../components/icons";
+import "../components/page.css";
 import { registrationFiles, type RegistrationFile } from "./files";
 import type { PanelState, UpdatePanelState } from "./panel-state";
 import { addPendingRegistration, removePendingRegistrations } from "./pending";
@@ -118,7 +119,7 @@ export function FilesStep(props: {
           <FileBlock key={file.path} file={file} copied={copied.has(file.path)} onCopied={onCopied} />
         ))}
         {/* Always mounted so that the change is announced; a status only once it says something. */}
-        <div className="reg-sr" aria-live="polite" role={announced ? "status" : undefined}>
+        <div className="ui-sr" aria-live="polite" role={announced ? "status" : undefined}>
           {announced}
         </div>
       </div>

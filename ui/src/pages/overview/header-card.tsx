@@ -32,7 +32,7 @@ function Analysis({ env, now }: { env: Environment; now: Date }) {
 export function HeaderCard(props: { name: string; state: HeaderState; layers: LayersCell; now: Date }) {
   const { name, state, layers, now } = props;
   return (
-    <div className="ov-card ov-header">
+    <div className="ui-card ov-header">
       <Cell label="Environment">
         <span className="ov-name">{name}</span>
       </Cell>
@@ -41,9 +41,9 @@ export function HeaderCard(props: { name: string; state: HeaderState; layers: La
       </Cell>
       <Cell label="Analysis">
         {state.kind === "loading" ? (
-          <span className="ov-skel ov-skel-status" aria-hidden="true" />
+          <span className="ui-skel ov-skel-status" aria-hidden="true" />
         ) : state.kind === "not-loaded" ? (
-          <span className="ov-muted">Not loaded</span>
+          <span className="ui-muted">Not loaded</span>
         ) : (
           <Analysis env={state.env} now={now} />
         )}

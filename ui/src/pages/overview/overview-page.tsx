@@ -1,37 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
-import { describeError } from "../../api/errors";
 import { analysisQuery, reasonsQuery, SOURCES_POLL_MS, sourcesQuery } from "../../api/queries";
-import { FailedIcon } from "../../components/icons";
+import { LoadError } from "../../components/load-error";
+import { PageTitle } from "../../components/page-title";
+import { commitOf } from "../../lib/commit";
 import { classify, layersOf, type LayersCell } from "../../lib/status";
-import { formatSince, formatWhen } from "../../lib/time";
+import { formatWhen } from "../../lib/time";
 import { useLoadError } from "../../lib/use-load-error";
 import { useNow } from "../../lib/use-now";
+import { usePageNotice } from "../../lib/use-page-notice";
+import { useRetryFailed } from "../../lib/use-retry-failed";
 import { RegistrationProgress } from "../../registrations/progress";
 import type { ShellContext } from "../../shell/environment-shell";
 import { HeaderCard, type HeaderState } from "./header-card";
-import { commitOf, loadErrorText } from "./model";
 import { ResultSection } from "./result-section";
 import { SourcesSection } from "./sources-section";
 import { Strips } from "./strips";
-import { useArrivedAnalysis } from "./use-arrived-analysis";
-import { useRetryFailed } from "./use-retry-failed";
 import "./overview.css";
-
-function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  return (
-    <div className="ov-card ov-error" role="alert">
-      <div className="ov-error-head">
-        <FailedIcon className="ov-error-icon" />
-        <p className="ov-error-title">Could not load this analysis.</p>
-      </div>
-      <p className="ov-muted">{loadErrorText(error)}</p>
-      <button type="button" className="ov-button" onClick={onRetry}>
-        Retry
-      </button>
-    </div>
-  );
-}
 
 export function OverviewPage() {
   const { name, env, list } = useOutletContext<ShellContext>();
@@ -54,12 +39,7 @@ export function OverviewPage() {
   const error = !env ? listError : baselineRef ? baselineError : undefined;
   const failed = error !== undefined;
 
-  const arrived = useArrivedAnalysis(env ? (baselineRef ?? null) : undefined);
-  // A failed poll leaves the last answer on screen, so say how old it is.
-  const outdated = [list, sources].find((q) => q.data !== undefined && q.isError);
-  const notice = outdated
-    ? `${describeError(outdated.error)} Showing data from ${formatSince(outdated.dataUpdatedAt, now)}.`
-    : arrived && `Updated to the analysis from ${formatWhen(arrived, now)}`;
+  const notice = usePageNotice([list, sources], env ? (baselineRef ?? null) : undefined, now);
 
   const header: HeaderState = env ? { kind: "listed", env } : failed ? { kind: "not-loaded" } : { kind: "loading" };
   let layers: LayersCell;
@@ -69,7 +49,7 @@ export function OverviewPage() {
 
   let body;
   if (failed) {
-    body = <LoadError error={error} onRetry={retry} />;
+    body = <LoadError title="Could not load this analysis." error={error} onRetry={retry} />;
   } else if (!status) {
     // Loading: each section shows its own skeleton.
     body = (
@@ -98,10 +78,10 @@ export function OverviewPage() {
         {status.kind === "reading" && sources.data?.items.length !== 0 && (
           <>
             <h2>Progress</h2>
-            <div className="ov-card ov-pad">
+            <div className="ui-card ov-pad">
               <RegistrationProgress environment={name} />
             </div>
-            <p className="ov-muted ov-after-card">This page updates by itself.</p>
+            <p className="ui-muted ov-after-card">This page updates by itself.</p>
           </>
         )}
         <SourcesSection
@@ -118,12 +98,7 @@ export function OverviewPage() {
 
   return (
     <div className="ov">
-      <div className="ov-title">
-        <h1>Overview</h1>
-        <span className="ov-muted" role="status">
-          {notice}
-        </span>
-      </div>
+      <PageTitle title="Overview" notice={notice} />
       <HeaderCard name={name} state={header} layers={layers} now={now} />
       {body}
     </div>

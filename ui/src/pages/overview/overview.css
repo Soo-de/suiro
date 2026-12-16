@@ -4,21 +4,6 @@
   gap: 16px;
 }
 
-.ov-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-}
-
-.ov h1 {
-  margin: 0;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
-}
-
 .ov h2 {
   margin: 0;
   font-size: 14px;
@@ -37,12 +22,6 @@
 
 .ov .ov-section-title h2 {
   margin: 0;
-}
-
-.ov-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .ov-header {
@@ -73,16 +52,6 @@
   overflow-wrap: anywhere;
 }
 
-.ov-muted {
-  color: var(--muted);
-}
-
-.ov-skel {
-  display: block;
-  background: var(--raised);
-  border-radius: 2px;
-}
-
 .ov-skel-status {
   width: 120px;
   height: 16px;
@@ -101,39 +70,6 @@
   height: 375px;
 }
 
-.ov-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 20px 24px;
-}
-
-.ov-error-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ov-error .ov-error-icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
-.ov-error .ov-button {
-  margin-top: 8px;
-}
-
-.ov-error p {
-  margin: 0;
-}
-
-.ov-error-title {
-  font-size: 14px;
-  font-weight: 600;
-}
-
 /* Sits close to the card it comments on, closing the gap the page's column adds. */
 .ov-after-card {
   margin: -8px 0 0;
@@ -144,21 +80,9 @@
   padding: 14px 16px;
 }
 
-.ov-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .ov-mono {
   font-family: var(--font-mono);
   font-size: 12px;
-}
-
-.ov-medium {
-  font-weight: 500;
 }
 
 .ov-strong {
@@ -218,7 +142,7 @@
   padding-left: 22px;
 }
 
-.ov-sources-error {
+.ov-sources-error.ui-stack {
   align-items: flex-start;
   gap: 8px;
 }
@@ -251,38 +175,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.ov-strip {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 16px;
-  border: 1px solid;
-  border-radius: 6px;
-}
-
-.ov-strip .ui-icon {
-  margin-top: 2px;
-}
-
-.ov-strip-failed {
-  background: color-mix(in srgb, var(--status-deny) 8%, var(--surface));
-  border-color: var(--status-deny);
-}
-
-.ov-strip-partial {
-  background: color-mix(in srgb, var(--status-placement) 8%, var(--surface));
-  border-color: var(--status-placement);
-}
-
-.ov .ov-button {
-  height: 28px;
-  padding: 0 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--text);
 }
 
 /* Too narrow for the column minimums: the columns share what there is. */
