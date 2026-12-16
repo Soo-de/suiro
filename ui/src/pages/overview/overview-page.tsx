@@ -55,7 +55,7 @@ export function OverviewPage() {
     body = (
       <>
         <SourcesSection now={now} onRetry={retry} />
-        <ResultSection />
+        <ResultSection environment={name} />
       </>
     );
   } else {
@@ -91,7 +91,7 @@ export function OverviewPage() {
           now={now}
           onRetry={retry}
         />
-        {baselineRef && <ResultSection data={baseline.data} stale={stale} />}
+        {baselineRef && <ResultSection environment={name} data={baseline.data} stale={stale} />}
       </>
     );
   }

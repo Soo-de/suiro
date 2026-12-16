@@ -8,7 +8,7 @@ import { usePopover } from "../components/popover";
 import { inListOrder } from "../lib/list-order";
 import { classify, matchesName, statusLabel } from "../lib/status";
 import { useLoadError } from "../lib/use-load-error";
-import { environmentPath, readShellState, useDropShellMark, type ShellHistoryState } from "./navigation";
+import { readShellState, switchTarget, useDropShellMark, type ShellHistoryState } from "./navigation";
 
 /**
  * The environment switcher of the top bar: a disclosure with a filter and one link per listed environment, in
@@ -125,10 +125,11 @@ function Items(props: {
 
 function Item({ env, current, onChoose }: { env: Environment; current: boolean; onChoose: (e: MouseEvent) => void }) {
   const status = classify(env);
+  const location = useLocation();
   return (
     <Link
       className="ui-menu-item"
-      to={environmentPath(env.name)}
+      to={switchTarget(location, env.name)}
       // Only a switch remounts the shell; choosing the shown environment keeps it, and `onChoose` focuses the button.
       state={current ? undefined : ({ focusSelector: true } satisfies ShellHistoryState)}
       aria-current={current ? "page" : undefined}

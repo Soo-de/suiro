@@ -171,6 +171,10 @@
   overflow-wrap: anywhere;
 }
 
+.ov-more {
+  align-self: flex-start;
+}
+
 .ov-list {
   margin: 0;
   padding: 0;

@@ -39,15 +39,14 @@ const finding = (kind: string, status: string, rule: string) => ({
 });
 
 describe("paths", () => {
-  it("draws the bar with its label and a hidden legend", async () => {
+  it("draws the bar with its label and a legend that links to Paths", async () => {
     await show("cluster-namespaces");
     expect(screen.getByRole("img", { name: "Paths: 56 allow, 6 deny, 0 placement, 2 unknown" })).toBeInTheDocument();
     has("Paths");
-    const legend = Array.from(document.querySelectorAll('[aria-hidden="true"]')).find((el) => {
-      const t = (el.textContent ?? "").toLowerCase();
-      return ["56", "allow", "deny", "placement", "unknown"].every((w) => t.includes(w));
-    });
-    expect(legend).toBeDefined();
+    const link = screen.getByRole("link", { name: "56 allow" });
+    expect(link).toHaveAttribute("href", "/e/cluster-namespaces/paths?verdict=allow");
+    expect(link.closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.queryByRole("link", { name: "0 placement" })).toBeNull();
   });
 
   it("groups large numbers", async () => {

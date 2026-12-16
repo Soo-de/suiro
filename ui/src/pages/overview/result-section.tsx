@@ -1,16 +1,32 @@
-import type { AnalysisSummary, Finding } from "../../api/types";
+import { Link } from "react-router";
+import type { AnalysisSummary, Finding, Verdict } from "../../api/types";
 import { PathsBar } from "../../components/status";
+import { withFilter } from "../../lib/path-filter";
 import { countsOf, formatCount, totalOf } from "../../lib/status";
+import { environmentPath } from "../../shell/navigation";
 import { findingLabel, unexaminedText } from "./model";
 
 const MAX_FINDINGS = 20;
 
-function Paths({ data }: { data: AnalysisSummary }) {
+function Paths({ data, environment }: { data: AnalysisSummary; environment: string }) {
   const counts = countsOf(data);
+  const pathname = environmentPath(environment, "paths");
+  // A verdict with no path has nothing to lead to.
+  const to = (v: Verdict) =>
+    counts[v] > 0 ? { pathname, search: `?${withFilter(new URLSearchParams(), { verdict: [v] })}` } : undefined;
   return (
     <div className="ov-part">
       <span className="ov-lb">Paths</span>
-      {totalOf(counts) === 0 ? <span className="ui-muted">No paths</span> : <PathsBar counts={counts} size="page" />}
+      {totalOf(counts) === 0 ? (
+        <span className="ui-muted">No paths</span>
+      ) : (
+        <>
+          <PathsBar counts={counts} size="page" legend={{ to }} />
+          <Link className="ov-more" to={pathname}>
+            View paths
+          </Link>
+        </>
+      )}
     </div>
   );
 }
@@ -82,7 +98,12 @@ function NotExamined({ values }: { values: string[] }) {
  * The shown analysis: paths, findings and what was left unchecked. A skeleton while `data` is loading; `stale`
  * says which older analysis this is, when the latest one failed.
  */
-export function ResultSection({ data, stale }: { data?: AnalysisSummary | undefined; stale?: string | undefined }) {
+export function ResultSection(props: {
+  environment: string;
+  data?: AnalysisSummary | undefined;
+  stale?: string | undefined;
+}) {
+  const { environment, data, stale } = props;
   return (
     <>
       <div className="ov-section-title">
@@ -91,7 +112,7 @@ export function ResultSection({ data, stale }: { data?: AnalysisSummary | undefi
       </div>
       {data ? (
         <div className="ui-card">
-          <Paths data={data} />
+          <Paths data={data} environment={environment} />
           <Findings findings={data.findings} />
           {data.unexamined.length > 0 && <NotExamined values={data.unexamined} />}
         </div>

@@ -4,7 +4,7 @@ import { Link, useOutletContext } from "react-router";
 import { problemCode, problemDetail } from "../../api/errors";
 import { analysisQuery, pathsQuery, reasonsQuery, sourcesQuery } from "../../api/queries";
 import type { AnalysisSummary, Endpoint, PathList } from "../../api/types";
-import { FailedStrip, NoWorkloadsLine, PartialCauses, PartialStrip } from "../../components/analysis-strips";
+import { FailedStrip, NoWorkloadsLine, PartialCauses, PartialStrip, Strip } from "../../components/analysis-strips";
 import { LoadError } from "../../components/load-error";
 import { PageTitle } from "../../components/page-title";
 import { endpointIndex, endpointName, workloadNamespaces } from "../../lib/endpoints";
@@ -121,6 +121,15 @@ export function PathsPage() {
           </FailedStrip>
         )}
         {status.baseline.status === "partial" && <PartialStrip>{failedLink}</PartialStrip>}
+        {data && !["on", "off"].includes(data.profile.networkPolicyEnforcement ?? "") && (
+          <Strip tone="unknown">
+            <span>
+              NetworkPolicy enforcement is unknown for this cluster. Where a policy would block a path, the path shows
+              as unknown. Ask your Suiro admin to set networkPolicyEnforcement in the cluster profile.
+            </span>
+            <Link to={url.to({ verdict: ["unknown"] })}>Show unknown paths</Link>
+          </Strip>
+        )}
         {result}
       </>
     );
