@@ -1,0 +1,184 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/13/paths?limit=200&namespace=default"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 79
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 80,
+            "to": 80
+          }
+        },
+        "verdict": "placement",
+        "outcomes": "PBBBBB"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 81,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/default/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/default/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 442
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 443,
+            "to": 443
+          }
+        },
+        "verdict": "placement",
+        "outcomes": "BBBPBB"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 444,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/web",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      }
+    ]
+  },
+  "derived_from": "039-paths-np-ipblock-masked.json",
+  "changes": "URL limit 1000 to 200."
+}

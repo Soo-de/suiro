@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments/np-ipblock-masked/sources"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "id": "shop/app",
+        "team": "shop",
+        "application": "app",
+        "repoURL": "https://github.com/example/app",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "default"
+      }
+    ]
+  },
+  "derived_from": "148-sources-np-ipblock-masked.json",
+  "changes": "Unchanged."
+}

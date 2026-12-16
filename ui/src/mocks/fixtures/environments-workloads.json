@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "name": "workloads",
+        "baseline": {
+          "id": 24,
+          "status": "done",
+          "createdAt": "2026-12-09T15:55:32.754634Z"
+        }
+      }
+    ]
+  },
+  "derived_from": "001-environments.json",
+  "changes": "Kept only workloads."
+}

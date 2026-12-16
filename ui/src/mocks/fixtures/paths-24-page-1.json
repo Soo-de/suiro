@@ -1,0 +1,2561 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/24/paths?namespace=default&limit=200"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/logs",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network",
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network",
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/DaemonSet/default/node-agent",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/nginx-deployment",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/default/proxy",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/ReplicaSet/default/frontend",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:batch/CronJob/default/hello",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:batch/Job/default/migrate",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:batch/Job/default/reindex",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "k8s:core/Pod/default/nginx",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "standalone-pod"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/StatefulSet/default/db",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/DaemonSet/default/logs",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/DaemonSet/default/node-agent",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "host-network"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/Deployment/default/nginx-deployment",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/Deployment/default/proxy",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/ReplicaSet/default/frontend",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:batch/CronJob/default/hello",
+          "destination": "k8s:apps/StatefulSet/default/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      }
+    ],
+    "next": "azhzOmJhdGNoL0Nyb25Kb2IvZGVmYXVsdC9oZWxsbyDihpIgazhzOmFwcHMvU3RhdGVmdWxTZXQvZGVmYXVsdC9kYiA6IHVkcC8wLTY1NTM1"
+  },
+  "derived_from": "104-paths-page1-default-limit.json",
+  "changes": "URL limit 200."
+}

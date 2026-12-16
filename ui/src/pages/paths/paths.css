@@ -1,0 +1,170 @@
+.paths {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.paths p {
+  margin: 0;
+}
+
+.paths-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px 24px;
+  overflow-wrap: anywhere;
+}
+
+.paths-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.paths-note {
+  overflow-wrap: anywhere;
+}
+
+.paths-count {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paths-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(112px, 0.5fr) minmax(112px, 0.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+}
+
+.paths-row > * {
+  min-width: 0;
+}
+
+/* Stays at the top while the page scrolls under it. */
+.paths-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.paths-head + .paths-row {
+  border-top: 0;
+}
+
+.paths-port {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.paths-why {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.paths-skeleton-row {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+}
+
+.paths-skeleton-row:first-child {
+  border-top: 0;
+}
+
+.paths-skeleton-row .ui-skel {
+  width: 100%;
+  height: 16px;
+}
+
+.paths .paths-long {
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.paths-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* Two lines per row: the two ends, then port, verdict and why. */
+@media (width < 900px) {
+  .paths-head {
+    display: none;
+  }
+
+  .paths-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    padding: 8px 12px;
+  }
+
+  .paths-source {
+    max-width: calc(50% - 12px);
+  }
+
+  .paths-destination {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+  }
+
+  .paths-destination::before {
+    content: "→";
+    color: var(--muted);
+  }
+
+  .paths-destination .ui-endpoint {
+    flex: 1;
+  }
+
+  /* Breaks the line after the two ends. */
+  .paths-row::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .paths-port,
+  .paths-verdict,
+  .paths-why {
+    order: 2;
+  }
+
+  .paths-verdict::before,
+  .paths-why:not(:empty)::before {
+    content: "· ";
+    color: var(--muted);
+  }
+
+  .paths-why {
+    flex: 1 1 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

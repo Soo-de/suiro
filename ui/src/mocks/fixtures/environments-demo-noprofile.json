@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "name": "demo",
+        "baseline": {
+          "id": 30,
+          "status": "done",
+          "createdAt": "2026-12-09T16:19:32.401606Z"
+        }
+      }
+    ]
+  },
+  "derived_from": "live/A2-noprofile/01-environments.json",
+  "changes": "baseline id 1 to 30, host dropped from the URL."
+}

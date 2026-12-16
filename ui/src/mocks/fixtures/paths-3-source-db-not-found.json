@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/3/paths?limit=200&source=k8s%3Aapps%2FDeployment%2Fdata%2Fdb"
+  },
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "Analysis 3 has no endpoint k8s:apps/Deployment/data/db.",
+    "code": "endpoint-not-found"
+  },
+  "derived_from": "129-err-endpoint-not-found.json",
+  "changes": "URL and detail name analysis 3 and db."
+}

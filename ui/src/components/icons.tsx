@@ -202,6 +202,16 @@ export function OverviewIcon() {
   );
 }
 
+export function PathsIcon() {
+  return (
+    <Icon>
+      <circle cx="3.5" cy="12.5" r="1.75" />
+      <circle cx="12.5" cy="3.5" r="1.75" />
+      <path d="M5.25 12.5H9a2 2 0 0 0 0-4H7a2 2 0 0 1 0-4h3.75" />
+    </Icon>
+  );
+}
+
 export function ChevronIcon() {
   return (
     <Icon className="env-chevron">

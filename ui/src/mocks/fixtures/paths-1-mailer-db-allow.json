@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&source=k8s%3Aapps%2FDeployment%2Fmarketing%2Fmailer&destination=k8s%3Aapps%2FDeployment%2Fdata%2Fdb&verdict=allow"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": []
+  },
+  "derived_from": "114-paths-empty-result.json",
+  "changes": "URL with source, destination and verdict."
+}

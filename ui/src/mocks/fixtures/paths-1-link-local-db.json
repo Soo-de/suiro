@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&source=link-local&destination=k8s%3Aapps%2FDeployment%2Fdata%2Fdb"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": []
+  },
+  "derived_from": "114-paths-empty-result.json",
+  "changes": "URL with source and destination."
+}
