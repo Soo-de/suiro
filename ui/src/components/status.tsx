@@ -1,6 +1,9 @@
+import { Link, type To } from "react-router";
+import type { Verdict } from "../api/types";
 import { formatCount, type Counts, type LayersCell, type StatusKind } from "../lib/status";
 import { formatFullTime, formatWhen } from "../lib/time";
-import { GateGlyph, StatusIcon } from "./icons";
+import { VERDICTS } from "../lib/verdict";
+import { CheckIcon, GateGlyph, StatusIcon } from "./icons";
 import "./status.css";
 
 function LayersDash({ label }: { label: string }) {
@@ -35,8 +38,6 @@ export function LayersView({ cell }: { cell: LayersCell }) {
   }
 }
 
-const VERDICTS: (keyof Counts)[] = ["allow", "deny", "placement", "unknown"];
-
 /** Legend widths are bucketed by text length so the row's container query can pick full or compact form. */
 const FIT_STEP = 4;
 const FIT_MIN = 32;
@@ -48,11 +49,18 @@ function fitBucket(texts: string[]): number {
   return Math.min(Math.max(bucket, FIT_MIN), FIT_MAX);
 }
 
+type Legend = { to: (v: Verdict) => To | undefined; selected?: ReadonlySet<Verdict> | undefined };
+
+type PathsBarProps = { counts: Counts } & ({ size: "row" } | { size: "page"; legend?: Legend | undefined });
+
 /**
  * The paths per verdict as a bar with a legend; the bar's label carries the numbers for screen readers.
- * In a row the legend drops its words when the cell is too narrow (see status.css).
+ * In a row the legend drops its words when the cell is too narrow (see status.css). With `legend` the items
+ * that have a target are links, and the legend is no longer hidden from screen readers.
  */
-export function PathsBar({ counts, size }: { counts: Counts; size: "row" | "page" }) {
+export function PathsBar(props: PathsBarProps) {
+  const { counts, size } = props;
+  const legend = props.size === "page" ? props.legend : undefined;
   const texts = VERDICTS.map((v) => `${formatCount(counts[v])} ${v}`);
   const label = `Paths: ${texts.join(", ")}`;
   const row = size === "row";
@@ -67,15 +75,27 @@ export function PathsBar({ counts, size }: { counts: Counts; size: "row" | "page
           <i key={v} className={`ui-seg-${v}`} style={{ flex: `${counts[v]} 0 0` }} />
         ))}
       </div>
-      <div className="ui-legend" aria-hidden="true">
-        {VERDICTS.map((v, i) => (
-          <span key={v}>
-            <i className={`ui-seg-${v}`} />
-            <span className="ui-legend-text" data-count={formatCount(counts[v])}>
-              {texts[i]}
-            </span>
-          </span>
-        ))}
+      <div className="ui-legend" aria-hidden={legend ? undefined : true}>
+        {VERDICTS.map((v, i) => {
+          const to = legend?.to(v);
+          const selected = legend?.selected?.has(v);
+          const item = (
+            <>
+              <i className={`ui-seg-${v}`} />
+              {selected && <CheckIcon />}
+              <span className="ui-legend-text" data-count={formatCount(counts[v])}>
+                {texts[i]}
+              </span>
+            </>
+          );
+          return to === undefined ? (
+            <span key={v}>{item}</span>
+          ) : (
+            <Link key={v} to={to} aria-current={selected ? "true" : undefined}>
+              {item}
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

@@ -36,3 +36,19 @@
 .ui-icon-dashed {
   color: var(--status-unknown);
 }
+
+.ui-icon-verdict-allow {
+  color: var(--status-allow);
+}
+
+.ui-icon-verdict-deny {
+  color: var(--status-deny);
+}
+
+.ui-icon-verdict-placement {
+  color: var(--status-placement);
+}
+
+.ui-icon-verdict-unknown {
+  color: var(--status-unknown);
+}

@@ -15,3 +15,11 @@ export function describeError(e: unknown): string {
     ? `The Suiro server returned an error (HTTP ${e.status}).`
     : "Can't reach the Suiro server.";
 }
+
+const problemOf = (e: unknown): Problem | undefined => (isApiError(e) && e.kind === "http" ? e.problem : undefined);
+
+/** The problem code of an HTTP error; undefined for any other failure. */
+export const problemCode = (e: unknown): string | undefined => problemOf(e)?.code;
+
+/** The problem detail of an HTTP error; undefined for any other failure. */
+export const problemDetail = (e: unknown): string | undefined => problemOf(e)?.detail;
