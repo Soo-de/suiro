@@ -14,7 +14,7 @@ jobs:
     services:
       postgres:
         # The SQL keeps to what PostgreSQL 14 understands.
-        image: postgres:18
+        image: public.ecr.aws/docker/library/postgres:18
         env:
           POSTGRES_USER: suiro
           POSTGRES_DB: suiro_test
