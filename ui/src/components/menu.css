@@ -16,11 +16,6 @@
   color: var(--text);
 }
 
-.ui-menu-start {
-  right: auto;
-  left: 0;
-}
-
 .ui-menu-search {
   position: relative;
 }

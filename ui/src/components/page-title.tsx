@@ -14,6 +14,7 @@ export function PageTitle({ title, meta, notice }: { title: string; meta?: React
           <span className="ui-muted">{meta}</span>
         </div>
       )}
+      {/* Always rendered: a screen reader announces only changes to a live region that is already present. */}
       <span className="ui-muted" role="status">
         {notice}
       </span>
