@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, type To } from "react-router";
+import { keepPathFilters } from "../lib/path-filter";
 
 /**
  * Marks the shell reads from a history entry. `resumed`: the entry is the redirect from "/", nobody asked for
@@ -24,6 +25,15 @@ export const environmentPath = (name: string, page?: EnvironmentPage): string =>
 /** The page a pathname shows; undefined for an Overview or any other address. */
 export const pageOf = (pathname: string): EnvironmentPage | undefined =>
   /^\/e\/[^/]+\/paths\/?$/.test(pathname) ? "paths" : undefined;
+
+/**
+ * Where switching to another environment leads from `location`: its Paths page with the same filters from a Paths
+ * address, else its Overview.
+ */
+export function switchTarget(location: { pathname: string; search: string }, name: string): To {
+  if (pageOf(location.pathname) !== "paths") return environmentPath(name);
+  return { pathname: environmentPath(name, "paths"), search: keepPathFilters(location.search) };
+}
 
 /**
  * Removes one mark from the current history entry, keeping its address. The browser keeps history state
