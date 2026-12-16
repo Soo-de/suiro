@@ -129,3 +129,8 @@
   background: var(--surface);
   border-color: var(--line);
 }
+
+/* Keeps a link in a column from stretching across it. */
+.ui-self-start {
+  align-self: flex-start;
+}
