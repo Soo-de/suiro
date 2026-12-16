@@ -4,6 +4,7 @@ import { useLocation, useMatch, useNavigate, useSearchParams } from "react-route
 import { environmentsQuery } from "../api/queries";
 import { usePermissions } from "../app/permissions";
 import { CheckIcon, ClearIcon } from "../components/icons";
+import { environmentPath } from "../shell/navigation";
 import { DetailsStep } from "./details-step";
 import { FilesStep } from "./files-step";
 import { usePanelState, type PanelState } from "./panel-state";
@@ -244,7 +245,7 @@ export function RegisterPanel() {
             onClose={close}
             onOpen={() => {
               leaving.current = true;
-              void navigate(`/e/${encodeURIComponent(environment ?? "")}`);
+              void navigate(environmentPath(environment ?? ""));
             }}
           />
         )}
