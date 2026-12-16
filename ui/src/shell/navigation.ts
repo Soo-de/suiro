@@ -14,8 +14,16 @@ export function readShellState(state: unknown): ShellHistoryState {
   return { ...(resumed === true && { resumed }), ...(focusSelector === true && { focusSelector }) };
 }
 
-/** The address of an environment's Overview. */
-export const environmentPath = (name: string): string => `/e/${encodeURIComponent(name)}`;
+/** An environment's page besides its Overview. */
+export type EnvironmentPage = "paths";
+
+/** The address of one of an environment's pages, its Overview by default. */
+export const environmentPath = (name: string, page?: EnvironmentPage): string =>
+  `/e/${encodeURIComponent(name)}${page ? `/${page}` : ""}`;
+
+/** The page a pathname shows; undefined for an Overview or any other address. */
+export const pageOf = (pathname: string): EnvironmentPage | undefined =>
+  /^\/e\/[^/]+\/paths\/?$/.test(pathname) ? "paths" : undefined;
 
 /**
  * Removes one mark from the current history entry, keeping its address. The browser keeps history state
