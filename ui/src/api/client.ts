@@ -6,11 +6,15 @@ export const REQUEST_TIMEOUT_MS = 15000;
 const GATEWAY_STATUSES = new Set([502, 503, 504]);
 const UNREACHABLE: ApiError = { kind: "unreachable" };
 
-function buildUrl(path: string, query?: Record<string, string | number | undefined>): string {
+/** A query parameter; an array is sent as its key once per element, in order, and an empty one not at all. */
+export type QueryValue = string | number | readonly string[] | undefined;
+
+function buildUrl(path: string, query?: Record<string, QueryValue>): string {
   if (!query) return path;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) params.append(key, String(value));
+    if (value === undefined) continue;
+    for (const one of typeof value === "object" ? value : [String(value)]) params.append(key, one);
   }
   const qs = params.toString();
   if (qs === "") return path;
@@ -77,7 +81,7 @@ function withTimeout(callerSignal: AbortSignal | undefined, ms: number): Deadlin
  */
 export function apiGet<T>(
   path: string,
-  query?: Record<string, string | number | undefined>,
+  query?: Record<string, QueryValue>,
   init?: { signal?: AbortSignal },
 ): Promise<T> {
   const callerSignal = init?.signal;
