@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router";
+import { useUrlParams } from "../../lib/use-url-params";
 import { parseFilter, type Filter } from "./model";
 
 /**
@@ -6,26 +6,14 @@ import { parseFilter, type Filter } from "./model";
  * Only `filter` and `q` are written; every other parameter is kept as it is.
  */
 export function useListUrlState() {
-  const [params, setParams] = useSearchParams();
+  const [params, write] = useUrlParams();
   const filter = parseFilter(params.get("filter"));
   const query = params.get("q") ?? "";
-
-  function update(key: string, value: string | null, replace: boolean) {
-    setParams(
-      (p) => {
-        const n = new URLSearchParams(p);
-        if (value === null) n.delete(key);
-        else n.set(key, value);
-        return n;
-      },
-      { replace },
-    );
-  }
 
   return {
     filter,
     query,
-    setFilter: (next: Filter) => update("filter", next === "all" ? null : next, false),
-    setQuery: (next: string) => update("q", next === "" ? null : next, true),
+    setFilter: (next: Filter) => write({ filter: next === "all" ? null : next }, false),
+    setQuery: (next: string) => write({ q: next === "" ? null : next }, true),
   };
 }

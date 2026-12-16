@@ -1,9 +1,10 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { describeError } from "../api/errors";
 import type { Environment, EnvironmentList } from "../api/types";
 import { CheckIcon, ChevronDownIcon, GridIcon, SearchIcon, StatusIcon } from "../components/icons";
+import { usePopover } from "../components/popover";
 import { inListOrder } from "../lib/list-order";
 import { classify, matchesName, statusLabel } from "../lib/status";
 import { useLoadError } from "../lib/use-load-error";
@@ -17,14 +18,7 @@ export function EnvironmentSelector({ current, list }: { current: string | undef
   const location = useLocation();
   // Open only at the address it was opened on, so a route change closes it. Not the history entry: dropping
   // a mark from the entry replaces it without going anywhere.
-  const here = `${location.pathname}${location.search}${location.hash}`;
-  const [openAt, setOpenAt] = useState<string | null>(null);
-  const open = openAt === here;
-  const [filter, setFilter] = useState("");
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const menuId = useId();
+  const popover = usePopover({ openOnlyAt: `${location.pathname}${location.search}${location.hash}` });
 
   // Switching environments remounts the shell, so the chosen link asks the new button to take focus. The ask
   // is dropped once served, so Back, Forward or a reload to this entry leaves focus alone.
@@ -32,74 +26,25 @@ export function EnvironmentSelector({ current, list }: { current: string | undef
   const dropMark = useDropShellMark();
   useEffect(() => {
     if (!takeFocus) return;
-    button.current?.focus();
+    popover.close(true);
     dropMark("focusSelector");
     // Once, at mount: dropping the mark changes `dropMark`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [takeFocus]);
 
-  useEffect(() => {
-    if (!open) return;
-    input.current?.focus();
-    function onPointerDown(e: Event) {
-      if (!root.current?.contains(e.target as Node)) setOpenAt(null);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
-
-  function show() {
-    setFilter("");
-    setOpenAt(here);
-  }
-
   function choose(e: MouseEvent) {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-    setOpenAt(null);
-    button.current?.focus();
-  }
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (!open) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        show();
-      }
-      return;
-    }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setOpenAt(null);
-      button.current?.focus();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const stops = [...(root.current?.querySelectorAll<HTMLElement>("input, a") ?? [])];
-      const at = stops.indexOf(document.activeElement as HTMLElement);
-      const next = at < 0 ? 0 : at + (e.key === "ArrowDown" ? 1 : -1);
-      stops[next]?.focus();
-    }
+    popover.close(true);
   }
 
   return (
-    // The key handler serves the button, the filter and the links inside.
-    <div
-      className="shell-selector"
-      ref={root}
-      onKeyDown={onKeyDown}
-      onBlur={(e) => {
-        // No related target means a click on something unfocusable; the pointer handler decides that one.
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpenAt(null);
-      }}
-    >
+    <div className="shell-selector" {...popover.rootProps}>
       <button
-        ref={button}
+        {...popover.buttonProps}
         type="button"
         className="shell-select"
         aria-label={current === undefined ? "Select environment" : `Environment ${current}`}
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
         title={current}
-        onClick={() => (open ? setOpenAt(null) : show())}
       >
         {current === undefined ? (
           <span className="shell-select-name">Select environment</span>
@@ -111,30 +56,44 @@ export function EnvironmentSelector({ current, list }: { current: string | undef
         )}
         <ChevronDownIcon />
       </button>
-      {open && (
-        <div className="shell-menu" id={menuId}>
-          <div className="shell-menu-search">
-            <SearchIcon />
-            <input
-              ref={input}
-              className="shell-menu-filter"
-              type="text"
-              aria-label="Filter environments"
-              placeholder="Filter environments"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </div>
-          <Items list={list} filter={filter} current={current} onChoose={choose} />
-          <div className="shell-menu-all">
-            <Link className="shell-menu-item" to="/environments" onClick={choose}>
-              <GridIcon />
-              All environments
-            </Link>
-          </div>
+      {popover.open && (
+        <div className="ui-menu" id={popover.panelId}>
+          <Menu list={list} current={current} onChoose={choose} />
         </div>
       )}
     </div>
+  );
+}
+
+/** The panel's content; it mounts on every opening, so the filter starts empty. */
+function Menu(props: {
+  list: UseQueryResult<EnvironmentList>;
+  current: string | undefined;
+  onChoose: (e: MouseEvent) => void;
+}) {
+  const { list, current, onChoose } = props;
+  const [filter, setFilter] = useState("");
+  return (
+    <>
+      <div className="ui-menu-search">
+        <SearchIcon />
+        <input
+          className="ui-menu-filter"
+          type="text"
+          aria-label="Filter environments"
+          placeholder="Filter environments"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+      <Items list={list} filter={filter} current={current} onChoose={onChoose} />
+      <div className="ui-menu-all">
+        <Link className="ui-menu-item" to="/environments" onClick={onChoose}>
+          <GridIcon />
+          All environments
+        </Link>
+      </div>
+    </>
   );
 }
 
@@ -147,14 +106,14 @@ function Items(props: {
   const { list, filter, current, onChoose } = props;
   const error = useLoadError(list);
   if (!list.data) {
-    return <p className="shell-menu-note">{error !== undefined ? describeError(error) : "Loading environments…"}</p>;
+    return <p className="ui-menu-note">{error !== undefined ? describeError(error) : "Loading environments…"}</p>;
   }
   const shown = inListOrder(list.data.items).filter((e) => matchesName(e.name, filter));
   if (shown.length === 0) {
-    return filter.trim() === "" ? null : <p className="shell-menu-note">{`No environment matches “${filter.trim()}”.`}</p>;
+    return filter.trim() === "" ? null : <p className="ui-menu-note">{`No environment matches “${filter.trim()}”.`}</p>;
   }
   return (
-    <ul className="shell-menu-list">
+    <ul className="ui-menu-list">
       {shown.map((env) => (
         <li key={env.name}>
           <Item env={env} current={env.name === current} onChoose={onChoose} />
@@ -168,7 +127,7 @@ function Item({ env, current, onChoose }: { env: Environment; current: boolean; 
   const status = classify(env);
   return (
     <Link
-      className="shell-menu-item"
+      className="ui-menu-item"
       to={environmentPath(env.name)}
       // Only a switch remounts the shell; choosing the shown environment keeps it, and `onChoose` focuses the button.
       state={current ? undefined : ({ focusSelector: true } satisfies ShellHistoryState)}
@@ -176,8 +135,8 @@ function Item({ env, current, onChoose }: { env: Environment; current: boolean; 
       title={env.name}
       onClick={onChoose}
     >
-      <span className="shell-menu-check">{current && <CheckIcon />}</span>
-      <span className="shell-menu-name">{env.name}</span>
+      <span className="ui-menu-check">{current && <CheckIcon />}</span>
+      <span className="ui-menu-name">{env.name}</span>
       <span className="shell-menu-status">
         <StatusIcon kind={status.kind} />
         {statusLabel(status)}
