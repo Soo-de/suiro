@@ -23,11 +23,11 @@ func benchRead(b *testing.B, file string) string {
 	return string(data)
 }
 
-// benchBundle instantiates the namespace template for the given number of
+// benchBundle instantiates the named namespace template for the given number of
 // team namespaces, beside kube-system and one cluster read.
-func benchBundle(b *testing.B, namespaces int) model.Bundle {
+func benchBundle(b *testing.B, template string, namespaces int) model.Bundle {
 	b.Helper()
-	manifests := benchRead(b, "namespace.yaml")
+	manifests := benchRead(b, template)
 	expectations := benchRead(b, "expectations.yaml")
 	declaration := benchRead(b, "cluster.yaml")
 	name := func(i int) string { return fmt.Sprintf("team-%02d", i%namespaces+1) }
@@ -70,13 +70,15 @@ func benchAnalyzer(b *testing.B) core.Analyzer {
 	return an
 }
 
-func BenchmarkAnalyze(b *testing.B) {
-	for _, size := range []struct {
-		name       string
-		namespaces int
-	}{{"small", 4}, {"large", 20}} {
+type benchSize struct {
+	name       string
+	namespaces int
+}
+
+func benchAnalyze(b *testing.B, template string, sizes []benchSize) {
+	for _, size := range sizes {
 		b.Run(size.name, func(b *testing.B) {
-			bundle, an := benchBundle(b, size.namespaces), benchAnalyzer(b)
+			bundle, an := benchBundle(b, template, size.namespaces), benchAnalyzer(b)
 			var out model.Analysis
 			b.ReportAllocs()
 			for b.Loop() {
@@ -91,9 +93,18 @@ func BenchmarkAnalyze(b *testing.B) {
 	}
 }
 
+func BenchmarkAnalyze(b *testing.B) {
+	benchAnalyze(b, "namespace.yaml", []benchSize{{"small", 4}, {"large", 20}, {"xlarge", 50}, {"xxlarge", 100}})
+}
+
+// BenchmarkAnalyzeDense uses 15 workloads per namespace instead of 6.
+func BenchmarkAnalyzeDense(b *testing.B) {
+	benchAnalyze(b, "namespace-15.yaml", []benchSize{{"small", 4}, {"large", 20}, {"xlarge", 50}, {"xxlarge", 100}})
+}
+
 func BenchmarkExplain(b *testing.B) {
 	b.Run("large", func(b *testing.B) {
-		bundle, an := benchBundle(b, 20), benchAnalyzer(b)
+		bundle, an := benchBundle(b, "namespace.yaml", 20), benchAnalyzer(b)
 		out, err := an.Analyze(context.Background(), bundle)
 		if err != nil {
 			b.Fatal(err)
