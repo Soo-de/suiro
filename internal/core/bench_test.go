@@ -70,13 +70,15 @@ func benchAnalyzer(b *testing.B) core.Analyzer {
 	return an
 }
 
-type benchSize struct {
+// benchSizes are the team namespace counts every Analyze benchmark runs, so
+// the plain and the dense template are measured at the same points.
+var benchSizes = []struct {
 	name       string
 	namespaces int
-}
+}{{"small", 4}, {"large", 20}, {"xlarge", 50}, {"xxlarge", 100}}
 
-func benchAnalyze(b *testing.B, template string, sizes []benchSize) {
-	for _, size := range sizes {
+func benchAnalyze(b *testing.B, template string) {
+	for _, size := range benchSizes {
 		b.Run(size.name, func(b *testing.B) {
 			bundle, an := benchBundle(b, template, size.namespaces), benchAnalyzer(b)
 			var out model.Analysis
@@ -94,12 +96,12 @@ func benchAnalyze(b *testing.B, template string, sizes []benchSize) {
 }
 
 func BenchmarkAnalyze(b *testing.B) {
-	benchAnalyze(b, "namespace.yaml", []benchSize{{"small", 4}, {"large", 20}, {"xlarge", 50}, {"xxlarge", 100}})
+	benchAnalyze(b, "namespace.yaml")
 }
 
 // BenchmarkAnalyzeDense uses 15 workloads per namespace instead of 6.
 func BenchmarkAnalyzeDense(b *testing.B) {
-	benchAnalyze(b, "namespace-15.yaml", []benchSize{{"small", 4}, {"large", 20}, {"xlarge", 50}, {"xxlarge", 100}})
+	benchAnalyze(b, "namespace-15.yaml")
 }
 
 func BenchmarkExplain(b *testing.B) {
