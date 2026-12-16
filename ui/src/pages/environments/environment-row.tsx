@@ -2,6 +2,7 @@ import { Link, useSearchParams } from "react-router";
 import { usePermissions } from "../../app/permissions";
 import { ChevronIcon } from "../../components/icons";
 import { registerSearch } from "../../registrations/panel-url";
+import { environmentPath } from "../../shell/navigation";
 import { formatCount } from "../../lib/status";
 import { LayersView, PathsBar, StatusLine } from "../../components/status";
 import { isWaiting, type FindingsCell, type PathsCell, type Row } from "./model";
@@ -97,7 +98,7 @@ export function EnvironmentRow(props: { row: Row; now: Date; onDismiss: (name: s
       {waiting ? (
         <div className="env-row env-row-waiting">{content}</div>
       ) : (
-        <Link className="env-row env-row-link" to={`/e/${encodeURIComponent(row.name)}`}>
+        <Link className="env-row env-row-link" to={environmentPath(row.name)}>
           {content}
         </Link>
       )}
