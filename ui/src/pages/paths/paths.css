@@ -250,6 +250,18 @@
   min-width: 0;
 }
 
+/* Buttons wrap anywhere here, so a menu hung from one could leave the screen: it opens under the block. */
+@media (600px <= width < 900px) {
+  .paths-filter {
+    position: static;
+  }
+
+  .paths-filters .ui-menu {
+    right: auto;
+    left: 0;
+  }
+}
+
 /* A menu spans the filter block instead of hanging from its button. */
 @media (width < 600px) {
   .paths-filter {
