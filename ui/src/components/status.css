@@ -88,7 +88,7 @@
   line-height: 16px;
 }
 
-.ui-legend span {
+.ui-legend > * {
   white-space: nowrap;
 }
 
@@ -192,4 +192,45 @@
     content: attr(data-count);
     font-size: 12px;
   }
+}
+
+.ui-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ui-endpoint {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-endpoint-key {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ui-legend a {
+  color: var(--text);
+  text-decoration: none;
+  border-radius: 2px;
+}
+
+.ui-legend a:hover {
+  text-decoration: underline;
+}
+
+.ui-legend a[aria-current] {
+  padding: 0 6px;
+  background: var(--raised);
+  font-weight: 600;
+}
+
+.ui-legend a .ui-icon {
+  margin-right: 4px;
+  vertical-align: text-bottom;
 }

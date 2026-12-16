@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import type { Verdict } from "../api/types";
 import type { StatusKind } from "../lib/status";
 import "./icons.css";
 
@@ -83,6 +84,9 @@ export function EmptyGlyph() {
     </svg>
   );
 }
+
+const CHECK_PATH = "m3.5 8.5 3 3 6-7";
+const CLEAR_PATH = "m4.5 4.5 7 7M11.5 4.5l-7 7";
 
 function Icon(props: { size?: number; children: ReactNode; className?: string }) {
   const size = props.size ?? 16;
@@ -173,7 +177,7 @@ export function ChevronDownIcon() {
 export function CheckIcon() {
   return (
     <Icon>
-      <path d="m3.5 8.5 3 3 6-7" />
+      <path d={CHECK_PATH} />
     </Icon>
   );
 }
@@ -218,7 +222,7 @@ export function SearchIcon() {
 export function ClearIcon() {
   return (
     <Icon>
-      <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />
+      <path d={CLEAR_PATH} />
     </Icon>
   );
 }
@@ -256,4 +260,20 @@ export function GearIcon() {
       <path d="M8 1.75l1.1 1.6 1.9-.45.45 1.9 1.6 1.1-1 1.1 1 1.1-1.6 1.1-.45 1.9-1.9-.45L8 14.25l-1.1-1.6-1.9.45-.45-1.9-1.6-1.1 1-1.1-1-1.1 1.6-1.1.45-1.9 1.9.45Z" />
     </Icon>
   );
+}
+
+const VERDICT_SHAPES: Record<Verdict, ReactNode> = {
+  allow: <path d={CHECK_PATH} />,
+  deny: <path d={CLEAR_PATH} />,
+  placement: (
+    <>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor" />
+    </>
+  ),
+  unknown: <path d="M5.5 5.8a2.5 2.5 0 1 1 3.6 2.3c-.7.35-1.1.9-1.1 1.6v.3M8 13v.1" />,
+};
+
+export function VerdictIcon({ verdict }: { verdict: Verdict }) {
+  return <Icon className={`ui-icon ui-icon-verdict-${verdict}`}>{VERDICT_SHAPES[verdict]}</Icon>;
 }

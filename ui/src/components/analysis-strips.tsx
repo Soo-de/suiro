@@ -4,16 +4,16 @@ import { commitOf } from "../lib/commit";
 import { advice, explainNoWorkloads, explainProblem, isPartialCause, type Explanation, type Levels } from "../lib/reasons";
 import { formatCount, type Classified } from "../lib/status";
 import { formatWhen } from "../lib/time";
-import { FailedIcon, PartialIcon } from "./icons";
+import { FailedIcon, PartialIcon, VerdictIcon } from "./icons";
 import "./page.css";
 
 const MAX_CAUSES = 3;
 
 /** A framed note above a page's content; the icon carries the tone besides its colour. */
-export function Strip({ tone, children }: { tone: "failed" | "partial"; children: ReactNode }) {
+export function Strip({ tone, children }: { tone: "failed" | "partial" | "unknown"; children: ReactNode }) {
   return (
     <div className={`ui-strip ui-strip-${tone}`}>
-      {tone === "failed" ? <FailedIcon /> : <PartialIcon />}
+      {tone === "failed" ? <FailedIcon /> : tone === "partial" ? <PartialIcon /> : <VerdictIcon verdict="unknown" />}
       <div className="ui-stack">{children}</div>
     </div>
   );
