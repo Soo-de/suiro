@@ -22,7 +22,7 @@ function Paths({ data, environment }: { data: AnalysisSummary; environment: stri
       ) : (
         <>
           <PathsBar counts={counts} size="page" legend={{ to }} />
-          <Link className="ov-more" to={pathname}>
+          <Link className="ui-self-start" to={pathname}>
             View paths
           </Link>
         </>
