@@ -236,7 +236,7 @@ export function EnvironmentsPage() {
           </div>
           {/* The box's width decides the table's layout: a container query cannot restyle the container itself. */}
           <div className="env-card-box">
-            <div className="env-card" aria-busy={shown || unavailable ? undefined : "true"}>
+            <div className="ui-card env-card" aria-busy={shown || unavailable ? undefined : "true"}>
               <div className="env-head" aria-hidden="true">
                 <span>Name</span>
                 <span>Layers</span>

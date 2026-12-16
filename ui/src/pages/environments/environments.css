@@ -288,9 +288,6 @@
     minmax(110px, 114px) 16px;
   column-gap: var(--env-col-gap);
   align-content: start;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
   color: var(--text);
 }
 
