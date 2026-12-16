@@ -168,3 +168,98 @@
     overflow-wrap: anywhere;
   }
 }
+
+.paths-filters {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paths-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.paths-filter {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root .paths-filter-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+:root .paths-filter-error {
+  border-color: var(--status-deny);
+}
+
+.paths-filter-value {
+  max-width: 200px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.paths-port-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.paths-port-field input {
+  box-sizing: border-box;
+  width: 144px;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+}
+
+.paths-port-field input[aria-invalid] {
+  border-color: var(--status-deny);
+}
+
+.paths-port-error {
+  color: var(--status-deny);
+}
+
+.paths-clear {
+  margin-left: auto;
+}
+
+.paths-option {
+  padding-block: 4px;
+}
+
+.paths-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A menu spans the filter block instead of hanging from its button. */
+@media (width < 600px) {
+  .paths-filter {
+    position: static;
+  }
+
+  .paths-filters .ui-menu {
+    right: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+  }
+}

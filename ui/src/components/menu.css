@@ -97,3 +97,9 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* For a button near the left edge, where a right-anchored panel would leave the screen. */
+.ui-menu-start {
+  right: auto;
+  left: 0;
+}
