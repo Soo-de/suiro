@@ -194,7 +194,7 @@ const CODES = new Map<string, Entry>(
     "placement-unknown": { label: "Pod placement unknown", about: "Where the workload's pods run cannot be told." },
     "no-placement": { label: "No node group fits", about: "The workload's constraints match no node group, so its pods would never run." },
     "aws-read-stale": { label: "AWS read too old", about: "The AWS read is older than the configured limit, so AWS steps are undetermined." },
-    "pod-addresses-unknown": { label: "Pod addresses unknown", about: "Which pod addresses an ipBlock rule covers cannot be told before deployment." },
+    "pod-addresses-unknown": { label: "Pod addresses unknown", about: "The pod address ranges are unknown, so an ipBlock rule cannot be compared with pod addresses." },
     "ipblock-pod-match-unknown": { label: "ipBlock pod matching unknown", about: "The cluster profile does not say whether an ipBlock rule matches pod addresses." },
     "snat-unknown": { label: "SNAT setting unknown", about: "Whether pod traffic leaving the VPC takes its node's address cannot be told." },
     "pr-not-mergeable": { label: "Pull request not mergeable", about: "GitHub has no test merge commit for this pull request." },
