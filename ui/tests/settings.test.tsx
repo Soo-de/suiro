@@ -231,7 +231,7 @@ describe("settings page", () => {
     renderPage({ path: "/e/kinds" });
     const nav = await until(() => screen.getByRole("navigation", { name: "Pages" }));
     await until(() => within(nav).getByRole("link", { name: "Overview" }));
-    expect(within(nav).getAllByRole("link")).toHaveLength(1);
+    expect(within(nav).getAllByRole("link")).toHaveLength(2);
     const toSettings = screen.getAllByRole("link").filter((l) => l.getAttribute("href") === "/settings");
     expect(toSettings).toHaveLength(1);
     expect(toSettings[0]).toHaveAccessibleName("Settings");

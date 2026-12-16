@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&namespace=analytics&namespace=data&namespace=marketing&namespace=sandbox&ports=tcp%2F5432"
+  },
+  "status": 400,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Bad Request",
+    "status": 400,
+    "detail": "The ports parameter must be \"<tcp|udp>/<port>\" or \"<tcp|udp>/<from>-<to>\", ports 0 to 65535 and from below to.",
+    "code": "invalid-parameter"
+  },
+  "derived_from": "126-err-bad-ports.json",
+  "changes": "URL as the Paths page asks."
+}

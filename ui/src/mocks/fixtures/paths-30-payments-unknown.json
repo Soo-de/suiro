@@ -1,0 +1,149 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/30/paths?limit=200&namespace=payments&verdict=unknown"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/orders/orders",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/orders/orders",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/web/web",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 8079
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/web/web",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "tcp",
+            "from": 8081,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/web/web",
+          "destination": "k8s:apps/Deployment/payments/payments-api",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "policy-enforcement-unknown"
+        ]
+      }
+    ]
+  },
+  "derived_from": "live/A2-noprofile/03-paths-ns-payments.json",
+  "changes": "Kept the unknown paths; URL with verdict."
+}

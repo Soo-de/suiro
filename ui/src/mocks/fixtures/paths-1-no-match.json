@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&namespace=analytics&namespace=data&namespace=marketing&namespace=sandbox&ports=tcp%2F9999&verdict=placement"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": []
+  },
+  "derived_from": "114-paths-empty-result.json",
+  "changes": "URL with scope, port and verdict."
+}

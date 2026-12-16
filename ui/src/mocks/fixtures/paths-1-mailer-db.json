@@ -1,0 +1,38 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&source=k8s%3Aapps%2FDeployment%2Fmarketing%2Fmailer&destination=k8s%3Aapps%2FDeployment%2Fdata%2Fdb"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/marketing/mailer",
+          "destination": "k8s:apps/Deployment/data/db",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/marketing/mailer",
+          "destination": "k8s:apps/Deployment/data/db",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "deny"
+      }
+    ]
+  },
+  "derived_from": "027-paths-cluster-namespaces.json",
+  "changes": "Kept the paths from mailer to db; URL with source and destination."
+}

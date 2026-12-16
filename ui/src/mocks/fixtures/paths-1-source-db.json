@@ -1,0 +1,158 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&source=k8s%3Aapps%2FDeployment%2Fdata%2Fdb"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "k8s:apps/Deployment/analytics/reader",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "k8s:apps/Deployment/analytics/reader",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "k8s:apps/Deployment/marketing/mailer",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "k8s:apps/Deployment/marketing/mailer",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "k8s:apps/Deployment/sandbox/scratch",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "k8s:apps/Deployment/sandbox/scratch",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/data/db",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      }
+    ]
+  },
+  "derived_from": "027-paths-cluster-namespaces.json",
+  "changes": "Kept the paths from db; URL with source."
+}

@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&namespace=analytics&namespace=data&namespace=marketing&namespace=sandbox"
+  },
+  "status": 500,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Internal Server Error",
+    "status": 500,
+    "detail": "The request failed unexpectedly.",
+    "code": "internal-error"
+  },
+  "derived_from": "115-err-analysis-not-found.json",
+  "changes": "status 500 and body internal-error, URL of the paths of analysis 1."
+}

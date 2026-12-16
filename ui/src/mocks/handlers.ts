@@ -64,23 +64,42 @@ const baseline = [
   ...reasons,
   "analysis-1.json",
   "paths-1.json",
+  "paths-1-page.json",
   "detail-1-allow.json",
   "detail-1-deny.json",
   "detail-1-rules.json",
   "detail-1-unknown.json",
 ];
-const analysis3 = ["analysis-3.json", "paths-3.json", "detail-3-unknown.json"];
+const analysis3 = ["analysis-3.json", "paths-3.json", "paths-3-page.json", "detail-3-unknown.json"];
 
 // Registered sources, per environment.
 const clusterSources = "sources-cluster-namespaces.json";
 const connectedSources = "sources-cluster-namespaces-connected.json";
 const otherSources = ["sources-expectations.json", "sources-kinds.json"];
 
-const defaultAnalyses = ["environments.json", ...baseline, "analysis-2.json", "paths-2.json", ...analysis3];
+// Filtered path lists of analysis 1 that the Paths page can ask for.
+const filtered = [
+  "paths-1-no-match.json",
+  "paths-1-endpoint-not-found.json",
+  "paths-1-mailer-db-allow.json",
+  "paths-1-mailer-db.json",
+  "paths-1-link-local-db.json",
+  "paths-1-endpoint-db.json",
+];
+const defaultAnalyses = [
+  "environments.json",
+  ...baseline,
+  "analysis-2.json",
+  "paths-2.json",
+  "paths-2-page.json",
+  ...analysis3,
+  ...filtered,
+];
 // The default set with the given answer for the sources of cluster-namespaces.
 const defaultWith = (sources: string) => [...defaultAnalyses, sources, ...otherSources];
 const defaultFixtures = defaultWith(clusterSources);
 const threeAnalyses = [...reasons, "analysis-1.json", "analysis-2.json", "analysis-3.json"];
+const pathPages = ["paths-1-page.json", "paths-2-page.json", "paths-3-page.json"];
 const mixed = [
   "environments-mixed.json",
   ...threeAnalyses,
@@ -88,6 +107,17 @@ const mixed = [
   ...otherSources,
   "sources-np-invalid.json",
   "sources-svc-mapping.json",
+  ...pathPages,
+  "paths-1-source-db.json",
+  "paths-3-source-db-not-found.json",
+];
+// The workloads environment: 280 paths in two pages.
+const manyPaths = [
+  "environments-workloads.json",
+  ...reasons,
+  "analysis-24.json",
+  "paths-24-page-1.json",
+  "sources-workloads.json",
 ];
 // One environment, cluster-namespaces, with no analysis yet.
 const unanalyzed = (sources: string) => ["environments-no-analysis.json", sources];
@@ -112,6 +142,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
       "environments.json",
       "environments-new-analysis.json",
       "analysis-4.json",
+      "paths-4-page.json",
     ],
     { swap: { from: "environments.json", to: "environments-new-analysis.json", afterMs: 8000 } },
   ),
@@ -121,6 +152,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
     "environments-long-name.json",
     ...reasons,
     "analysis-5.json",
+    "paths-5-page.json",
     "analysis-2.json",
     "analysis-3.json",
     "sources-long-name.json",
@@ -164,6 +196,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
     "environments-unknown-values.json",
     ...reasons,
     "analysis-29-unknown-values.json",
+    "paths-29-unknown-values.json",
     connectedSources,
   ]),
   "no-applications": handlersFor([...unanalyzed("sources-cluster-namespaces-empty.json"), ...reasons]),
@@ -184,6 +217,38 @@ export const scenarios: Record<string, RequestHandler[]> = {
     "analysis-1-failed.json",
     "paths-1-failed.json",
     ...reasons,
+  ]),
+  "very-slow": handlersFor(defaultFixtures, { delayMs: 12_000 }),
+  "paths-many": handlersFor([...manyPaths, "paths-24-page-2.json"]),
+  "paths-next-error": handlersFor([...manyPaths, "paths-24-page-2-error.json"]),
+  "paths-error": handlersFor([...defaultFixtures.filter((n) => n !== "paths-1-page.json"), "paths-1-page-error.json"]),
+  "paths-bad-request": handlersFor([...defaultFixtures, "paths-1-ports-bad-request.json"]),
+  // cluster-namespaces is removed 8 s after the first request.
+  "environment-removed": handlersFor([...defaultFixtures, "environments-removed.json"], {
+    swap: { from: "environments.json", to: "environments-removed.json", afterMs: 8000 },
+  }),
+  placement: handlersFor([
+    "environments-np-ipblock-masked.json",
+    ...reasons,
+    "analysis-13.json",
+    "paths-13-page.json",
+    "sources-np-ipblock-masked.json",
+  ]),
+  "hidden-endpoint": handlersFor([
+    "environments.json",
+    ...reasons,
+    "analysis-1-hidden-endpoint.json",
+    "paths-1-page.json",
+    clusterSources,
+  ]),
+  "enforcement-unknown": handlersFor([
+    "environments-demo-noprofile.json",
+    ...reasons,
+    "analysis-30-noprofile.json",
+    "paths-30-payments.json",
+    "paths-30-payments-unknown.json",
+    "paths-30-all.json",
+    "sources-demo-noprofile.json",
   ]),
   unreachable: [http.all("/api/*", () => HttpResponse.error())],
 };

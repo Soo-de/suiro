@@ -16,10 +16,13 @@ function expectCommonBar() {
   expect(screen.queryByRole("button", { name: "Toggle menu" })).toBeNull();
   expect(testOverviewButton("Environment kinds")).toHaveAttribute("aria-expanded", "false");
   const links = within(pages()).getAllByRole("link");
-  expect(links).toHaveLength(1);
+  expect(links).toHaveLength(2);
   expect(links[0]).toHaveAccessibleName("Overview");
   expect(links[0]).toHaveAttribute("href", "/e/kinds");
   expect(links[0]).toHaveAttribute("aria-current", "page");
+  expect(links[1]).toHaveAccessibleName("Paths");
+  expect(links[1]).toHaveAttribute("href", "/e/kinds/paths");
+  expect(links[1]).not.toHaveAttribute("aria-current");
 }
 
 describe("top bar and nav", () => {
@@ -79,7 +82,7 @@ describe("top bar and nav", () => {
   });
 
   it("an unknown sub-path shows Page not found without the shell", async () => {
-    renderPage({ path: "/e/kinds/paths" });
+    renderPage({ path: "/e/kinds/nope" });
     await until(() => testOverviewH1("Page not found"));
     expect(screen.getByRole("link", { name: "All environments" })).toHaveAttribute("href", "/environments");
     expect(screen.queryByRole("link", { name: "Suiro, all environments" })).toBeNull();

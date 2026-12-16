@@ -194,5 +194,141 @@
   {
     "file": "environments-unknown-values.json",
     "state": "cluster-namespaces with the partial baseline 29"
+  },
+  {
+    "file": "paths-1-page.json",
+    "state": "Paths of analysis 1 as the Paths page asks: 64 paths"
+  },
+  {
+    "file": "paths-2-page.json",
+    "state": "Paths of analysis 2 as the Paths page asks: 26 paths"
+  },
+  {
+    "file": "paths-3-page.json",
+    "state": "Paths of analysis 3 as the Paths page asks: 90 paths"
+  },
+  {
+    "file": "paths-4-page.json",
+    "state": "Paths of analysis 4 as the Paths page asks"
+  },
+  {
+    "file": "paths-5-page.json",
+    "state": "Paths of analysis 5 as the Paths page asks"
+  },
+  {
+    "file": "environments-workloads.json",
+    "state": "The environment workloads alone"
+  },
+  {
+    "file": "environments-np-ipblock-masked.json",
+    "state": "The environment np-ipblock-masked alone"
+  },
+  {
+    "file": "environments-removed.json",
+    "state": "cluster-namespaces no longer registered"
+  },
+  {
+    "file": "analysis-24.json",
+    "state": "Analysis 24: the workloads environment, 280 paths"
+  },
+  {
+    "file": "paths-24-page-1.json",
+    "state": "First page of the paths of analysis 24, with a next page"
+  },
+  {
+    "file": "paths-24-page-2.json",
+    "state": "Last page of the paths of analysis 24"
+  },
+  {
+    "file": "paths-24-page-2-error.json",
+    "state": "Second page of the paths of analysis 24 answering 500"
+  },
+  {
+    "file": "paths-1-page-error.json",
+    "state": "Paths of analysis 1 answering 500"
+  },
+  {
+    "file": "paths-1-no-match.json",
+    "state": "No path of analysis 1 matches port 9999 with verdict placement"
+  },
+  {
+    "file": "paths-1-ports-bad-request.json",
+    "state": "Paths of analysis 1: the server does not accept the port filter"
+  },
+  {
+    "file": "paths-1-endpoint-not-found.json",
+    "state": "Paths of analysis 1 for a source it does not have: 404"
+  },
+  {
+    "file": "paths-1-mailer-db-allow.json",
+    "state": "No allowed path from mailer to db"
+  },
+  {
+    "file": "paths-1-mailer-db.json",
+    "state": "Paths from mailer to db"
+  },
+  {
+    "file": "paths-1-link-local-db.json",
+    "state": "No path from link-local to db"
+  },
+  {
+    "file": "paths-1-endpoint-db.json",
+    "state": "Paths of analysis 1 with db at either end"
+  },
+  {
+    "file": "paths-1-source-db.json",
+    "state": "Paths of analysis 1 from db"
+  },
+  {
+    "file": "paths-3-source-db-not-found.json",
+    "state": "Paths of analysis 3 from db, which it does not have: 404"
+  },
+  {
+    "file": "environments-demo-noprofile.json",
+    "state": "An environment whose cluster profile is empty"
+  },
+  {
+    "file": "analysis-30-noprofile.json",
+    "state": "Analysis 30: NetworkPolicy enforcement unknown"
+  },
+  {
+    "file": "paths-30-payments.json",
+    "state": "Paths of analysis 30 in payments"
+  },
+  {
+    "file": "paths-30-all.json",
+    "state": "Paths of analysis 30 in every namespace (all of them touch payments)"
+  },
+  {
+    "file": "paths-30-payments-unknown.json",
+    "state": "Unknown paths of analysis 30 in payments"
+  },
+  {
+    "file": "sources-demo-noprofile.json",
+    "state": "Sources of demo: none recorded"
+  },
+  {
+    "file": "sources-workloads.json",
+    "state": "Sources of workloads, no state"
+  },
+  {
+    "file": "sources-np-ipblock-masked.json",
+    "state": "Sources of np-ipblock-masked, no state"
+  },
+  {
+    "file": "analysis-13.json",
+    "state": "Analysis 13: ipBlock rules that cover part of a network"
+  },
+  {
+    "file": "paths-13-page.json",
+    "state": "Paths of analysis 13: 14 paths"
+  },
+  {
+    "file": "analysis-1-hidden-endpoint.json",
+    "state": "Analysis 1 with external-private hidden from the endpoint list"
+  },
+  {
+    "file": "paths-29-unknown-values.json",
+    "state": "Paths of analysis 29 with an unknown reason code and protocol"
   }
 ]

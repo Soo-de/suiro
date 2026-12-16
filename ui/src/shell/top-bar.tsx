@@ -2,7 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { usePermissions } from "../app/permissions";
 import type { EnvironmentList } from "../api/types";
-import { Logo, OverviewIcon, PlusIcon } from "../components/icons";
+import { Logo, OverviewIcon, PathsIcon, PlusIcon } from "../components/icons";
 import { ModeToggle } from "../components/mode-toggle";
 import { SettingsLink } from "../components/settings-link";
 import { VersionLabel } from "../components/version-label";
@@ -58,6 +58,10 @@ export function SideNav({ name }: { name: string }) {
         <NavLink to={environmentPath(name)} end>
           <OverviewIcon />
           Overview
+        </NavLink>
+        <NavLink to={environmentPath(name, "paths")}>
+          <PathsIcon />
+          Paths
         </NavLink>
       </nav>
       <div className="app-meta shell-nav-meta">

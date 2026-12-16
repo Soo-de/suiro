@@ -17,7 +17,11 @@ Scenarios for mock mode: `default`, `empty`, `no-analysis`, `first-failed`, `fai
 `unreachable`, `mixed`, `waiting` (seeds three pending registrations in localStorage when the key is absent),
 `row-missing`, `list-error`, `no-paths`, `long-name`, `slow` (every answer after 2 s), `no-workloads`,
 `no-applications`, `sources-error`, `sources-access-error`, `sources-read-error`, `analyzing`, `register-done`,
-`register-partial`, `register-failed`.
+`register-partial`, `register-failed`. For the Paths page (`/e/<name>/paths`): `very-slow` (every answer after
+12 s), `paths-many` (`/e/workloads/paths`, 280 paths in two pages), `paths-next-error`, `paths-error`,
+`paths-bad-request` (`?ports=tcp/5432`), `environment-removed` (after 8 s), `placement`
+(`/e/np-ipblock-masked/paths`), `hidden-endpoint` and `enforcement-unknown` (`/e/demo/paths?namespace=payments`).
+Only recorded queries are answered; any other filter fails like an unreachable server.
 
 `?role=viewer` in mock mode hides what a user who may not register cannot use (the register buttons and panel, the
 Waiting row links, the top bar's Register button).
