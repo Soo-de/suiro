@@ -389,12 +389,6 @@
   text-decoration: underline;
 }
 
-.env-skel {
-  display: block;
-  background: var(--raised);
-  border-radius: 2px;
-}
-
 .env-skel-layers {
   width: var(--skel-w, 88px);
   height: 22px;
@@ -786,7 +780,7 @@
     padding: 0;
   }
 
-  .env-card .env-skel-row .env-skel {
+  .env-card .env-skel-row .ui-skel {
     max-width: 100%;
   }
 

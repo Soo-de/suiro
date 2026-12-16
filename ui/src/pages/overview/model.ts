@@ -1,23 +1,4 @@
-import { isApiError } from "../../api/errors";
-import type { AnalysisSummary, Finding } from "../../api/types";
-
-/** The second line of the page's load error card. */
-export function loadErrorText(error: unknown): string {
-  const base =
-    isApiError(error) && error.kind === "http"
-      ? `The server returned an error (HTTP ${error.status}).`
-      : "The server did not answer.";
-  return `${base} Try again in a moment.`;
-}
-
-export const shortSha = (revision: string): string => revision.slice(0, 7);
-
-/** The short commit of an analysis, only when all its inputs that name one name the same. */
-export function commitOf(data: AnalysisSummary): string | undefined {
-  const revisions = new Set(data.inputs.map((i) => i.revision).filter(Boolean));
-  const [only] = revisions;
-  return revisions.size === 1 && only ? shortSha(only) : undefined;
-}
+import type { Finding } from "../../api/types";
 
 type Label = { text: string; note?: string };
 

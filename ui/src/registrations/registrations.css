@@ -532,15 +532,6 @@
   font: 12px/18px var(--font-mono);
 }
 
-.reg-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .reg-muted {
   color: var(--muted);
 }

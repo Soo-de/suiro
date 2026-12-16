@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router";
 import { EmptyGlyph, PartialIcon } from "../../components/icons";
+import "../../components/page.css";
 import { registerSearch } from "../../registrations/panel-url";
 import type { NoMatchReason } from "./model";
 
@@ -22,14 +23,14 @@ export function SkeletonRows() {
     <>
       {SKELETON_WIDTHS.map((w, i) => (
         <div className="env-skel-row" key={i} aria-hidden="true">
-          <span className="env-skel env-skel-name" style={width(w.name)} />
-          <span className="env-skel env-skel-layers" style={width(w.layers)} />
-          <span className="env-skel env-skel-status" style={width(w.status)} />
+          <span className="ui-skel env-skel-name" style={width(w.name)} />
+          <span className="ui-skel env-skel-layers" style={width(w.layers)} />
+          <span className="ui-skel env-skel-status" style={width(w.status)} />
           <div className="env-skel-paths">
-            <span className="env-skel env-skel-bar" />
-            <span className="env-skel env-skel-line" style={width(w.line)} />
+            <span className="ui-skel env-skel-bar" />
+            <span className="ui-skel env-skel-line" style={width(w.line)} />
           </div>
-          <span className="env-skel env-skel-findings" />
+          <span className="ui-skel env-skel-findings" />
           <span />
         </div>
       ))}

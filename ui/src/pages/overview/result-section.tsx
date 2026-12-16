@@ -10,7 +10,7 @@ function Paths({ data }: { data: AnalysisSummary }) {
   return (
     <div className="ov-part">
       <span className="ov-lb">Paths</span>
-      {totalOf(counts) === 0 ? <span className="ov-muted">No paths</span> : <PathsBar counts={counts} size="page" />}
+      {totalOf(counts) === 0 ? <span className="ui-muted">No paths</span> : <PathsBar counts={counts} size="page" />}
     </div>
   );
 }
@@ -20,7 +20,7 @@ function Kind({ finding }: { finding: Finding }) {
   return (
     <span role="cell" title={note ? `${text} · ${note}` : text}>
       {text}
-      {note && <span className="ov-muted">{` · ${note}`}</span>}
+      {note && <span className="ui-muted">{` · ${note}`}</span>}
     </span>
   );
 }
@@ -31,7 +31,7 @@ function Findings({ findings }: { findings: Finding[] }) {
     <div className="ov-part">
       <span className="ov-lb">{`Findings · ${formatCount(findings.length)}`}</span>
       {findings.length === 0 ? (
-        <span className="ov-muted">No findings.</span>
+        <span className="ui-muted">No findings.</span>
       ) : (
         <div className="ov-findings ov-table" role="table" aria-label="Findings">
           <div className="ov-row ov-findings-row ov-row-head" role="row">
@@ -53,7 +53,7 @@ function Findings({ findings }: { findings: Finding[] }) {
           ))}
         </div>
       )}
-      {more > 0 && <span className="ov-muted">{`and ${formatCount(more)} more findings`}</span>}
+      {more > 0 && <span className="ui-muted">{`and ${formatCount(more)} more findings`}</span>}
     </div>
   );
 }
@@ -68,12 +68,12 @@ function NotExamined({ values }: { values: string[] }) {
           return (
             <li key={v}>
               {text}
-              {note && <span className="ov-muted">{` · ${note}`}</span>}
+              {note && <span className="ui-muted">{` · ${note}`}</span>}
             </li>
           );
         })}
       </ul>
-      <span className="ov-muted">Allow does not mean traffic works; these parts were not checked.</span>
+      <span className="ui-muted">Allow does not mean traffic works; these parts were not checked.</span>
     </div>
   );
 }
@@ -87,10 +87,10 @@ export function ResultSection({ data, stale }: { data?: AnalysisSummary | undefi
     <>
       <div className="ov-section-title">
         <h2>Result</h2>
-        {data && stale && <span className="ov-muted">{stale}</span>}
+        {data && stale && <span className="ui-muted">{stale}</span>}
       </div>
       {data ? (
-        <div className="ov-card">
+        <div className="ui-card">
           <Paths data={data} />
           <Findings findings={data.findings} />
           {data.unexamined.length > 0 && <NotExamined values={data.unexamined} />}

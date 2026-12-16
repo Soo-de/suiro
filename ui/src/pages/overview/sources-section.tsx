@@ -1,9 +1,9 @@
 import { describeError } from "../../api/errors";
 import type { RegisteredSource, SourceList } from "../../api/types";
 import { DashedIcon, DoneIcon, FailedIcon } from "../../components/icons";
+import { shortSha } from "../../lib/commit";
 import { formatFullTime, formatWhen } from "../../lib/time";
 import { advice, explainSource } from "../../lib/reasons";
-import { shortSha } from "./model";
 
 /** "commit abc1234 · today 09:14" of the last read, each part only if known. */
 function LastRead({ source, now }: { source: RegisteredSource; now: Date }) {
@@ -36,7 +36,7 @@ function State({ source, now }: { source: RegisteredSource; now: Date }) {
       return (
         <div className="ov-state">
           <DashedIcon />
-          <span className="ov-muted">Not read yet</span>
+          <span className="ui-muted">Not read yet</span>
         </div>
       );
     }
@@ -44,8 +44,8 @@ function State({ source, now }: { source: RegisteredSource; now: Date }) {
       <div className="ov-state">
         <DoneIcon />
         <span>
-          <span className="ov-medium">Read</span>{" "}
-          <span className="ov-muted">
+          <span className="ui-medium">Read</span>{" "}
+          <span className="ui-muted">
             {"· "}
             <LastRead source={source} now={now} />
           </span>
@@ -60,7 +60,7 @@ function State({ source, now }: { source: RegisteredSource; now: Date }) {
     <>
       <div className="ov-state">
         {failed ? <FailedIcon /> : <DashedIcon />}
-        <span className={failed ? "ov-strong" : "ov-muted"}>{e.what}</span>
+        <span className={failed ? "ov-strong" : "ui-muted"}>{e.what}</span>
       </div>
       {state === "connecting" && source.revision && (
         <span className="ov-lb ov-state-note">
@@ -84,7 +84,7 @@ function SourceLine({ text }: { text: string }) {
 
 function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
   return (
-    <div className="ov-card ov-table" role="table" aria-label="What was read">
+    <div className="ui-card ov-table" role="table" aria-label="What was read">
       <div className="ov-row ov-sources-row ov-row-head" role="row">
         <span role="columnheader">Application</span>
         <span role="columnheader">Source</span>
@@ -95,13 +95,13 @@ function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
           <span className="ov-name" role="cell" title={s.id}>
             {s.id}
           </span>
-          <div className="ov-stack" role="cell">
-            <span className="ov-mono ov-muted" title={s.repoURL}>
+          <div className="ui-stack" role="cell">
+            <span className="ov-mono ui-muted" title={s.repoURL}>
               {s.repoURL}
             </span>
             <SourceLine text={`${s.path === "." ? "(root)" : s.path} · ${s.targetRevision}`} />
           </div>
-          <div className="ov-stack" role="cell">
+          <div className="ui-stack" role="cell">
             <State source={s} now={now} />
           </div>
         </div>
@@ -128,7 +128,7 @@ export function SourcesSection(props: {
       data.items.length > 0 ? (
         <Table items={data.items} now={now} />
       ) : (
-        <div className="ov-card ov-pad ov-muted">
+        <div className="ui-card ov-pad ui-muted">
           {waiting
             ? "No application is registered in this environment, so nothing is analyzed yet."
             : "No application is registered in this environment."}
@@ -136,10 +136,10 @@ export function SourcesSection(props: {
       );
   } else if (error !== undefined) {
     body = (
-      <div className="ov-card ov-pad ov-stack ov-sources-error">
+      <div className="ui-card ov-pad ui-stack ov-sources-error">
         <span className="ov-strong">Could not load what was read.</span>
-        <span className="ov-muted">{describeError(error)}</span>
-        <button type="button" className="ov-button" onClick={onRetry}>
+        <span className="ui-muted">{describeError(error)}</span>
+        <button type="button" className="ui-button" onClick={onRetry}>
           Retry
         </button>
       </div>
