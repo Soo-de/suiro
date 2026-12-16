@@ -1,6 +1,22 @@
-import { queryOptions } from "@tanstack/react-query";
-import { apiGet } from "./client";
-import type { AnalysisSummary, EnvironmentList, ReasonList, SourceList } from "./types";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { apiGet, type QueryValue } from "./client";
+import type { AnalysisSummary, EnvironmentList, PathList, ReasonList, SourceList } from "./types";
+
+/**
+ * The paths of one analysis under one query, page by page. An analysis never changes, so a page is fetched once;
+ * a key change aborts the request nobody reads any more.
+ */
+export function pathsQuery(analysisId: number, query: Record<string, QueryValue>) {
+  return infiniteQueryOptions({
+    queryKey: ["paths", analysisId, query],
+    queryFn: ({ signal, pageParam }) =>
+      apiGet<PathList>(`/api/v1/analyses/${analysisId}/paths`, { ...query, cursor: pageParam }, { signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next,
+    staleTime: Infinity,
+    retryOnMount: false,
+  });
+}
 
 export const ENVIRONMENTS_POLL_MS = 5000;
 
