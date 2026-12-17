@@ -1526,6 +1526,29 @@ func TestChartIntegerValues(t *testing.T) {
 	}
 }
 
+// TestChartIntegerValuesRejected pins that the error names the value's key and
+// what it got. How a null is spelled is not fixed, so only its key is checked.
+func TestChartIntegerValuesRejected(t *testing.T) {
+	for _, tc := range []struct{ name, doc, key, got string }{
+		{"appId", "githubApp:\n  appId: Iv1.abc\n", "githubApp.appId", "Iv1.abc"},
+		{"messageLimitMiB", "messageLimitMiB: 64MiB\n", "messageLimitMiB", "64MiB"},
+		{"renderer.workers", "renderer:\n  workers: 2.5\n", "renderer.workers", "2.5"},
+		{"null", "messageLimitMiB: null\n", "messageLimitMiB", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := testChartRender(t, slices.Concat(testChartBase, []string{"yaml:" + tc.doc})...)
+			if err == nil {
+				t.Fatalf("render with %q succeeded, want an error naming %s", tc.doc, tc.key)
+			}
+			for _, want := range []string{tc.key, tc.got} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 func TestChartPostgresStartupProbe(t *testing.T) {
 	c := testChartMust(t).pod(t, "suiro-postgresql").main(t)
 	l, s := c.LivenessProbe, c.StartupProbe
