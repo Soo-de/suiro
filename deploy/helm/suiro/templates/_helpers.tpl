@@ -1,3 +1,8 @@
+{{/* A whole number as plain decimal text, whether the value is a float or a string. */}}
+{{- define "suiro.int" -}}
+{{- int64 . | toString | quote -}}
+{{- end -}}
+
 {{- define "suiro.fullname" -}}
 {{- .Release.Name | trunc 40 | trimSuffix "-" -}}
 {{- end -}}
@@ -28,9 +33,9 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version }}
 - name: SUIRO_LOG_LEVEL
   value: {{ .root.Values.logLevel | quote }}
 - name: SUIRO_MESSAGE_LIMIT_MIB
-  value: {{ .root.Values.messageLimitMiB | quote }}
+  value: {{ include "suiro.int" .root.Values.messageLimitMiB }}
 - name: SUIRO_SNAPSHOT_OBJECT_LIMIT
-  value: {{ .root.Values.snapshotObjectLimit | quote }}
+  value: {{ include "suiro.int" .root.Values.snapshotObjectLimit }}
 {{- if .heartbeat }}
 - name: SUIRO_COLLECTOR_HEARTBEAT
   value: {{ .root.Values.collectorHeartbeat | quote }}

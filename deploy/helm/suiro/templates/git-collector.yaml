@@ -38,7 +38,7 @@ spec:
             - name: SUIRO_RENDERER_ADDR
               value: {{ $fn }}-renderer:9090
             - name: SUIRO_GITHUB_APP_ID
-              value: {{ required "githubApp.appId is required" .Values.githubApp.appId | quote }}
+              value: {{ include "suiro.int" (required "githubApp.appId is required" .Values.githubApp.appId) }}
             - name: SUIRO_GITHUB_APP_KEY_FILE
               value: /etc/suiro/github-app/private-key.pem
             {{- with .Values.githubApp.apiURL }}

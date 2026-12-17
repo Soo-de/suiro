@@ -41,9 +41,9 @@ spec:
             - name: SUIRO_RENDER_TIMEOUT
               value: {{ $r.timeout | quote }}
             - name: SUIRO_RENDER_MEMORY_MIB
-              value: {{ $r.memoryMiB | quote }}
+              value: {{ include "suiro.int" $r.memoryMiB }}
             - name: SUIRO_RENDER_WORKERS
-              value: {{ $r.workers | quote }}
+              value: {{ include "suiro.int" $r.workers }}
             {{- include "suiro.sharedEnv" (dict "root" .) | nindent 12 }}
             {{- include "suiro.extraEnv" $r.env | nindent 12 }}
           ports:
