@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
@@ -145,3 +144,29 @@ export function testPathsSee(text: string): HTMLElement {
 export const testPathsBusy = (): Element | null => document.querySelector('[aria-busy="true"], [class*="skel"]');
 export const testPathsButton = (name: string | RegExp): HTMLElement => screen.getByRole("button", { name });
 export const testPathsQueryButton = (name: string | RegExp): HTMLElement | null => screen.queryByRole("button", { name });
+
+/** A button or link by name: the contract names these actions, not their element. */
+export const testPathsAction = (name: string | RegExp): HTMLElement | null =>
+  screen.queryByRole("button", { name }) ?? screen.queryByRole("link", { name });
+
+/** Answers analysis 1's path list by filtering its recorded rows, for queries no fixture recorded. */
+export const fakePathsFiltering = () =>
+  fakePathsOn("/api/v1/analyses/1/paths", (u) => {
+    const q = u.searchParams;
+    const ns = (key: string): string => (key.startsWith("k8s:") ? (key.split("/")[2] ?? "") : "");
+    const inList = (name: string, key: string) => q.getAll(name).length === 0 || q.getAll(name).includes(ns(key));
+    const items = testPathsAll().filter((p) => {
+      const { source: s, destination: d } = p.key;
+      const either = q.getAll("namespace");
+      return (
+        (either.length === 0 || either.includes(ns(s)) || either.includes(ns(d))) &&
+        inList("sourceNamespace", s) &&
+        inList("destinationNamespace", d) &&
+        (!q.get("source") || q.get("source") === s) &&
+        (!q.get("destination") || q.get("destination") === d) &&
+        (!q.get("endpoint") || q.get("endpoint") === s || q.get("endpoint") === d) &&
+        (q.getAll("verdict").length === 0 || q.getAll("verdict").includes(p.verdict))
+      );
+    });
+    return fakePathsReply({ items });
+  });
