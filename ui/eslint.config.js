@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 import noRawColor from "./eslint-rules/no-raw-color.js";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "src/api/schema.gen.ts", "src/mocks/recorded", "mock-public"] },
+  { ignores: ["dist", "dist-mock", "node_modules", "src/api/schema.gen.ts", "src/mocks/recorded", "mock-public"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

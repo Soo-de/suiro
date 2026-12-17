@@ -7,7 +7,7 @@ type Fixture = {
   body: unknown;
 };
 
-const files = import.meta.glob<Fixture>("./fixtures/!(index).json", { eager: true, import: "default" });
+const files = import.meta.glob<Fixture>(["./fixtures/*.json", "!./fixtures/index.json"], { eager: true, import: "default" });
 
 function fixture(name: string): Fixture {
   const f = files[`./fixtures/${name}`];

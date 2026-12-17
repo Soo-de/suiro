@@ -14,7 +14,7 @@ import { AppRoutes } from "../src/app/routes";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Doc = any;
 
-const fixtureFiles = import.meta.glob<{ body: unknown }>("../src/mocks/fixtures/!(index).json", {
+const fixtureFiles = import.meta.glob<{ body: unknown }>(["../src/mocks/fixtures/*.json", "!../src/mocks/fixtures/index.json"], {
   eager: true,
   import: "default",
 });

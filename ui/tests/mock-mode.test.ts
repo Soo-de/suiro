@@ -6,7 +6,7 @@ import { scenarios } from "../src/mocks/handlers";
 type Fx = { request: { method: string; url: string }; body: unknown };
 
 const fixtures = Object.values(
-  import.meta.glob<Fx>("../src/mocks/fixtures/!(index).json", { eager: true, import: "default" }),
+  import.meta.glob<Fx>(["../src/mocks/fixtures/*.json", "!../src/mocks/fixtures/index.json"], { eager: true, import: "default" }),
 );
 
 const server = setupServer(...scenarios.default!);
