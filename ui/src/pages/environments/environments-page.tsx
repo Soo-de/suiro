@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { describeError } from "../../api/errors";
+import { describeError, isApiError } from "../../api/errors";
 import { usePermissions } from "../../app/permissions";
 import { analysisKey, analysisQuery, environmentsQuery } from "../../api/queries";
 import type { AnalysisSummary } from "../../api/types";
@@ -250,7 +250,7 @@ export function EnvironmentsPage() {
                 <span />
               </div>
               {unavailable ? (
-                <UnavailableBlock />
+                <UnavailableBlock answered={isApiError(lastError) && lastError.kind === "http"} />
               ) : !shown ? (
                 <SkeletonRows />
               ) : noMatch ? (

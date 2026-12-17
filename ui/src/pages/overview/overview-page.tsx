@@ -75,7 +75,8 @@ export function OverviewPage() {
           now={now}
         />
         {/* An environment without applications has nothing to follow; its sources block says so. */}
-        {status.kind === "reading" && sources.data?.items.length !== 0 && (
+        {/* Nor does the card show before it is known whether there is any application. */}
+        {status.kind === "reading" && (sources.data ? sources.data.items.length > 0 : sourcesError !== undefined) && (
           <>
             <h2>Progress</h2>
             <div className="ui-card ov-pad">
