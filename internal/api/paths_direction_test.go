@@ -67,7 +67,7 @@ func TestListPathsDirectionalScopeAndErrors(t *testing.T) {
 	}
 	status, body := pathsGet(t, s, pathsID(s.lab), "verdict=allow")
 	pathsWantProblem(t, status, body, 400, "scope-required",
-		"The path list needs a scope: namespace, endpoint, source or destination.")
+		"The path list needs a scope: namespace, sourceNamespace, destinationNamespace, endpoint, source or destination.")
 }
 
 func TestListPathsDirectionalFiltersReachTheStore(t *testing.T) {

@@ -24,7 +24,7 @@ func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(pq.namespaces) == 0 && len(pq.srcNS) == 0 && len(pq.dstNS) == 0 && pq.endpoint == "" && pq.source == "" && pq.destination == "" {
 		h.writeProblem(w, http.StatusBadRequest, codeScopeRequired,
-			"The path list needs a scope: namespace, endpoint, source or destination.")
+			"The path list needs a scope: namespace, sourceNamespace, destinationNamespace, endpoint, source or destination.")
 		return
 	}
 	a, ok := h.loadAnalysis(w, r, op, id)
