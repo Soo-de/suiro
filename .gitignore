@@ -44,13 +44,11 @@ go.work.sum
 # Failing inputs rapid saves for local replay
 **/testdata/rapid/
 
-# UI: the build lands in ui/dist/app, embedded into the server; the placeholder
-# keeps go build working before the UI is built
+# UI: the build lands in ui/dist/app and package ui embeds it; the tracked
+# ui/dist/.gitkeep keeps go build working before the UI is built
 ui/node_modules/
 ui/dist/*
-!ui/dist/app/
-ui/dist/app/*
-!ui/dist/app/.gitkeep
+!ui/dist/.gitkeep
 ui/.vite/
 ui/coverage/
 ui/test-results/
