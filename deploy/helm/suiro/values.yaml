@@ -1,0 +1,125 @@
+# Image of every Suiro program; each pod runs its own command from it.
+image:
+  # Repository, without tag or digest.
+  repository: suiro
+  # Tag; empty means "v" + the chart's appVersion.
+  tag: ""
+  # When set, the image is repository@digest and the tag is ignored.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Node selector of every pod.
+nodeSelector: {}
+
+# SUIRO_LOG_LEVEL of every program.
+logLevel: info
+# SUIRO_COLLECTOR_HEARTBEAT of the server and the git-collector.
+collectorHeartbeat: 1m
+# SUIRO_MESSAGE_LIMIT_MIB of the server, git-collector and renderer.
+messageLimitMiB: 64
+# SUIRO_SNAPSHOT_OBJECT_LIMIT of the server, git-collector and renderer.
+snapshotObjectLimit: 10000
+
+registrations:
+  # Environment records: [{name, aws, cluster}], fields as in the model's
+  # EnvironmentSpec. Each becomes the file environment.<name>.yaml.
+  environments: []
+  # Application records: [{name, team, environment, source, destination}],
+  # fields as in the model's ApplicationSpec. Each becomes the file
+  # application.<team>.<name>.yaml; team and name must be unique together.
+  applications: []
+
+# Admin cluster profile (fields as model.ClusterProfile). Empty means none.
+# The server reads it once at start, so a change restarts the server.
+clusterProfile: {}
+
+githubApp:
+  # GitHub App ID. Required.
+  appId: ""
+  # Name of an existing Secret holding the App's private key. Required; the
+  # chart never creates it and only the git-collector mounts it.
+  existingSecret: ""
+  # Key of the private key inside that Secret.
+  existingSecretKey: private-key.pem
+  # GitHub API base URL, for GitHub Enterprise; empty means github.com.
+  apiURL: ""
+  # GitHub host of repository URLs, for GitHub Enterprise; empty means github.com.
+  host: ""
+
+database:
+  # PostgreSQL connection URL of an external database. Empty means the bundled
+  # PostgreSQL. The URL must not hold a password (use passwordSecret) and its
+  # role must own the database, because the server migrates the schema.
+  url: ""
+  # Secret holding the password of an external database, exported as PGPASSWORD.
+  passwordSecret:
+    name: ""
+    key: password
+  bundled:
+    image:
+      repository: public.ecr.aws/docker/library/postgres
+      tag: 18-alpine
+      digest: sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+      pullPolicy: IfNotPresent
+    # Storage class of the data volume; empty means the cluster default.
+    storageClass: ""
+    size: 1Gi
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
+
+server:
+  # Extra environment variables of the server container.
+  env: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 1Gi}
+
+gitCollector:
+  # Extra environment variables of the git-collector container.
+  env: {}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 512Mi}
+
+renderer:
+  # SUIRO_RENDER_WORKERS.
+  workers: 2
+  # SUIRO_RENDER_MEMORY_MIB, the memory limit of one render worker.
+  memoryMiB: 512
+  # SUIRO_RENDER_TIMEOUT.
+  timeout: 30s
+  # Added to workers x (memoryMiB + 64) to get the container memory limit.
+  memoryHeadroomMiB: 256
+  # Size limit of the /tmp volume the renders work in.
+  tmpSizeLimit: 256Mi
+  # Extra environment variables of the renderer container.
+  env: {}
+  # The memory limit is computed from the values above and wins over one set here.
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+
+ingress:
+  # Off by default: the server has no login yet.
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tls:
+    # Secret of the TLS certificate for host; empty means no tls section.
+    secretName: ""
+
+networkPolicy:
+  # One NetworkPolicy per component, each denying everything it does not allow.
+  enabled: true
+  # Peers allowed to reach the server on 8080 (for example the ingress
+  # controller's pods). Empty means nothing outside the chart reaches it.
+  serverIngressFrom: []
+  # Where DNS lives; the default is kube-dns in kube-system.
+  dnsTo:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns

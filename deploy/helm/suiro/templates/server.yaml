@@ -1,0 +1,105 @@
+{{- $fn := include "suiro.fullname" . -}}
+{{- $ctx := dict "root" . "component" "server" -}}
+{{- /* Only a profile or environment change restarts the server: it reads both once, while applications reload live. */ -}}
+{{- $envNames := list -}}
+{{- range .Values.registrations.environments }}{{ $envNames = append $envNames .name }}{{ end -}}
+{{ include "suiro.serviceAccount" $ctx }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "suiro.labels" $ctx | nindent 8 }}
+      annotations:
+        checksum/start: {{ dict "profile" .Values.clusterProfile "environments" $envNames | toJson | sha256sum }}
+    spec:
+      serviceAccountName: {{ $fn }}-server
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "suiro.podSecurityContext" . | nindent 8 }}
+      {{- include "suiro.nodeSelector" . | nindent 6 }}
+      containers:
+        - name: server
+          image: {{ include "suiro.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/server"]
+          env:
+            - name: SUIRO_HTTP_ADDR
+              value: ":8080"
+            - name: SUIRO_REGISTRATIONS_DIR
+              value: /etc/suiro/registrations
+            - name: SUIRO_GIT_COLLECTOR_ADDR
+              value: {{ $fn }}-git-collector:9090
+            {{- if .Values.clusterProfile }}
+            - name: SUIRO_CLUSTER_PROFILE_FILE
+              value: /etc/suiro/profile/profile.yaml
+            {{- end }}
+            {{- include "suiro.sharedEnv" (dict "root" . "heartbeat" true) | nindent 12 }}
+            {{- include "suiro.extraEnv" .Values.server.env | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/v1/environments
+              port: http
+          # TCP, so a slow database does not restart the server.
+          livenessProbe:
+            tcpSocket:
+              port: http
+          securityContext:
+            {{- include "suiro.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          volumeMounts:
+            - name: registrations
+              mountPath: /etc/suiro/registrations
+              readOnly: true
+            {{- if .Values.clusterProfile }}
+            - name: profile
+              mountPath: /etc/suiro/profile
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: registrations
+          configMap:
+            name: {{ $fn }}-registrations
+        {{- if .Values.clusterProfile }}
+        - name: profile
+          configMap:
+            name: {{ $fn }}-profile
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "suiro.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

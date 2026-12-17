@@ -1,0 +1,7 @@
+apiVersion: v2
+name: suiro
+description: Suiro server, git-collector and renderer, with an optional bundled PostgreSQL.
+type: application
+version: 0.1.0
+# Keep equal to the VERSION file: the default image tag is "v" + appVersion.
+appVersion: "0.1.0"
