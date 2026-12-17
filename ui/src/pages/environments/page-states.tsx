@@ -84,12 +84,17 @@ export function EmptyBlock(props: { canRegister: boolean }) {
   );
 }
 
-/** The card body when the first load failed: the strip above says why, this says what happens next. */
-export function UnavailableBlock() {
+/**
+ * The card body when the first load failed: the strip above says why, this says what happens next. `answered`:
+ * the server replied, with an error.
+ */
+export function UnavailableBlock({ answered }: { answered: boolean }) {
   return (
     <div className="env-block">
       <p className="env-block-title">The environment list could not be loaded.</p>
-      <p className="env-block-note">It loads once the server answers.</p>
+      <p className="env-block-note">
+        {answered ? "The server answered with an error. Trying again every few seconds." : "It loads once the server answers."}
+      </p>
     </div>
   );
 }
