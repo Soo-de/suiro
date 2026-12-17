@@ -44,8 +44,43 @@ export function hold(): { reply: () => Promise<Reply>; release: (r?: Reply) => v
   return { reply: () => p, release: (r) => release(r ?? {}) };
 }
 
-async function respond(r: ReplyFn): Promise<Response> {
-  const v = typeof r === "function" ? await r() : r;
+// The requests of an Api test that are not fully answered yet. A held one waits on the test, not on the server.
+const open = new Map<string, { held: boolean }>();
+const REQUEST_ID = "x-test-request";
+let requests = 0;
+
+/** Wraps `fetch` so that a request stays in `open` until its whole body has arrived. */
+function tracked(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
+  return async (input, init) => {
+    const id = String(++requests);
+    const headers = new Headers(init?.headers);
+    headers.set(REQUEST_ID, id);
+    open.set(id, { held: false });
+    try {
+      const res = await fetch(input, { ...init, headers });
+      return new Response(await res.arrayBuffer(), res);
+    } finally {
+      open.delete(id);
+    }
+  };
+}
+
+/**
+ * Lets the event loop run until every request that is not held has its answer. Fake time says nothing about how
+ * long that takes, so it must not advance past a request that is still on its way.
+ */
+async function settle(): Promise<void> {
+  while ([...open.values()].some((r) => !r.held)) {
+    await act(() => new Promise<void>((r) => setImmediate(r)));
+  }
+}
+
+async function respond(r: ReplyFn, request: Request): Promise<Response> {
+  const reply = typeof r === "function" ? r() : r;
+  const entry = open.get(request.headers.get(REQUEST_ID) ?? "");
+  if (entry) entry.held = reply instanceof Promise;
+  const v = await reply;
+  if (entry) entry.held = false;
   if (v === "network") return HttpResponse.error();
   const status = v.status ?? 200;
   if (typeof v.body === "string") {
@@ -98,20 +133,24 @@ export function setupApi(): Api {
   const server = setupServer(
     http.get("*/api/v1/environments", ({ request }) => {
       api.log.push(new URL(request.url).pathname);
-      return respond(api.list);
+      return respond(api.list, request);
     }),
     http.get("*/api/v1/analyses/:id", ({ request, params }) => {
       api.log.push(new URL(request.url).pathname);
       const r = api.analyses.get(Number(params["id"]));
-      return respond(r ?? "network");
+      return respond(r ?? "network", request);
     }),
   );
   // Real-time waits get headroom on a loaded machine (see `until`).
   vi.setConfig({ testTimeout: 15_000 });
-  beforeAll(() => server.listen());
+  beforeAll(() => {
+    server.listen();
+    globalThis.fetch = tracked(globalThis.fetch);
+  });
   beforeEach(() => {
     localStorage.clear();
     api.reset();
+    open.clear();
   });
   afterEach(() => {
     cleanup();
@@ -174,8 +213,14 @@ export function fakeClock(now = new Date(2026, 11, 9, 12, 0, 0)): void {
 }
 
 export async function advance(ms: number): Promise<void> {
+  await settle();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
+  });
+  await settle();
+  // An answer that arrived above reaches the screen through a zero-delay timer.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
   });
 }
 
@@ -185,6 +230,7 @@ export async function until<T>(fn: () => T, maxMs = 10_000): Promise<T> {
   const step = fake ? 100 : 20;
   let waited = 0;
   for (;;) {
+    if (fake) await settle();
     try {
       return fn();
     } catch (e) {
