@@ -1,0 +1,105 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/30/paths/detail?source=k8s%3Aapps%2FDeployment%2Forders%2Forders&destination=k8s%3Aapps%2FDeployment%2Fpayments%2Fpayments-api&ports=tcp%2F0-65535"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "k8s:apps/Deployment/orders/orders",
+      "destination": "k8s:apps/Deployment/payments/payments-api",
+      "ports": {
+        "protocol": "tcp",
+        "from": 0,
+        "to": 65535
+      }
+    },
+    "verdict": "unknown",
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "cluster",
+            "addresses": []
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": []
+          }
+        },
+        "outcome": "undetermined",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "transform",
+              "members": [
+                "k8s:core/Service/payments/payments-api"
+              ]
+            },
+            "outcome": "pass",
+            "mappings": [
+              {
+                "gate": "k8s:core/Service/payments/payments-api",
+                "mapping": {
+                  "name": "http",
+                  "protocol": "tcp",
+                  "port": 8080,
+                  "targetPort": 8080,
+                  "targetPortName": "http"
+                }
+              }
+            ]
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "egress",
+              "members": []
+            },
+            "outcome": "pass"
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/payments/payments-api-ingress#ingress"
+              ]
+            },
+            "outcome": "undetermined",
+            "reason": "policy-enforcement-unknown"
+          }
+        ]
+      }
+    ],
+    "gateOrigins": [
+      {
+        "id": "k8s:core/Service/payments/payments-api",
+        "object": "k8s:core/Service/payments/payments-api",
+        "origin": {
+          "source": "payments/payments-api",
+          "file": "apps/payments/service.yaml",
+          "line": 1
+        }
+      },
+      {
+        "id": "k8s:networking.k8s.io/NetworkPolicy/payments/payments-api-ingress#ingress",
+        "object": "k8s:networking.k8s.io/NetworkPolicy/payments/payments-api-ingress",
+        "origin": {
+          "source": "payments/payments-api",
+          "file": "apps/payments/networkpolicy.yaml",
+          "line": 1
+        }
+      }
+    ],
+    "reasons": [
+      "policy-enforcement-unknown"
+    ]
+  },
+  "derived_from": "live/A/14-explain-denied-orders-to-payments.json",
+  "changes": "URL for analysis 30; verdict unknown with policy-enforcement-unknown; the pair and the ingress step are undetermined instead of blocked (the cluster profile does not say whether policies are enforced)."
+}

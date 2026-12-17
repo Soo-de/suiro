@@ -1,0 +1,109 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/23/paths/detail?source=external-private&destination=k8s%3Acore%2FPod%2Fdefault%2Fnginx&ports=tcp%2F0-65535"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "external-private",
+      "destination": "k8s:core/Pod/default/nginx",
+      "ports": {
+        "protocol": "tcp",
+        "from": 0,
+        "to": 65535
+      }
+    },
+    "verdict": "unknown",
+    "reasons": [
+      "standalone-pod"
+    ],
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "external-private",
+            "addresses": [
+              "10.0.0.0/9",
+              "10.128.0.0/10",
+              "10.192.0.0/11",
+              "10.224.0.0/12",
+              "10.240.0.0/14",
+              "10.245.0.0/16",
+              "10.246.0.0/15",
+              "10.248.0.0/13",
+              "100.64.0.0/10",
+              "172.16.0.0/12",
+              "192.168.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "undetermined",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "transform",
+              "members": [
+                "k8s:core/Service/default/nginx-service"
+              ]
+            },
+            "outcome": "pass",
+            "mappings": [
+              {
+                "gate": "k8s:core/Service/default/nginx-service",
+                "mapping": {
+                  "name": "name-of-service-port",
+                  "protocol": "tcp",
+                  "port": 80,
+                  "targetPort": 80,
+                  "targetPortName": "http-web-svc"
+                }
+              }
+            ]
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": []
+            },
+            "outcome": "pass"
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "members": [
+                "endpoint:k8s:core/Pod/default/nginx"
+              ]
+            },
+            "outcome": "undetermined",
+            "reason": "standalone-pod"
+          }
+        ]
+      }
+    ],
+    "gateOrigins": [
+      {
+        "id": "k8s:core/Service/default/nginx-service",
+        "object": "k8s:core/Service/default/nginx-service",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 29
+        }
+      }
+    ]
+  },
+  "derived_from": "100-detail-svc-mapping-unknown.json",
+  "changes": "None; the recorded response as it is."
+}

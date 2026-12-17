@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths/detail?source=external-private&destination=k8s%3Aapps%2FDeployment%2Fdata%2Fdb&ports=tcp%2F0-65535"
+  },
+  "status": 410,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Gone",
+    "status": 410,
+    "detail": "The detail of analysis 1 can no longer be computed.",
+    "code": "explain-unavailable"
+  },
+  "derived_from": "openapi.yaml examples",
+  "changes": "The openapi example body for explain-unavailable, analysis number 1; the request is the one of detail-1-deny.json."
+}

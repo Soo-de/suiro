@@ -1,0 +1,902 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/12/paths?limit=200&namespace=other&namespace=shop"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "external-private",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/one",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/other/two",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "k8s:apps/Deployment/shop/web",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/client",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "external-private",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "internet",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "k8s:apps/Deployment/other/one",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "k8s:apps/Deployment/other/two",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "k8s:apps/Deployment/shop/client",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      },
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/shop/web",
+          "destination": "link-local",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "unknown",
+        "reasons": [
+          "object-invalid"
+        ]
+      }
+    ]
+  },
+  "derived_from": "038-paths-np-invalid.json",
+  "changes": "URL with limit=200 (the page's own limit)."
+}

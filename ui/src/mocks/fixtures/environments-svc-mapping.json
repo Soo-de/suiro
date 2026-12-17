@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/environments"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "name": "svc-mapping",
+        "baseline": {
+          "id": 23,
+          "status": "partial",
+          "createdAt": "2026-12-09T15:55:32.753575Z"
+        }
+      }
+    ]
+  },
+  "derived_from": "001-environments.json",
+  "changes": "Kept only svc-mapping."
+}

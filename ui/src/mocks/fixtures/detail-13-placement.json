@@ -1,0 +1,265 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/13/paths/detail?source=external-private&destination=k8s%3Aapps%2FDeployment%2Fdefault%2Fweb&ports=tcp%2F80"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "external-private",
+      "destination": "k8s:apps/Deployment/default/web",
+      "ports": {
+        "protocol": "tcp",
+        "from": 80,
+        "to": 80
+      }
+    },
+    "verdict": "placement",
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "external-private 10.0.0.0/26",
+            "addresses": [
+              "10.0.0.0/26",
+              "10.0.0.128/25"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "pass",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress"
+              ]
+            },
+            "outcome": "pass",
+            "rules": [
+              {
+                "gate": "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress",
+                "origin": {
+                  "source": "shop/app",
+                  "file": "manifests.yaml",
+                  "line": 1,
+                  "locator": "spec.ingress[0]"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pair": {
+          "source": {
+            "name": "external-private 10.0.0.64/26",
+            "addresses": [
+              "10.0.0.64/26"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "block",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress"
+              ]
+            },
+            "outcome": "block"
+          }
+        ]
+      },
+      {
+        "pair": {
+          "source": {
+            "name": "external-private 10.0.1.0/24",
+            "addresses": [
+              "10.0.1.0/24",
+              "10.0.2.0/23",
+              "10.0.4.0/22",
+              "10.0.8.0/21",
+              "10.0.16.0/20",
+              "10.0.32.0/19",
+              "10.0.64.0/18",
+              "10.0.128.0/17",
+              "10.1.0.0/16",
+              "10.2.0.0/15",
+              "10.4.0.0/14",
+              "10.8.0.0/13",
+              "10.16.0.0/12",
+              "10.32.0.0/11",
+              "10.64.0.0/10",
+              "10.128.0.0/10",
+              "10.192.0.0/11",
+              "10.224.0.0/12",
+              "10.240.0.0/14",
+              "10.245.0.0/16",
+              "10.246.0.0/15",
+              "10.248.0.0/13",
+              "100.64.0.0/10",
+              "172.16.0.0/12"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "block",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress"
+              ]
+            },
+            "outcome": "block"
+          }
+        ]
+      },
+      {
+        "pair": {
+          "source": {
+            "name": "external-private 192.168.0.0/24",
+            "addresses": [
+              "192.168.0.0/24",
+              "192.168.2.0/32",
+              "192.168.2.2/31",
+              "192.168.2.4/30",
+              "192.168.2.8/29",
+              "192.168.2.16/28",
+              "192.168.2.32/27",
+              "192.168.2.64/26",
+              "192.168.2.128/25",
+              "192.168.3.0/24",
+              "192.168.4.0/22",
+              "192.168.8.0/21",
+              "192.168.16.0/20",
+              "192.168.32.0/19",
+              "192.168.64.0/18",
+              "192.168.128.0/17"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "block",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress"
+              ]
+            },
+            "outcome": "block"
+          }
+        ]
+      },
+      {
+        "pair": {
+          "source": {
+            "name": "external-private 192.168.1.0/24",
+            "addresses": [
+              "192.168.1.0/24"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "block",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress"
+              ]
+            },
+            "outcome": "block"
+          }
+        ]
+      },
+      {
+        "pair": {
+          "source": {
+            "name": "external-private 192.168.2.1/32",
+            "addresses": [
+              "192.168.2.1/32"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "block",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress"
+              ]
+            },
+            "outcome": "block"
+          }
+        ]
+      }
+    ],
+    "gateOrigins": [
+      {
+        "id": "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress",
+        "object": "k8s:networking.k8s.io/NetworkPolicy/default/host-bits",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 1
+        }
+      }
+    ]
+  },
+  "derived_from": "078-detail-np-ipblock-masked-placement.json",
+  "changes": "None; the recorded response as it is."
+}

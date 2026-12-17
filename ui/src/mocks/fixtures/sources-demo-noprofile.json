@@ -6,8 +6,48 @@
   "status": 200,
   "content_type": "application/json",
   "body": {
-    "items": []
+    "items": [
+      {
+        "id": "fulfillment/orders",
+        "team": "fulfillment",
+        "application": "orders",
+        "repoURL": "https://github.com/example/shop",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "orders",
+        "state": "connected",
+        "revision": "d387614362c2fafd7399ee68937369da76c2b0a6",
+        "readAt": "2026-12-09T16:19:33Z"
+      },
+      {
+        "id": "payments/payments-api",
+        "team": "payments",
+        "application": "payments-api",
+        "repoURL": "https://github.com/example/shop",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "payments",
+        "state": "connected",
+        "revision": "d387614362c2fafd7399ee68937369da76c2b0a6",
+        "readAt": "2026-12-09T16:19:33Z"
+      },
+      {
+        "id": "storefront/web",
+        "team": "storefront",
+        "application": "web",
+        "repoURL": "https://github.com/example/shop",
+        "path": ".",
+        "targetRevision": "main",
+        "render": "plain",
+        "namespace": "web",
+        "state": "connected",
+        "revision": "d387614362c2fafd7399ee68937369da76c2b0a6",
+        "readAt": "2026-12-09T16:19:33Z"
+      }
+    ]
   },
   "derived_from": "159-sources-workloads.json",
-  "changes": "URL of demo, no items."
+  "changes": "URL of demo; the three sources of analysis 30, connected, plain, one GitHub repository, at the revision of the analysis inputs."
 }

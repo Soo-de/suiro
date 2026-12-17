@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths/detail?source=external-private&destination=k8s%3Aapps%2FDeployment%2Fdata%2Fdb&ports=tcp%2F0-65535"
+  },
+  "status": 500,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Internal Server Error",
+    "status": 500,
+    "detail": "The request failed unexpectedly.",
+    "code": "internal-error"
+  },
+  "derived_from": "openapi.yaml examples",
+  "changes": "The openapi example body for internal-error; the request is the one of detail-1-deny.json."
+}
