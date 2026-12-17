@@ -1486,3 +1486,59 @@ func TestChartLabValues(t *testing.T) {
 		t.Errorf("profile %+v, want calico, enforcement on, pod CIDR 10.244.0.0/16", p)
 	}
 }
+
+// TestChartIntegerValues loads values as a values file does, where YAML numbers
+// are floats and large ones must not render in exponent form.
+func TestChartIntegerValues(t *testing.T) {
+	for _, form := range []struct{ name, q string }{{"number", ""}, {"string", "\""}} {
+		t.Run(form.name, func(t *testing.T) {
+			q := form.q
+			doc := "githubApp:\n  appId: " + q + "1234567" + q + "\n" +
+				"messageLimitMiB: " + q + "1234567" + q + "\n" +
+				"snapshotObjectLimit: " + q + "20000000" + q + "\n" +
+				"renderer:\n  workers: " + q + "3" + q + "\n  memoryMiB: " + q + "1000000" + q + "\n  memoryHeadroomMiB: " + q + "100" + q + "\n"
+			o := testChartMust(t, "yaml:"+doc)
+			if v := testChartEnvValue(t, o.pod(t, "suiro-git-collector").main(t), "SUIRO_GITHUB_APP_ID"); v != "1234567" {
+				t.Errorf("SUIRO_GITHUB_APP_ID = %q, want 1234567", v)
+			}
+			for _, n := range testChartComponents() {
+				c := o.pod(t, n).main(t)
+				if v := testChartEnvValue(t, c, "SUIRO_MESSAGE_LIMIT_MIB"); v != "1234567" {
+					t.Errorf("%s SUIRO_MESSAGE_LIMIT_MIB = %q, want 1234567", n, v)
+				}
+				if v := testChartEnvValue(t, c, "SUIRO_SNAPSHOT_OBJECT_LIMIT"); v != "20000000" {
+					t.Errorf("%s SUIRO_SNAPSHOT_OBJECT_LIMIT = %q, want 20000000", n, v)
+				}
+			}
+			c := o.pod(t, "suiro-renderer").main(t)
+			if v := testChartEnvValue(t, c, "SUIRO_RENDER_WORKERS"); v != "3" {
+				t.Errorf("SUIRO_RENDER_WORKERS = %q, want 3", v)
+			}
+			if v := testChartEnvValue(t, c, "SUIRO_RENDER_MEMORY_MIB"); v != "1000000" {
+				t.Errorf("SUIRO_RENDER_MEMORY_MIB = %q, want 1000000", v)
+			}
+			// 3 × (1000000 + 64) + 100
+			got := c.Resources.Limits[corev1.ResourceMemory]
+			if got.Cmp(testChartQty(t, "3000292Mi")) != 0 {
+				t.Errorf("memory limit %s, want 3000292Mi", got.String())
+			}
+		})
+	}
+}
+
+func TestChartPostgresStartupProbe(t *testing.T) {
+	c := testChartMust(t).pod(t, "suiro-postgresql").main(t)
+	l, s := c.LivenessProbe, c.StartupProbe
+	if l == nil || l.Exec == nil {
+		t.Fatalf("liveness probe %+v, want exec", l)
+	}
+	if s == nil || s.Exec == nil {
+		t.Fatalf("startupProbe %+v, want exec", s)
+	}
+	if !slices.Equal(s.Exec.Command, l.Exec.Command) {
+		t.Errorf("startup command %v, want the liveness command %v", s.Exec.Command, l.Exec.Command)
+	}
+	if s.PeriodSeconds != 5 || s.FailureThreshold != 60 {
+		t.Errorf("startup period %d failureThreshold %d, want 5 and 60", s.PeriodSeconds, s.FailureThreshold)
+	}
+}
