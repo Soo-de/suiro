@@ -102,44 +102,44 @@ func testProblemIDs(problems []model.Problem) []testProblemID {
 }
 
 func TestAssembleSorts(t *testing.T) {
-	sources := []model.Source{testGitSource("t/b"), testAWSSource(), testGitSource("t/a"), testClusterSource()}
-	snapshots := []model.Snapshot{testSnapshot(t, "t/b", "b"), testSnapshot(t, "t/a", "a")}
+	sources := []model.Source{testGitSource("prod/t/b"), testAWSSource(), testGitSource("prod/t/a"), testClusterSource()}
+	snapshots := []model.Snapshot{testSnapshot(t, "prod/t/b", "b"), testSnapshot(t, "prod/t/a", "a")}
 	problems := []model.Problem{
-		{Reason: model.ReasonSourceStale, Subject: "t/b", Message: "second"},
-		{Reason: model.ReasonRegistrationOverlap, Subject: "t/b", Message: "m"},
-		{Reason: model.ReasonSourceStale, Subject: "t/a", Message: "m"},
-		{Reason: model.ReasonRegistrationOverlap, Subject: "t/a", Message: "m"},
-		{Reason: model.ReasonSourceStale, Subject: "t/b", Message: "first"},
+		{Reason: model.ReasonSourceStale, Subject: "prod/t/b", Message: "second"},
+		{Reason: model.ReasonRegistrationOverlap, Subject: "prod/t/b", Message: "m"},
+		{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Message: "m"},
+		{Reason: model.ReasonRegistrationOverlap, Subject: "prod/t/a", Message: "m"},
+		{Reason: model.ReasonSourceStale, Subject: "prod/t/b", Message: "first"},
 		{Reason: model.ReasonAccessDenied, Subject: "cluster/prod", Message: "m"},
 		{Reason: model.ReasonAccessDenied, Subject: "aws/prod", Message: "m"},
 	}
-	used := map[model.SourceID][]string{"t/a": {"z", "m"}, "t/b": {"y", "c"}}
+	used := map[model.SourceID][]string{"prod/t/a": {"z", "m"}, "prod/t/b": {"y", "c"}}
 
 	in := testBaseline(sources, snapshots...)
 	in.Problems = problems
 	in.UsedNamespaces = used
 	first := testAssemble(t, in)
 
-	wantIDs := []model.SourceID{"aws/prod", "cluster/prod", "t/a", "t/b"}
+	wantIDs := []model.SourceID{"aws/prod", "cluster/prod", "prod/t/a", "prod/t/b"}
 	if got := testSourceIDs(first.Sources); !slices.Equal(got, wantIDs) {
 		t.Errorf("Sources = %q, want %q", got, wantIDs)
 	}
-	if len(first.Snapshots) != 2 || first.Snapshots[0].Key.Source != "t/a" || first.Snapshots[1].Key.Source != "t/b" {
-		t.Errorf("Snapshots are not t/a, t/b: %+v", first.Snapshots)
+	if len(first.Snapshots) != 2 || first.Snapshots[0].Key.Source != "prod/t/a" || first.Snapshots[1].Key.Source != "prod/t/b" {
+		t.Errorf("Snapshots are not prod/t/a, prod/t/b: %+v", first.Snapshots)
 	}
 	wantProblems := []testProblemID{
 		{model.ReasonAccessDenied, "aws/prod"},
 		{model.ReasonAccessDenied, "cluster/prod"},
-		{model.ReasonRegistrationOverlap, "t/a"},
-		{model.ReasonRegistrationOverlap, "t/b"},
-		{model.ReasonSourceStale, "t/a"},
-		{model.ReasonSourceStale, "t/b"},
-		{model.ReasonSourceStale, "t/b"},
+		{model.ReasonRegistrationOverlap, "prod/t/a"},
+		{model.ReasonRegistrationOverlap, "prod/t/b"},
+		{model.ReasonSourceStale, "prod/t/a"},
+		{model.ReasonSourceStale, "prod/t/b"},
+		{model.ReasonSourceStale, "prod/t/b"},
 	}
 	if got := testProblemIDs(first.Problems); !slices.Equal(got, wantProblems) {
 		t.Errorf("Problems = %v, want %v", got, wantProblems)
 	}
-	wantUsed := map[model.SourceID][]string{"t/a": {"a", "m", "z"}, "t/b": {"b", "c", "y"}}
+	wantUsed := map[model.SourceID][]string{"prod/t/a": {"a", "m", "z"}, "prod/t/b": {"b", "c", "y"}}
 	if !maps.EqualFunc(first.UsedNamespaces, wantUsed, slices.Equal[[]string]) {
 		t.Errorf("UsedNamespaces = %v, want %v", first.UsedNamespaces, wantUsed)
 	}
@@ -150,8 +150,8 @@ func TestAssembleSorts(t *testing.T) {
 			again := testBaseline(testShuffle(sources, shift, reverse), testShuffle(snapshots, shift, reverse)...)
 			again.Problems = testShuffle(problems, shift, reverse)
 			again.UsedNamespaces = map[model.SourceID][]string{
-				"t/a": testShuffle(used["t/a"], shift, reverse),
-				"t/b": testShuffle(used["t/b"], shift, reverse),
+				"prod/t/a": testShuffle(used["prod/t/a"], shift, reverse),
+				"prod/t/b": testShuffle(used["prod/t/b"], shift, reverse),
 			}
 			if got := testAssemble(t, again); !reflect.DeepEqual(got, first) {
 				t.Fatalf("shift %d reverse %v gives another Bundle:\n got %+v\nwant %+v", shift, reverse, got, first)
@@ -161,7 +161,7 @@ func TestAssembleSorts(t *testing.T) {
 }
 
 func TestAssembleProblemSortOrigin(t *testing.T) {
-	base := model.Origin{Source: "t/a", File: "f.yaml", Line: 5, Resource: "r-2", Locator: "l-2"}
+	base := model.Origin{Source: "prod/t/a", File: "f.yaml", Line: 5, Resource: "r-2", Locator: "l-2"}
 	vary := map[string]func(o model.Origin) model.Origin{
 		"line":     func(o model.Origin) model.Origin { o.Line = 9; return o },
 		"resource": func(o model.Origin) model.Origin { o.Resource = "r-3"; return o },
@@ -170,11 +170,11 @@ func TestAssembleProblemSortOrigin(t *testing.T) {
 	for name, f := range vary {
 		t.Run(name, func(t *testing.T) {
 			o1, o2 := base, f(base)
-			p1 := model.Problem{Reason: model.ReasonSourceStale, Subject: "t/a", Origin: &o1}
-			p2 := model.Problem{Reason: model.ReasonSourceStale, Subject: "t/a", Origin: &o2}
+			p1 := model.Problem{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Origin: &o1}
+			p2 := model.Problem{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Origin: &o2}
 			var results [2]model.Bundle
 			for i, ps := range [][]model.Problem{{p1, p2}, {p2, p1}} {
-				in := testBaseline([]model.Source{testGitSource("t/a")}, testSnapshot(t, "t/a", "a"))
+				in := testBaseline([]model.Source{testGitSource("prod/t/a")}, testSnapshot(t, "prod/t/a", "a"))
 				in.Problems = ps
 				results[i] = testAssemble(t, in)
 			}
@@ -202,20 +202,20 @@ func TestAssembleUnreadSources(t *testing.T) {
 		unread   bool
 	}{
 		{"no problem", nil, true},
-		{"access-denied names it", []model.Problem{{Reason: model.ReasonAccessDenied, Subject: "t/b"}}, false},
-		{"another input-level problem names it", []model.Problem{{Reason: model.ReasonRenderFailed, Subject: "t/b"}}, false},
-		{"a warning names it", []model.Problem{{Reason: model.ReasonSourceStale, Subject: "t/b"}}, true},
-		{"an input-level problem names another source", []model.Problem{{Reason: model.ReasonAccessDenied, Subject: "t/a"}}, true},
+		{"access-denied names it", []model.Problem{{Reason: model.ReasonAccessDenied, Subject: "prod/t/b"}}, false},
+		{"another input-level problem names it", []model.Problem{{Reason: model.ReasonRenderFailed, Subject: "prod/t/b"}}, false},
+		{"a warning names it", []model.Problem{{Reason: model.ReasonSourceStale, Subject: "prod/t/b"}}, true},
+		{"an input-level problem names another source", []model.Problem{{Reason: model.ReasonAccessDenied, Subject: "prod/t/a"}}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			in := testBaseline([]model.Source{testGitSource("t/a"), testGitSource("t/b")}, testSnapshot(t, "t/a", "a"))
+			in := testBaseline([]model.Source{testGitSource("prod/t/a"), testGitSource("prod/t/b")}, testSnapshot(t, "prod/t/a", "a"))
 			in.Problems = tt.problems
 			b := testAssemble(t, in)
 
 			want := testProblemIDs(tt.problems)
 			if tt.unread {
-				want = append(want, testProblemID{model.ReasonSourceUnread, "t/b"})
+				want = append(want, testProblemID{model.ReasonSourceUnread, "prod/t/b"})
 			}
 			got := testProblemIDs(b.Problems)
 			for _, w := range want {
@@ -231,11 +231,11 @@ func TestAssembleUnreadSources(t *testing.T) {
 }
 
 func TestAssembleUnreadEveryKind(t *testing.T) {
-	b := testAssemble(t, testBaseline([]model.Source{testGitSource("t/a"), testClusterSource(), testAWSSource()}))
+	b := testAssemble(t, testBaseline([]model.Source{testGitSource("prod/t/a"), testClusterSource(), testAWSSource()}))
 	want := []testProblemID{
 		{model.ReasonSourceUnread, "aws/prod"},
 		{model.ReasonSourceUnread, "cluster/prod"},
-		{model.ReasonSourceUnread, "t/a"},
+		{model.ReasonSourceUnread, "prod/t/a"},
 	}
 	if got := testProblemIDs(b.Problems); !slices.Equal(got, want) {
 		t.Errorf("Problems = %v, want %v", got, want)
@@ -246,23 +246,23 @@ func TestAssembleUnreadEveryKind(t *testing.T) {
 }
 
 func TestAssembleUsedNamespaces(t *testing.T) {
-	full := testutil.Snapshot(t, model.ReadKey{Source: "t/a"}, "a.yaml", testNamespacedDocs)
+	full := testutil.Snapshot(t, model.ReadKey{Source: "prod/t/a"}, "a.yaml", testNamespacedDocs)
 	full.Objects = append(full.Objects, model.Object{
 		Kind:   model.KindExpectation,
-		Key:    model.NewObjectKey(model.KindExpectation, "", "t/a#e"),
-		Origin: model.Origin{Source: "t/a"},
+		Key:    model.NewObjectKey(model.KindExpectation, "", "prod/t/a#e"),
+		Origin: model.Origin{Source: "prod/t/a"},
 		Body:   json.RawMessage(`{"name":"e","sources":{"self":true},"destinations":{"namespaces":{"matchLabels":{"a":"b"}}}}`),
 	})
 
-	failed := testSnapshot(t, "t/a", "failed-ns")
-	failed.Problems = []model.Problem{{Reason: model.ReasonRenderFailed, Subject: "t/a"}}
-	warned := testSnapshot(t, "t/a", "warned-ns")
-	warned.Problems = []model.Problem{{Reason: model.ReasonRegistrationOverlap, Subject: "t/a"}}
-	clusterScoped := testutil.Snapshot(t, model.ReadKey{Source: "t/a"}, "a.yaml",
+	failed := testSnapshot(t, "prod/t/a", "failed-ns")
+	failed.Problems = []model.Problem{{Reason: model.ReasonRenderFailed, Subject: "prod/t/a"}}
+	warned := testSnapshot(t, "prod/t/a", "warned-ns")
+	warned.Problems = []model.Problem{{Reason: model.ReasonRegistrationOverlap, Subject: "prod/t/a"}}
+	clusterScoped := testutil.Snapshot(t, model.ReadKey{Source: "prod/t/a"}, "a.yaml",
 		"apiVersion: v1\nkind: Namespace\nmetadata: {name: declared}\n")
 
 	one := func(ns ...string) map[model.SourceID][]string {
-		return map[model.SourceID][]string{"t/a": ns}
+		return map[model.SourceID][]string{"prod/t/a": ns}
 	}
 	tests := []struct {
 		name      string
@@ -277,12 +277,12 @@ func TestAssembleUsedNamespaces(t *testing.T) {
 		{"the caller's entries stay for an unread source", nil, one("b", "a", "b"), one("a", "b")},
 		{"a warning leaves the read usable", []model.Snapshot{warned}, nil, one("warned-ns")},
 		{"only cluster-scoped objects", []model.Snapshot{clusterScoped}, nil, nil},
-		{"empty caller list", []model.Snapshot{clusterScoped}, map[model.SourceID][]string{"t/a": {}}, nil},
+		{"empty caller list", []model.Snapshot{clusterScoped}, map[model.SourceID][]string{"prod/t/a": {}}, nil},
 		{"empty caller map", nil, map[model.SourceID][]string{}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			in := testBaseline([]model.Source{testGitSource("t/a")}, tt.snapshots...)
+			in := testBaseline([]model.Source{testGitSource("prod/t/a")}, tt.snapshots...)
 			in.UsedNamespaces = tt.extra
 			got := testAssemble(t, in).UsedNamespaces
 			if tt.want == nil {
@@ -302,10 +302,10 @@ func TestAssembleUsedNamespacesOnlyForGit(t *testing.T) {
 	// An aws or cluster read never contributes, whatever its bodies say.
 	aws := testSnapshot(t, "aws/prod", "from-aws")
 	cluster := testSnapshot(t, "cluster/prod", "from-cluster")
-	in := testBaseline([]model.Source{testAWSSource(), testClusterSource(), testGitSource("t/a")},
-		aws, cluster, testSnapshot(t, "t/a", "a"))
+	in := testBaseline([]model.Source{testAWSSource(), testClusterSource(), testGitSource("prod/t/a")},
+		aws, cluster, testSnapshot(t, "prod/t/a", "a"))
 	got := testAssemble(t, in).UsedNamespaces
-	want := map[model.SourceID][]string{"t/a": {"a"}}
+	want := map[model.SourceID][]string{"prod/t/a": {"a"}}
 	if !maps.EqualFunc(got, want, slices.Equal[[]string]) {
 		t.Errorf("UsedNamespaces = %v, want %v", got, want)
 	}
@@ -324,7 +324,7 @@ func TestAssembleHeader(t *testing.T) {
 
 	for _, kind := range []model.AnalysisKind{model.AnalysisBaseline, model.AnalysisPullRequest} {
 		t.Run(string(kind), func(t *testing.T) {
-			in := testBaseline([]model.Source{testGitSource("t/a")}, testSnapshot(t, "t/a", "a"))
+			in := testBaseline([]model.Source{testGitSource("prod/t/a")}, testSnapshot(t, "prod/t/a", "a"))
 			in.Kind = kind
 			if kind == model.AnalysisPullRequest {
 				in.PullRequest = testPR()
@@ -379,15 +379,15 @@ func TestAssembleHeader(t *testing.T) {
 }
 
 func TestAssembleAcceptsPullRequestKeys(t *testing.T) {
-	base := testSnapshot(t, "t/a", "a")
-	preview := testSnapshot(t, "t/b", "b")
+	base := testSnapshot(t, "prod/t/a", "a")
+	preview := testSnapshot(t, "prod/t/b", "b")
 	preview.Key.PullRequest = 7
 	preview.PullRequest = testPR()
 
-	in := testBaseline([]model.Source{testGitSource("t/a"), testGitSource("t/b")}, preview, base)
+	in := testBaseline([]model.Source{testGitSource("prod/t/a"), testGitSource("prod/t/b")}, preview, base)
 	in.Kind, in.PullRequest = model.AnalysisPullRequest, testPR()
 	b := testAssemble(t, in)
-	want := []model.ReadKey{{Source: "t/a"}, {Source: "t/b", PullRequest: 7}}
+	want := []model.ReadKey{{Source: "prod/t/a"}, {Source: "prod/t/b", PullRequest: 7}}
 	var got []model.ReadKey
 	for _, s := range b.Snapshots {
 		got = append(got, s.Key)
@@ -401,7 +401,7 @@ func TestAssembleAcceptsPullRequestKeys(t *testing.T) {
 }
 
 func TestAssembleErrors(t *testing.T) {
-	snap := testSnapshot(t, "t/a", "a")
+	snap := testSnapshot(t, "prod/t/a", "a")
 	keyed := func(number int) model.Snapshot {
 		s := snap
 		s.Key.PullRequest = number
@@ -414,7 +414,7 @@ func TestAssembleErrors(t *testing.T) {
 		return s
 	}
 	valid := func() inputs.BundleInput {
-		return testBaseline([]model.Source{testGitSource("t/a")}, snap)
+		return testBaseline([]model.Source{testGitSource("prod/t/a")}, snap)
 	}
 	pr := func(in *inputs.BundleInput) {
 		in.Kind, in.PullRequest = model.AnalysisPullRequest, testPR()
@@ -436,15 +436,15 @@ func TestAssembleErrors(t *testing.T) {
 		{"baseline with a pull request", func(in *inputs.BundleInput) { in.PullRequest = testPR() }, testLimits},
 		{"pr without a pull request", func(in *inputs.BundleInput) { in.Kind = model.AnalysisPullRequest }, testLimits},
 		{"no sources", func(in *inputs.BundleInput) { in.Sources, in.Snapshots = nil, nil }, testLimits},
-		{"duplicate source", func(in *inputs.BundleInput) { in.Sources = append(in.Sources, testGitSource("t/a")) }, testLimits},
+		{"duplicate source", func(in *inputs.BundleInput) { in.Sources = append(in.Sources, testGitSource("prod/t/a")) }, testLimits},
 		{"source of another environment", func(in *inputs.BundleInput) {
-			other := testGitSource("t/b")
+			other := testGitSource("prod/t/b")
 			other.Environment = "dev"
 			in.Sources = append(in.Sources, other)
 		}, testLimits},
 		{"snapshot of an unlisted source", func(in *inputs.BundleInput) {
 			s := snap
-			s.Key.Source = "t/unlisted"
+			s.Key.Source = "prod/t/unlisted"
 			in.Snapshots = append(in.Snapshots, s)
 		}, testLimits},
 		{"two snapshots of one source", func(in *inputs.BundleInput) { in.Snapshots = append(in.Snapshots, snap) }, testLimits},
@@ -477,15 +477,15 @@ func TestAssembleErrors(t *testing.T) {
 func TestAssembleLeavesInputUnchanged(t *testing.T) {
 	build := func() inputs.BundleInput {
 		in := testBaseline(
-			[]model.Source{testGitSource("t/b"), testGitSource("t/c"), testGitSource("t/a")},
-			testSnapshot(t, "t/b", "b"), testSnapshot(t, "t/a", "a"))
+			[]model.Source{testGitSource("prod/t/b"), testGitSource("prod/t/c"), testGitSource("prod/t/a")},
+			testSnapshot(t, "prod/t/b", "b"), testSnapshot(t, "prod/t/a", "a"))
 		// Spare capacity shows an append into the caller's array.
 		in.Problems = make([]model.Problem, 2, 8)
-		in.Problems[0] = model.Problem{Reason: model.ReasonSourceStale, Subject: "t/b"}
-		in.Problems[1] = model.Problem{Reason: model.ReasonRegistrationOverlap, Subject: "t/a"}
+		in.Problems[0] = model.Problem{Reason: model.ReasonSourceStale, Subject: "prod/t/b"}
+		in.Problems[1] = model.Problem{Reason: model.ReasonRegistrationOverlap, Subject: "prod/t/a"}
 		list := make([]string, 2, 8)
 		list[0], list[1] = "z", "m"
-		in.UsedNamespaces = map[model.SourceID][]string{"t/a": list, "t/c": {"y", "x", "y"}}
+		in.UsedNamespaces = map[model.SourceID][]string{"prod/t/a": list, "prod/t/c": {"y", "x", "y"}}
 		return in
 	}
 	in, want := build(), build()
@@ -497,7 +497,7 @@ func TestAssembleLeavesInputUnchanged(t *testing.T) {
 	if spare := in.Problems[:cap(in.Problems)][2:]; !reflect.DeepEqual(spare, make([]model.Problem, len(spare))) {
 		t.Errorf("Assemble wrote past the caller's Problems: %+v", spare)
 	}
-	list := in.UsedNamespaces["t/a"]
+	list := in.UsedNamespaces["prod/t/a"]
 	if spare := list[:cap(list)][2:]; !slices.Equal(spare, make([]string, len(spare))) {
 		t.Errorf("Assemble wrote past the caller's namespace list: %q", spare)
 	}
@@ -508,7 +508,7 @@ func TestAssembleLeavesInputUnchanged(t *testing.T) {
 
 func TestAssembleCopiesPullRequest(t *testing.T) {
 	pr := testPR()
-	in := testBaseline([]model.Source{testGitSource("t/a")}, testSnapshot(t, "t/a", "a"))
+	in := testBaseline([]model.Source{testGitSource("prod/t/a")}, testSnapshot(t, "prod/t/a", "a"))
 	in.Kind = model.AnalysisPullRequest
 	in.PullRequest = pr
 	b := testAssemble(t, in)
@@ -521,16 +521,16 @@ func TestAssembleCopiesPullRequest(t *testing.T) {
 }
 
 func TestAssembleProblemTieBreakByOrigin(t *testing.T) {
-	a := model.Problem{Reason: model.ReasonSourceStale, Subject: "t/a", Message: "m",
-		Origin: &model.Origin{Source: "t/a", File: "a.yaml", Line: 1}}
-	b := model.Problem{Reason: model.ReasonSourceStale, Subject: "t/a", Message: "m",
-		Origin: &model.Origin{Source: "t/a", File: "b.yaml", Line: 2}}
-	none := model.Problem{Reason: model.ReasonSourceStale, Subject: "t/a", Message: "m"}
+	a := model.Problem{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Message: "m",
+		Origin: &model.Origin{Source: "prod/t/a", File: "a.yaml", Line: 1}}
+	b := model.Problem{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Message: "m",
+		Origin: &model.Origin{Source: "prod/t/a", File: "b.yaml", Line: 2}}
+	none := model.Problem{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Message: "m"}
 	all := []model.Problem{a, b, none}
-	snap := testSnapshot(t, "t/a", "a")
+	snap := testSnapshot(t, "prod/t/a", "a")
 	var first model.Bundle
 	for i, order := range [][]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}, {1, 0, 2}, {0, 2, 1}, {2, 0, 1}} {
-		in := testBaseline([]model.Source{testGitSource("t/a")}, snap)
+		in := testBaseline([]model.Source{testGitSource("prod/t/a")}, snap)
 		for _, j := range order {
 			in.Problems = append(in.Problems, all[j])
 		}

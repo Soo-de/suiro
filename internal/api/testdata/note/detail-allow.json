@@ -76,7 +76,7 @@
             {
               "gate": "k8s:networking.k8s.io/NetworkPolicy/shop/api#egress",
               "origin": {
-                "source": "shop/storefront",
+                "source": "lab/shop/storefront",
                 "file": "deploy/storefront/netpol-api.yaml",
                 "line": 20,
                 "locator": "spec.egress[0].to[0]"
@@ -104,7 +104,7 @@
             {
               "gate": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
               "origin": {
-                "source": "data/orders-db",
+                "source": "lab/data/orders-db",
                 "file": "deploy/orders-db/netpol-postgres.yaml",
                 "line": 13,
                 "locator": "spec.ingress[0].from[0]"

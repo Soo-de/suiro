@@ -41,7 +41,7 @@ func TestRegDirCLIDuplicateApplication(t *testing.T) {
 	testRegDirPut(t, registrations, "elsewhere/api.yaml", testRegDirApplication("payments"))
 	r := testDirRun(t, folder, registrations)
 	wantNoResult(t, r)
-	for _, s := range []string{"applications/payments/api.yaml", "elsewhere/api.yaml", "left out"} {
+	for _, s := range []string{"applications/lab/payments/api.yaml", "elsewhere/api.yaml", "left out"} {
 		if !strings.Contains(r.stderr, s) {
 			t.Errorf("stderr %q does not say %q", r.stderr, s)
 		}
@@ -54,8 +54,8 @@ func TestRegDirCLIApplicationInYMLFile(t *testing.T) {
 	testRegDirPut(t, registrations, "environments/lab.yml", "apiVersion: suiro/v1\nkind: Environment\nname: \"lab\"\n")
 	testRegDirPut(t, registrations, "applications/payments/api.yml", testRegDirApplication("payments"))
 	a, _ := testDirAnalysis(t, ExitOK, folder, registrations)
-	if got := testDirInputs(a); !slices.Equal(got, []model.SourceID{"payments/api"}) {
-		t.Errorf("inputs %v, want payments/api", got)
+	if got := testDirInputs(a); !slices.Equal(got, []model.SourceID{"lab/payments/api"}) {
+		t.Errorf("inputs %v, want lab/payments/api", got)
 	}
 }
 

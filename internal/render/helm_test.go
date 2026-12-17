@@ -168,6 +168,7 @@ func TestHelmReleaseName(t *testing.T) {
 		want    string
 	}{
 		"part after the slash": {"team/web", "", "web-root"},
+		"part after the last":  {"prod/shop/web", "", "web-root"},
 		"explicit":             {"team/web", "custom", "custom-root"},
 		"source without slash": {"solo", "", "solo-root"},
 	}

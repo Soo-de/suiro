@@ -51,15 +51,15 @@ func testReadsViewIDs(v inputs.View) []model.SourceID {
 	return out
 }
 
-// testReadsUnchanged requires the file in force to be the one with t/a alone
+// testReadsUnchanged requires the file in force to be the one with prod/t/a alone
 // in prod.
 func testReadsUnchanged(t *testing.T, h *testReadsHarness) {
 	t.Helper()
 	if got := h.r.Environments(); !slices.Equal(got, []string{"prod"}) {
 		t.Errorf("Environments() = %q, want prod", got)
 	}
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a"}) {
-		t.Errorf("View sources = %q, want t/a", got)
+	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
+		t.Errorf("View sources = %q, want prod/t/a", got)
 	}
 	h.git.noWatch(t)
 	if got := h.changed.all(); len(got) != 0 {
@@ -91,14 +91,14 @@ func TestReadsReloadUnchanged(t *testing.T) {
 func TestReadsReloadSameSources(t *testing.T) {
 	yaml := testReadsProd(fakeApp("a", "prod"))
 	h := testReadsSetup(t, yaml)
-	held := fakeSnapshot(t, "t/a", "a")
+	held := fakeSnapshot(t, "prod/t/a", "a")
 	h.store.preload(t, held)
 	w := h.start(t)
-	w.emit(t, fakeStatus("t/a", model.SourceConnected, fakeTarget(held.Digest, 1)))
+	w.emit(t, fakeStatus("prod/t/a", model.SourceConnected, fakeTarget(held.Digest, 1)))
 	r := testReadsReload(t, h)
 	h.changed.take()
 
-	app := filepath.Join(h.path, "applications", "t", "a.yaml")
+	app := filepath.Join(h.path, "applications", "prod", "t", "a.yaml")
 	data, err := os.ReadFile(app) //nolint:gosec // a file of the test's own folder
 	if err != nil {
 		t.Fatal(err)
@@ -115,11 +115,11 @@ func TestReadsReloadSameSources(t *testing.T) {
 		t.Errorf("reload logged for a comment edit: %v", got)
 	}
 	h.git.noWatch(t)
-	if got := h.source(t, "prod", "t/a"); got.Digest != held.Digest || got.State != model.SourceConnected {
-		t.Errorf("t/a = %+v, want its Digest and State kept", got)
+	if got := h.source(t, "prod", "prod/t/a"); got.Digest != held.Digest || got.State != model.SourceConnected {
+		t.Errorf("prod/t/a = %+v, want its Digest and State kept", got)
 	}
-	w.emit(t, fakeStatus("t/a", model.SourceReadError, fakeTarget(held.Digest, 1)))
-	if got := h.source(t, "prod", "t/a").State; got != model.SourceReadError {
+	w.emit(t, fakeStatus("prod/t/a", model.SourceReadError, fakeTarget(held.Digest, 1)))
+	if got := h.source(t, "prod", "prod/t/a").State; got != model.SourceReadError {
 		t.Errorf("State = %q; the running Watch must still count", got)
 	}
 }
@@ -135,7 +135,7 @@ func TestReadsReloadAddsSource(t *testing.T) {
 
 	// No heartbeat wait is released, so the new Watch comes at once.
 	w := h.git.nextWatch(t)
-	if want := []model.SourceID{"t/a", "t/b", "t/d"}; !slices.Equal(w.ids(), want) {
+	if want := []model.SourceID{"dev/t/d", "prod/t/a", "prod/t/b"}; !slices.Equal(w.ids(), want) {
 		t.Errorf("git list = %q, want %q", w.ids(), want)
 	}
 	fakeAwait(t, old.returned, "the replaced Watch to return")
@@ -145,11 +145,11 @@ func TestReadsReloadAddsSource(t *testing.T) {
 	if got := h.r.Environments(); !slices.Equal(got, []string{"dev", "prod"}) {
 		t.Errorf("Environments() = %q", got)
 	}
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a", "t/b"}) {
+	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"prod/t/a", "prod/t/b"}) {
 		t.Errorf("prod sources = %q", got)
 	}
-	h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
-	h.wantProblems(t, "dev", "t/d", model.ReasonSourceUnread)
+	h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
+	h.wantProblems(t, "dev", "dev/t/d", model.ReasonSourceUnread)
 	got := h.changed.take()
 	slices.Sort(got)
 	if !slices.Equal(got, []string{"dev", "prod"}) {
@@ -171,7 +171,7 @@ func TestReadsReloadDuringHeartbeatWait(t *testing.T) {
 	r.write(t, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
 
 	w := h.git.nextWatch(t)
-	if want := []model.SourceID{"t/a", "t/b"}; !slices.Equal(w.ids(), want) {
+	if want := []model.SourceID{"prod/t/a", "prod/t/b"}; !slices.Equal(w.ids(), want) {
 		t.Errorf("git list = %q, want %q", w.ids(), want)
 	}
 	h.git.noWatch(t)
@@ -190,11 +190,11 @@ func TestReadsReloadRemovesSource(t *testing.T) {
 	fakeAwait(t, old.ctx.Done(), "the replaced Watch to be cancelled")
 	h.changed.take()
 
-	snap := fakeSnapshot(t, "t/b", "b")
+	snap := fakeSnapshot(t, "prod/t/b", "b")
 	h.git.serve(snap)
-	old.emit(t, fakeStatus("t/b", model.SourceConnected, fakeTarget(snap.Digest, 1)))
+	old.emit(t, fakeStatus("prod/t/b", model.SourceConnected, fakeTarget(snap.Digest, 1)))
 	// Not even a source that stays listens to the replaced Watch.
-	old.emit(t, fakeStatus("t/a", model.SourceReadError, fakeTarget(snap.Digest, 1)))
+	old.emit(t, fakeStatus("prod/t/a", model.SourceReadError, fakeTarget(snap.Digest, 1)))
 
 	if got := h.changed.take(); len(got) != 0 {
 		t.Errorf("Changed(%q) from a replaced Watch", got)
@@ -203,58 +203,58 @@ func TestReadsReloadRemovesSource(t *testing.T) {
 		t.Errorf("GetSnapshot called %d times", n)
 	}
 	v := h.view(t, "prod")
-	if got := testReadsViewIDs(v); !slices.Equal(got, []model.SourceID{"t/a"}) {
-		t.Errorf("sources = %q, want t/a", got)
+	if got := testReadsViewIDs(v); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
+		t.Errorf("sources = %q, want prod/t/a", got)
 	}
 	if v.Sources[0].State != "" {
 		t.Errorf("State = %q, want none", v.Sources[0].State)
 	}
-	want := []testProblemID{{model.ReasonSourceUnread, "t/a"}}
+	want := []testProblemID{{model.ReasonSourceUnread, "prod/t/a"}}
 	if got := testProblemIDs(v.Problems); !slices.Equal(got, want) {
 		t.Errorf("Problems = %v, want %v", got, want)
 	}
 
 	old.end <- nil
-	if got := h.git.nextWatch(t).ids(); !slices.Equal(got, []model.SourceID{"t/a"}) {
-		t.Errorf("git list = %q, want t/a", got)
+	if got := h.git.nextWatch(t).ids(); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
+		t.Errorf("git list = %q, want prod/t/a", got)
 	}
 }
 
 func TestReadsReloadRedefinedSource(t *testing.T) {
 	yaml := testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod"))
 	h := testReadsSetup(t, yaml)
-	heldA, heldB := fakeSnapshot(t, "t/a", "a"), fakeSnapshot(t, "t/b", "b")
+	heldA, heldB := fakeSnapshot(t, "prod/t/a", "a"), fakeSnapshot(t, "prod/t/b", "b")
 	h.store.preload(t, heldA, heldB)
 	old := h.start(t)
-	old.emit(t, fakeStatus("t/a", model.SourceConnected, fakeTarget(heldA.Digest, 1)))
-	old.emit(t, fakeStatus("t/b", model.SourceConnected, fakeTarget(heldB.Digest, 1)))
-	// t/a also has a pending rejection, which goes with the definition.
-	bad := fakeSnapshot(t, "t/a", "bad")
+	old.emit(t, fakeStatus("prod/t/a", model.SourceConnected, fakeTarget(heldA.Digest, 1)))
+	old.emit(t, fakeStatus("prod/t/b", model.SourceConnected, fakeTarget(heldB.Digest, 1)))
+	// prod/t/a also has a pending rejection, which goes with the definition.
+	bad := fakeSnapshot(t, "prod/t/a", "bad")
 	bad.ContractVersion = model.ContractVersion + 1
 	h.git.serve(bad)
-	old.emit(t, fakeStatus("t/a", model.SourceConnected, fakeTarget(bad.Digest, 2)))
-	h.wantProblems(t, "prod", "t/a", model.ReasonContractVersionUnknown)
+	old.emit(t, fakeStatus("prod/t/a", model.SourceConnected, fakeTarget(bad.Digest, 2)))
+	h.wantProblems(t, "prod", "prod/t/a", model.ReasonContractVersionUnknown)
 
 	r := testReadsReload(t, h)
 	old.lingering.Store(true)
 	r.write(t, testReplace(t, yaml, `path: "a"`, `path: "moved"`))
 	fakeAwait(t, old.ctx.Done(), "the replaced Watch to be cancelled")
 
-	fresh := fakeSnapshot(t, "t/a", "fresh")
+	fresh := fakeSnapshot(t, "prod/t/a", "fresh")
 	h.git.serve(fresh)
 	h.changed.take()
-	old.emit(t, fakeStatus("t/a", model.SourceReadError, fakeTarget(fresh.Digest, 3)))
+	old.emit(t, fakeStatus("prod/t/a", model.SourceReadError, fakeTarget(fresh.Digest, 3)))
 
-	if got := h.source(t, "prod", "t/a"); got.Digest != "" || got.State != "" || got.Source.Git.Path != "moved" {
-		t.Errorf("t/a = %+v, want the new definition with no read and no State", got)
+	if got := h.source(t, "prod", "prod/t/a"); got.Digest != "" || got.State != "" || got.Source.Git.Path != "moved" {
+		t.Errorf("prod/t/a = %+v, want the new definition with no read and no State", got)
 	}
-	p := h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+	p := h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 	fakeContains(t, p[0].Message, "no status from the collector yet")
-	if got := h.store.latest(t, model.ReadKey{Source: "t/a"}); got != heldA.Digest {
+	if got := h.store.latest(t, model.ReadKey{Source: "prod/t/a"}); got != heldA.Digest {
 		t.Errorf("stored digest = %q, want the old read %q", got, heldA.Digest)
 	}
-	if got := h.source(t, "prod", "t/b"); got.Digest != heldB.Digest || got.State != model.SourceConnected {
-		t.Errorf("t/b = %+v, want its Digest and State kept", got)
+	if got := h.source(t, "prod", "prod/t/b"); got.Digest != heldB.Digest || got.State != model.SourceConnected {
+		t.Errorf("prod/t/b = %+v, want its Digest and State kept", got)
 	}
 	if got := h.changed.take(); len(got) != 0 {
 		t.Errorf("Changed(%q) from a replaced Watch", got)
@@ -266,15 +266,15 @@ func TestReadsReloadRedefinedSource(t *testing.T) {
 	old.end <- nil
 	w := h.git.nextWatch(t)
 	for _, s := range w.sources {
-		if s.ID == "t/a" && s.Git.Path != "moved" {
+		if s.ID == "prod/t/a" && s.Git.Path != "moved" {
 			t.Errorf("Watch list holds path %q", s.Git.Path)
 		}
 	}
-	w.emit(t, fakeStatus("t/a", model.SourceConnected, fakeTarget(fresh.Digest, 3)))
-	if got := h.source(t, "prod", "t/a").Digest; got != fresh.Digest {
+	w.emit(t, fakeStatus("prod/t/a", model.SourceConnected, fakeTarget(fresh.Digest, 3)))
+	if got := h.source(t, "prod", "prod/t/a").Digest; got != fresh.Digest {
 		t.Errorf("Digest = %q, want %q", got, fresh.Digest)
 	}
-	h.wantProblems(t, "prod", "t/a")
+	h.wantProblems(t, "prod", "prod/t/a")
 }
 
 func TestReadsReloadCloudOnly(t *testing.T) {
@@ -295,8 +295,8 @@ func TestReadsReloadCloudOnly(t *testing.T) {
 	if git.ctx.Err() != nil {
 		t.Errorf("the git Watch was cancelled")
 	}
-	git.emit(t, fakeStatus("t/a", model.SourceConnecting))
-	if got := h.source(t, "prod", "t/a").State; got != model.SourceConnecting {
+	git.emit(t, fakeStatus("prod/t/a", model.SourceConnecting))
+	if got := h.source(t, "prod", "prod/t/a").State; got != model.SourceConnecting {
 		t.Errorf("State = %q; the git Watch must still count", got)
 	}
 }
@@ -359,7 +359,7 @@ func TestReadsReloadUnreadable(t *testing.T) {
 	warned(2)
 
 	r.write(t, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
-	if got := h.git.nextWatch(t).ids(); !slices.Equal(got, []model.SourceID{"t/a", "t/b"}) {
+	if got := h.git.nextWatch(t).ids(); !slices.Equal(got, []model.SourceID{"prod/t/a", "prod/t/b"}) {
 		t.Errorf("git list = %q", got)
 	}
 	warned(2)
@@ -390,7 +390,7 @@ func testReadsCloudFile(t *testing.T) string {
 func testReadsHeldAll(t *testing.T, h *testReadsHarness) map[model.SourceID]model.Digest {
 	t.Helper()
 	held := map[model.SourceID]model.Digest{}
-	for _, id := range []model.SourceID{"t/a", "aws/prod", "cluster/prod"} {
+	for _, id := range []model.SourceID{"prod/t/a", "aws/prod", "cluster/prod"} {
 		snap := fakeSnapshot(t, id, "x")
 		h.store.preload(t, snap)
 		held[id] = snap.Digest
@@ -457,7 +457,7 @@ func TestReadsReloadStopsSilently(t *testing.T) {
 	if len(after) != 0 {
 		t.Errorf("records logged after Run returned: %v", after)
 	}
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a"}) {
+	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
 		t.Errorf("View sources = %q; no reload may happen after Run returned", got)
 	}
 }
@@ -466,7 +466,7 @@ func TestReadsReloadDuringFetchLogsNothing(t *testing.T) {
 	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
 	old := h.start(t)
 	old.lingering.Store(true)
-	snap := fakeSnapshot(t, "t/a", "a")
+	snap := fakeSnapshot(t, "prod/t/a", "a")
 	h.git.serve(snap)
 	saved, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -492,16 +492,16 @@ func TestReadsReloadDuringFetchLogsNothing(t *testing.T) {
 	if got := h.logs.named("read rejected"); len(got) != 0 {
 		t.Errorf(`"read rejected" logged for a stale fetch: %v`, got)
 	}
-	if got := h.source(t, "prod", "t/a"); got.Digest != "" {
-		t.Errorf("t/a Digest = %q, want none", got.Digest)
+	if got := h.source(t, "prod", "prod/t/a"); got.Digest != "" {
+		t.Errorf("prod/t/a Digest = %q, want none", got.Digest)
 	}
-	h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+	h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 
 	// The new Watch's status fetches again and is accepted.
 	w := h.git.nextWatch(t)
 	w.emit(t, testReadsAnnounce(snap.Digest, 1))
-	if got := h.source(t, "prod", "t/a").Digest; got != snap.Digest {
-		t.Errorf("t/a Digest = %q, want %q", got, snap.Digest)
+	if got := h.source(t, "prod", "prod/t/a").Digest; got != snap.Digest {
+		t.Errorf("prod/t/a Digest = %q, want %q", got, snap.Digest)
 	}
 	if got := h.logs.named("read accepted"); len(got) != 1 {
 		t.Errorf(`"read accepted" records = %v, want one`, got)
@@ -510,7 +510,7 @@ func TestReadsReloadDuringFetchLogsNothing(t *testing.T) {
 
 func TestReadsReloadWatchListMutated(t *testing.T) {
 	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod")))
-	held := fakeSnapshot(t, "t/a", "a")
+	held := fakeSnapshot(t, "prod/t/a", "a")
 	h.store.preload(t, held)
 	h.git.scribble = true // set before Run starts
 	h.start(t)
@@ -521,7 +521,7 @@ func TestReadsReloadWatchListMutated(t *testing.T) {
 
 	r.write(t, testReadsProd(fakeApp("a", "prod"), fakeApp("b", "prod"), fakeApp("c", "prod")))
 	next := h.git.nextWatch(t)
-	if want := []model.SourceID{"t/a", "t/b", "t/c"}; !slices.Equal(next.ids(), want) {
+	if want := []model.SourceID{"prod/t/a", "prod/t/b", "prod/t/c"}; !slices.Equal(next.ids(), want) {
 		t.Errorf("next list = %q, want %q", next.ids(), want)
 	}
 	for _, s := range next.sources {
@@ -530,7 +530,7 @@ func TestReadsReloadWatchListMutated(t *testing.T) {
 		}
 	}
 	v := h.view(t, "prod")
-	if got := testReadsViewIDs(v); !slices.Equal(got, []model.SourceID{"t/a", "t/b", "t/c"}) {
+	if got := testReadsViewIDs(v); !slices.Equal(got, []model.SourceID{"prod/t/a", "prod/t/b", "prod/t/c"}) {
 		t.Errorf("View sources = %q", got)
 	}
 	for _, s := range v.Sources {
@@ -538,7 +538,7 @@ func TestReadsReloadWatchListMutated(t *testing.T) {
 			t.Errorf("View source %s shows the collector's change", s.Source.ID)
 		}
 	}
-	if got := h.source(t, "prod", "t/a").Digest; got != held.Digest {
+	if got := h.source(t, "prod", "prod/t/a").Digest; got != held.Digest {
 		t.Errorf("Digest = %q, want %q", got, held.Digest)
 	}
 }
@@ -590,7 +590,7 @@ func TestReadsReloadDuringFetchRejectedLogsNothing(t *testing.T) {
 	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
 	old := h.start(t)
 	old.lingering.Store(true)
-	snap := fakeSnapshot(t, "t/a", "a")
+	snap := fakeSnapshot(t, "prod/t/a", "a")
 	bad := snap
 	bad.Digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	fetching, release := make(chan struct{}), make(chan struct{})
@@ -617,7 +617,7 @@ func TestReadsReloadDuringFetchRejectedLogsNothing(t *testing.T) {
 	if got := h.logs.named("read accepted"); len(got) != 0 {
 		t.Errorf(`"read accepted" logged for a stale fetch: %v`, got)
 	}
-	h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+	h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 	if got := h.changed.take(); len(got) != 0 {
 		t.Errorf("Changed(%q) for a stale rejection, want none", got)
 	}

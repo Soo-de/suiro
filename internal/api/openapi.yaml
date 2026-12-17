@@ -729,7 +729,9 @@ components:
       type: string
     SourceID:
       type: string
-      description: Input source, such as "<team>/<application>".
+      description: >-
+        Input source: "<environment>/<team>/<application>" for an application,
+        "aws/<environment>" or "cluster/<environment>" for an environment's own.
     Digest:
       type: string
       pattern: "^sha256:[0-9a-f]{64}$"
@@ -1249,7 +1251,7 @@ components:
         {
           "items": [
             {
-              "id": "data/orders-db",
+              "id": "lab/data/orders-db",
               "team": "data",
               "application": "orders-db",
               "repoURL": "https://github.com/acme/lab",
@@ -1260,7 +1262,7 @@ components:
               "state": "connected", "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e", "readAt": "2026-12-08T09:13:52Z"
             },
             {
-              "id": "ops/alerts",
+              "id": "lab/ops/alerts",
               "team": "ops",
               "application": "alerts",
               "repoURL": "https://github.com/acme/lab",
@@ -1271,7 +1273,7 @@ components:
               "state": "access-error", "reason": "access-denied", "message": "gitcollector: GitHub denied access to the repository"
             },
             {
-              "id": "ops/reports",
+              "id": "lab/ops/reports",
               "team": "ops",
               "application": "reports",
               "repoURL": "https://github.com/acme/lab",
@@ -1282,7 +1284,7 @@ components:
               "state": "connected", "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e", "readAt": "2026-12-08T09:13:52Z"
             },
             {
-              "id": "shop/storefront",
+              "id": "lab/shop/storefront",
               "team": "shop",
               "application": "storefront",
               "repoURL": "https://github.com/acme/lab",
@@ -1334,17 +1336,17 @@ components:
           "ruleSetVersion": 1,
           "inputs": [
             {
-              "key": {"source": "data/orders-db"},
+              "key": {"source": "lab/data/orders-db"},
               "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e",
               "digest": "sha256:315c4c039989685e5c199df2c0412b430cf4acc1a0da517a4b40647e7cd2aed3"
             },
             {
-              "key": {"source": "ops/reports"},
+              "key": {"source": "lab/ops/reports"},
               "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e",
               "digest": "sha256:9eebfb70f7719d6375b3845d4ec8c49aaa902528b18dcbbe0430c27b8db61c08"
             },
             {
-              "key": {"source": "shop/storefront"},
+              "key": {"source": "lab/shop/storefront"},
               "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e",
               "digest": "sha256:5af15a26bcd97d03f526e8eca847bf904dbdd44237750241385e101213b25e1b"
             }
@@ -1428,7 +1430,7 @@ components:
                 }
               ],
               "classes": [{"name": "cluster", "addresses": ["10.244.0.0/16"]}],
-              "source": "shop/storefront",
+              "source": "lab/shop/storefront",
               "object": "k8s:apps/Deployment/shop/api",
               "owner": {"team": "shop", "application": "storefront"}
             },
@@ -1445,7 +1447,7 @@ components:
                 }
               ],
               "classes": [{"name": "cluster", "addresses": ["10.244.0.0/16"]}],
-              "source": "shop/storefront",
+              "source": "lab/shop/storefront",
               "object": "k8s:apps/Deployment/shop/web",
               "owner": {"team": "shop", "application": "storefront"}
             },
@@ -1462,7 +1464,7 @@ components:
                 }
               ],
               "classes": [{"name": "cluster", "addresses": ["10.244.0.0/16"]}],
-              "source": "data/orders-db",
+              "source": "lab/data/orders-db",
               "object": "k8s:apps/StatefulSet/data/postgres",
               "owner": {"team": "data", "application": "orders-db"}
             },
@@ -1473,7 +1475,7 @@ components:
               "namespace": "ops",
               "labels": {"app": "report"},
               "classes": [{"name": "cluster", "addresses": ["10.244.0.0/16"]}],
-              "source": "ops/reports",
+              "source": "lab/ops/reports",
               "object": "k8s:batch/CronJob/ops/report",
               "owner": {"team": "ops", "application": "reports"}
             },
@@ -1515,7 +1517,7 @@ components:
               "subject": "k8s:core/Namespace/ops",
               "status": "violated",
               "new": false,
-              "origin": {"source": "ops/reports", "file": "deploy/reports/namespace.yaml", "line": 1},
+              "origin": {"source": "lab/ops/reports", "file": "deploy/reports/namespace.yaml", "line": 1},
               "owner": {"team": "ops", "application": "reports"}
             }
           ],
@@ -1524,9 +1526,9 @@ components:
               "reason": "kind-unrecognized",
               "subject": "k8s:monitoring.coreos.com/ServiceMonitor/shop/api",
               "message": "kind monitoring.coreos.com/ServiceMonitor is not modeled",
-              "origin": {"source": "shop/storefront", "file": "deploy/storefront/servicemonitor.yaml", "line": 1}
+              "origin": {"source": "lab/shop/storefront", "file": "deploy/storefront/servicemonitor.yaml", "line": 1}
             },
-            {"reason": "source-unread", "subject": "ops/alerts", "message": "no complete read yet"}
+            {"reason": "source-unread", "subject": "lab/ops/alerts", "message": "no complete read yet"}
           ]
         }
     FailedAnalysis:
@@ -1545,17 +1547,17 @@ components:
           "ruleSetVersion": 1,
           "inputs": [
             {
-              "key": {"source": "data/orders-db"},
+              "key": {"source": "lab/data/orders-db"},
               "revision": "328c417c2d2b6b98df8e48ceb00daac6756b8031",
               "digest": "sha256:315c4c039989685e5c199df2c0412b430cf4acc1a0da517a4b40647e7cd2aed3"
             },
             {
-              "key": {"source": "ops/reports"},
+              "key": {"source": "lab/ops/reports"},
               "revision": "328c417c2d2b6b98df8e48ceb00daac6756b8031",
               "digest": "sha256:9eebfb70f7719d6375b3845d4ec8c49aaa902528b18dcbbe0430c27b8db61c08"
             },
             {
-              "key": {"source": "shop/storefront"},
+              "key": {"source": "lab/shop/storefront"},
               "revision": "328c417c2d2b6b98df8e48ceb00daac6756b8031",
               "digest": "sha256:9499069defbdded328fc8ed6cec41f1211540d416123557c514ba228e1bd691a"
             }
@@ -1583,7 +1585,7 @@ components:
               "subject": "lab",
               "message": "analysis did not finish within its time budget of 30s"
             },
-            {"reason": "source-unread", "subject": "ops/alerts", "message": "no complete read yet"}
+            {"reason": "source-unread", "subject": "lab/ops/alerts", "message": "no complete read yet"}
           ]
         }
 
@@ -1670,7 +1672,7 @@ components:
                     {
                       "gate": "k8s:networking.k8s.io/NetworkPolicy/shop/api#egress",
                       "origin": {
-                        "source": "shop/storefront",
+                        "source": "lab/shop/storefront",
                         "file": "deploy/storefront/netpol-api.yaml",
                         "line": 20,
                         "locator": "spec.egress[0].to[0]"
@@ -1691,7 +1693,7 @@ components:
                     {
                       "gate": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
                       "origin": {
-                        "source": "data/orders-db",
+                        "source": "lab/data/orders-db",
                         "file": "deploy/orders-db/netpol-postgres.yaml",
                         "line": 13,
                         "locator": "spec.ingress[0].from[0]"
@@ -1706,22 +1708,22 @@ components:
             {
               "id": "k8s:core/Service/data/postgres",
               "object": "k8s:core/Service/data/postgres",
-              "origin": {"source": "data/orders-db", "file": "deploy/orders-db/service.yaml", "line": 1}
+              "origin": {"source": "lab/data/orders-db", "file": "deploy/orders-db/service.yaml", "line": 1}
             },
             {
               "id": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
               "object": "k8s:networking.k8s.io/NetworkPolicy/data/postgres",
-              "origin": {"source": "data/orders-db", "file": "deploy/orders-db/netpol-postgres.yaml", "line": 1}
+              "origin": {"source": "lab/data/orders-db", "file": "deploy/orders-db/netpol-postgres.yaml", "line": 1}
             },
             {
               "id": "k8s:networking.k8s.io/NetworkPolicy/shop/api#egress",
               "object": "k8s:networking.k8s.io/NetworkPolicy/shop/api",
-              "origin": {"source": "shop/storefront", "file": "deploy/storefront/netpol-api.yaml", "line": 1}
+              "origin": {"source": "lab/shop/storefront", "file": "deploy/storefront/netpol-api.yaml", "line": 1}
             },
             {
               "id": "k8s:networking.k8s.io/NetworkPolicy/shop/default-deny#egress",
               "object": "k8s:networking.k8s.io/NetworkPolicy/shop/default-deny",
-              "origin": {"source": "shop/storefront", "file": "deploy/storefront/netpol-default-deny.yaml", "line": 1}
+              "origin": {"source": "lab/shop/storefront", "file": "deploy/storefront/netpol-default-deny.yaml", "line": 1}
             }
           ]
         }
@@ -1785,7 +1787,7 @@ components:
                     {
                       "gate": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
                       "origin": {
-                        "source": "data/orders-db",
+                        "source": "lab/data/orders-db",
                         "file": "deploy/orders-db/netpol-postgres.yaml",
                         "line": 22,
                         "locator": "spec.ingress[1].from[0]"
@@ -1801,22 +1803,22 @@ components:
             {
               "id": "k8s:core/Service/data/postgres",
               "object": "k8s:core/Service/data/postgres",
-              "origin": {"source": "data/orders-db", "file": "deploy/orders-db/service.yaml", "line": 1}
+              "origin": {"source": "lab/data/orders-db", "file": "deploy/orders-db/service.yaml", "line": 1}
             },
             {
               "id": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
               "object": "k8s:networking.k8s.io/NetworkPolicy/data/postgres",
-              "origin": {"source": "data/orders-db", "file": "deploy/orders-db/netpol-postgres.yaml", "line": 1}
+              "origin": {"source": "lab/data/orders-db", "file": "deploy/orders-db/netpol-postgres.yaml", "line": 1}
             },
             {
               "id": "k8s:networking.k8s.io/NetworkPolicy/shop/default-deny#egress",
               "object": "k8s:networking.k8s.io/NetworkPolicy/shop/default-deny",
-              "origin": {"source": "shop/storefront", "file": "deploy/storefront/netpol-default-deny.yaml", "line": 1}
+              "origin": {"source": "lab/shop/storefront", "file": "deploy/storefront/netpol-default-deny.yaml", "line": 1}
             },
             {
               "id": "k8s:networking.k8s.io/NetworkPolicy/shop/web#egress",
               "object": "k8s:networking.k8s.io/NetworkPolicy/shop/web",
-              "origin": {"source": "shop/storefront", "file": "deploy/storefront/netpol-web.yaml", "line": 1}
+              "origin": {"source": "lab/shop/storefront", "file": "deploy/storefront/netpol-web.yaml", "line": 1}
             }
           ]
         }
@@ -1871,7 +1873,7 @@ components:
                     {
                       "gate": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
                       "origin": {
-                        "source": "data/orders-db",
+                        "source": "lab/data/orders-db",
                         "file": "deploy/orders-db/netpol-postgres.yaml",
                         "line": 22,
                         "locator": "spec.ingress[1].from[0]"
@@ -1887,12 +1889,12 @@ components:
             {
               "id": "k8s:core/Service/data/postgres",
               "object": "k8s:core/Service/data/postgres",
-              "origin": {"source": "data/orders-db", "file": "deploy/orders-db/service.yaml", "line": 1}
+              "origin": {"source": "lab/data/orders-db", "file": "deploy/orders-db/service.yaml", "line": 1}
             },
             {
               "id": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
               "object": "k8s:networking.k8s.io/NetworkPolicy/data/postgres",
-              "origin": {"source": "data/orders-db", "file": "deploy/orders-db/netpol-postgres.yaml", "line": 1}
+              "origin": {"source": "lab/data/orders-db", "file": "deploy/orders-db/netpol-postgres.yaml", "line": 1}
             }
           ]
         }

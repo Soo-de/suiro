@@ -11,7 +11,7 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// testLoopX is a file with one application, t/x.
+// testLoopX is a file with one application, prod/t/x.
 func testLoopX() string { return testRegistrations([]string{"prod"}, fakeApp("x", "prod")) }
 
 // testLoopBroken is a read of id that fails to render, with its objects in
@@ -38,17 +38,17 @@ func testLoopNext(t *testing.T, lr *testLoopRun) (model.Bundle, fakeLoopSave) {
 
 func TestServiceFallbackKeepsTheLastUsableNamespaces(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopX())
-	lr.publish(t, w, testRebuildRead(t, "t/x", nil, "a", "b"), 1)
+	lr.publish(t, w, testRebuildRead(t, "prod/t/x", nil, "a", "b"), 1)
 	lr.propagate()
 	testLoopNext(t, lr)
 
 	want := []string{"a", "b"}
 	for i, ns := range []string{"c", "d"} {
-		lr.publish(t, w, testLoopBroken(t, "t/x", ns), 2+i)
+		lr.publish(t, w, testLoopBroken(t, "prod/t/x", ns), 2+i)
 		lr.propagate()
 		b, _ := testLoopNext(t, lr)
-		if !slices.Equal(b.UsedNamespaces["t/x"], want) {
-			t.Errorf("unusable read %d: UsedNamespaces[t/x] = %v, want %v", i+1, b.UsedNamespaces["t/x"], want)
+		if !slices.Equal(b.UsedNamespaces["prod/t/x"], want) {
+			t.Errorf("unusable read %d: UsedNamespaces[prod/t/x] = %v, want %v", i+1, b.UsedNamespaces["prod/t/x"], want)
 		}
 		if len(b.Snapshots) != 1 || !slices.ContainsFunc(b.Snapshots[0].Problems, func(p model.Problem) bool { return p.Reason == model.ReasonRenderFailed }) {
 			t.Errorf("unusable read %d: snapshots = %+v, want one with render-failed", i+1, b.Snapshots)
@@ -62,21 +62,21 @@ func TestServiceFallbackStopsAtAReadWithoutNamespaces(t *testing.T) {
 	lr.propagate()
 	testLoopNext(t, lr)
 
-	lr.publish(t, w, testLoopBroken(t, "t/x", "c"), 2)
+	lr.publish(t, w, testLoopBroken(t, "prod/t/x", "c"), 2)
 	lr.propagate()
 	b, _ := testLoopNext(t, lr)
-	if ns, ok := b.UsedNamespaces["t/x"]; ok {
-		t.Errorf("UsedNamespaces[t/x] = %v, want no fallback after a usable read with none", ns)
+	if ns, ok := b.UsedNamespaces["prod/t/x"]; ok {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want no fallback after a usable read with none", ns)
 	}
 }
 
 func TestServiceFallbackWithoutAnyUsableReadHasNone(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopX())
-	lr.publish(t, w, testLoopBroken(t, "t/x", "c"), 1)
+	lr.publish(t, w, testLoopBroken(t, "prod/t/x", "c"), 1)
 	lr.propagate()
 	b, _ := testLoopNext(t, lr)
-	if ns, ok := b.UsedNamespaces["t/x"]; ok {
-		t.Errorf("UsedNamespaces[t/x] = %v, want none without a Before", ns)
+	if ns, ok := b.UsedNamespaces["prod/t/x"]; ok {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want none without a Before", ns)
 	}
 }
 
@@ -90,11 +90,11 @@ func TestServiceFallbackAfterARestart(t *testing.T) {
 
 	lr := h.startLoop(t)
 	w := h.git.nextWatch(t)
-	lr.publish(t, w, testLoopBroken(t, "t/x", "e"), 5)
+	lr.publish(t, w, testLoopBroken(t, "prod/t/x", "e"), 5)
 	lr.propagate()
 	b, rec := testLoopNext(t, lr)
-	if want := []string{"a", "b"}; !slices.Equal(b.UsedNamespaces["t/x"], want) {
-		t.Errorf("UsedNamespaces[t/x] = %v, want %v recovered from the baseline in force", b.UsedNamespaces["t/x"], want)
+	if want := []string{"a", "b"}; !slices.Equal(b.UsedNamespaces["prod/t/x"], want) {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want %v recovered from the baseline in force", b.UsedNamespaces["prod/t/x"], want)
 	}
 	if b.Before == nil || b.Before.ID != links[2].analysis.ID || rec.analysis.Base != links[2].analysis.ID {
 		t.Errorf("Before = %+v, Base = %d, want baseline %d", b.Before, rec.analysis.Base, links[2].analysis.ID)
@@ -110,8 +110,8 @@ func TestServiceRebuildOfWhatTheLoopSaved(t *testing.T) {
 	})
 	w := h.git.nextWatch(t)
 
-	a, b := testRebuildRead(t, "t/a", nil, "shared"), testRebuildRead(t, "t/b", nil, "shared")
-	c := testRebuildRead(t, "t/c", nil, "cns")
+	a, b := testRebuildRead(t, "prod/t/a", nil, "shared"), testRebuildRead(t, "prod/t/b", nil, "shared")
+	c := testRebuildRead(t, "prod/t/c", nil, "cns")
 	lr.publish(t, w, a, 1)
 	lr.publish(t, w, b, 1)
 	lr.publish(t, w, c, 1)
@@ -125,17 +125,17 @@ func TestServiceRebuildOfWhatTheLoopSaved(t *testing.T) {
 	}
 	step() // overlap warnings, unsorted node-group subnets
 
-	w.emit(t, fakeError("t/c", model.SourceReadError, "throttled-x", "slow down", fakeTarget(c.Digest, 1)))
+	w.emit(t, fakeError("prod/t/c", model.SourceReadError, "throttled-x", "slow down", fakeTarget(c.Digest, 1)))
 	lr.propagate()
 	step() // a source-stale problem
 
-	lr.publish(t, w, testLoopBroken(t, "t/c", "zz"), 3)
+	lr.publish(t, w, testLoopBroken(t, "prod/t/c", "zz"), 3)
 	lr.propagate()
-	step() // t/c unusable: its namespaces come from the baselines before
+	step() // prod/t/c unusable: its namespaces come from the baselines before
 
 	last := lr.an.calls()[2]
-	if want := []string{"cns"}; !slices.Equal(last.UsedNamespaces["t/c"], want) {
-		t.Errorf("UsedNamespaces[t/c] = %v, want %v", last.UsedNamespaces["t/c"], want)
+	if want := []string{"cns"}; !slices.Equal(last.UsedNamespaces["prod/t/c"], want) {
+		t.Errorf("UsedNamespaces[prod/t/c] = %v, want %v", last.UsedNamespaces["prod/t/c"], want)
 	}
 	for _, p := range []model.ReasonCode{model.ReasonRegistrationOverlap, model.ReasonSourceStale} {
 		found := false
@@ -206,26 +206,26 @@ func testLoopRebuilds(t *testing.T, h *testServiceHarness, rs *fakeLoopReads, re
 func TestServiceFallbackFollowsTheWalkHopLimit(t *testing.T) {
 	const total = 18
 	lr, w := testLoopStart(t, testLoopX())
-	lr.publish(t, w, testRebuildRead(t, "t/x", nil, "a", "b"), 1)
+	lr.publish(t, w, testRebuildRead(t, "prod/t/x", nil, "a", "b"), 1)
 	lr.propagate()
 	b, rec := testLoopNext(t, lr)
-	if ns := b.UsedNamespaces["t/x"]; !slices.Equal(ns, []string{"a", "b"}) {
-		t.Fatalf("baseline 1: UsedNamespaces[t/x] = %v, want its own [a b]", ns)
+	if ns := b.UsedNamespaces["prod/t/x"]; !slices.Equal(ns, []string{"a", "b"}) {
+		t.Fatalf("baseline 1: UsedNamespaces[prod/t/x] = %v, want its own [a b]", ns)
 	}
 	saved := []fakeLoopSave{rec}
 
 	for n := 2; n <= total; n++ {
-		lr.publish(t, w, testLoopBroken(t, "t/x", "ns"+strconv.Itoa(n)), n)
+		lr.publish(t, w, testLoopBroken(t, "prod/t/x", "ns"+strconv.Itoa(n)), n)
 		lr.propagate()
 		b, rec := testLoopNext(t, lr)
 		saved = append(saved, rec)
-		ns, ok := b.UsedNamespaces["t/x"]
+		ns, ok := b.UsedNamespaces["prod/t/x"]
 		if n < total {
 			if want := []string{"a", "b"}; !slices.Equal(ns, want) {
-				t.Errorf("baseline %d: UsedNamespaces[t/x] = %v, want %v", n, ns, want)
+				t.Errorf("baseline %d: UsedNamespaces[prod/t/x] = %v, want %v", n, ns, want)
 			}
 		} else if ok {
-			t.Errorf("baseline %d: UsedNamespaces[t/x] = %v, want none past the hop limit", n, ns)
+			t.Errorf("baseline %d: UsedNamespaces[prod/t/x] = %v, want none past the hop limit", n, ns)
 		}
 	}
 	testLoopRebuilds(t, lr.h, nil, saved...)
@@ -258,7 +258,7 @@ func TestServiceFallbackReadsTheStoreNow(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			lr, w, rs := testLoopStartReads(t, testLoopX())
-			first := testRebuildRead(t, "t/x", nil, "a")
+			first := testRebuildRead(t, "prod/t/x", nil, "a")
 			lr.publish(t, w, first, 1)
 			lr.propagate()
 			testLoopNext(t, lr)
@@ -266,7 +266,7 @@ func TestServiceFallbackReadsTheStoreNow(t *testing.T) {
 
 			if tt.fail != nil {
 				tt.fail(lr)
-				lr.publish(t, w, testRebuildRead(t, "t/x", nil, "b"), 2)
+				lr.publish(t, w, testRebuildRead(t, "prod/t/x", nil, "b"), 2)
 				lr.propagate()
 				rec := testLoopNextRecord(t, lr)
 				if (rec.err != nil) != tt.want.err || (rec.analysis.Status == model.AnalysisFailed) != tt.want.failed {
@@ -275,11 +275,11 @@ func TestServiceFallbackReadsTheStoreNow(t *testing.T) {
 				tt.heal(lr)
 			}
 
-			lr.publish(t, w, testLoopBroken(t, "t/x", "c"), 3)
+			lr.publish(t, w, testLoopBroken(t, "prod/t/x", "c"), 3)
 			lr.propagate()
 			b, rec := testLoopNext(t, lr)
-			if ns, ok := b.UsedNamespaces["t/x"]; ok {
-				t.Errorf("UsedNamespaces[t/x] = %v, want none: the body of the read that had them is gone", ns)
+			if ns, ok := b.UsedNamespaces["prod/t/x"]; ok {
+				t.Errorf("UsedNamespaces[prod/t/x] = %v, want none: the body of the read that had them is gone", ns)
 			}
 			testLoopRebuilds(t, lr.h, rs, rec)
 		})
@@ -288,7 +288,7 @@ func TestServiceFallbackReadsTheStoreNow(t *testing.T) {
 
 func TestServiceFallbackAfterASkipReadsTheStoreNow(t *testing.T) {
 	h := testServiceSetup(t, testLoopX())
-	read := testRebuildRead(t, "t/x", nil, "a")
+	read := testRebuildRead(t, "prod/t/x", nil, "a")
 	testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{read}})
 	rs := &fakeLoopReads{ReadStore: h.reads, missing: map[model.Digest]bool{}}
 	lr := h.startLoop(t, func(c *inputs.Config) { c.ReadStore = rs })
@@ -302,11 +302,11 @@ func TestServiceFallbackAfterASkipReadsTheStoreNow(t *testing.T) {
 	}
 	rs.setMissing(read.Digest)
 
-	lr.publish(t, w, testLoopBroken(t, "t/x", "c"), 2)
+	lr.publish(t, w, testLoopBroken(t, "prod/t/x", "c"), 2)
 	lr.propagate()
 	b, rec := testLoopNext(t, lr)
-	if ns, ok := b.UsedNamespaces["t/x"]; ok {
-		t.Errorf("UsedNamespaces[t/x] = %v, want none: the body of the read that had them is gone", ns)
+	if ns, ok := b.UsedNamespaces["prod/t/x"]; ok {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want none: the body of the read that had them is gone", ns)
 	}
 	testLoopRebuilds(t, h, rs, rec)
 }

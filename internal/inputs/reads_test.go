@@ -42,15 +42,15 @@ func TestNewReadsGitFile(t *testing.T) {
 			t.Errorf("%s: Source = %+v, want a git source of prod", s.Source.ID, s.Source)
 		}
 	}
-	if want := []model.SourceID{"t/b", "t/y", "t/z"}; !slices.Equal(ids, want) {
+	if want := []model.SourceID{"prod/t/b", "prod/t/y", "prod/t/z"}; !slices.Equal(ids, want) {
 		t.Errorf("Sources = %q, want %q", ids, want)
 	}
 	want := []testProblemID{
-		{model.ReasonRegistrationOverlap, "t/y"},
-		{model.ReasonRegistrationOverlap, "t/z"},
-		{model.ReasonSourceUnread, "t/b"},
-		{model.ReasonSourceUnread, "t/y"},
-		{model.ReasonSourceUnread, "t/z"},
+		{model.ReasonRegistrationOverlap, "prod/t/y"},
+		{model.ReasonRegistrationOverlap, "prod/t/z"},
+		{model.ReasonSourceUnread, "prod/t/b"},
+		{model.ReasonSourceUnread, "prod/t/y"},
+		{model.ReasonSourceUnread, "prod/t/z"},
 	}
 	if got := testProblemIDs(v.Problems); !slices.Equal(got, want) {
 		t.Fatalf("Problems = %v, want %v", got, want)
@@ -84,7 +84,7 @@ func TestNewReadsOptionalConfig(t *testing.T) {
 	h := testReadsSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
 	h.cfg.Changed, h.cfg.Log, h.cfg.Clock, h.cfg.Profiles = nil, nil, nil, nil
 	h.open(t)
-	h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+	h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 }
 
 func TestNewReadsErrors(t *testing.T) {
@@ -125,19 +125,19 @@ func TestNewReadsErrors(t *testing.T) {
 func TestReadsStartHoldsStoredReads(t *testing.T) {
 	yaml := testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod"))
 	h := testReadsSetup(t, yaml)
-	old := fakeSnapshot(t, "t/a", "old")
-	latest := fakeSnapshot(t, "t/a", "new")
+	old := fakeSnapshot(t, "prod/t/a", "old")
+	latest := fakeSnapshot(t, "prod/t/a", "new")
 	h.store.preload(t, old, latest)
 	h.open(t)
 
-	if got := h.source(t, "prod", "t/a"); got.Digest != latest.Digest || got.State != "" {
-		t.Errorf("t/a = %+v, want Digest %s and no State", got, latest.Digest)
+	if got := h.source(t, "prod", "prod/t/a"); got.Digest != latest.Digest || got.State != "" {
+		t.Errorf("prod/t/a = %+v, want Digest %s and no State", got, latest.Digest)
 	}
-	h.wantProblems(t, "prod", "t/a")
-	if got := h.source(t, "prod", "t/b"); got.Digest != "" {
-		t.Errorf("t/b: Digest = %q, want none", got.Digest)
+	h.wantProblems(t, "prod", "prod/t/a")
+	if got := h.source(t, "prod", "prod/t/b"); got.Digest != "" {
+		t.Errorf("prod/t/b: Digest = %q, want none", got.Digest)
 	}
-	h.wantProblems(t, "prod", "t/b", model.ReasonSourceUnread)
+	h.wantProblems(t, "prod", "prod/t/b", model.ReasonSourceUnread)
 	if got := h.changed.all(); len(got) != 0 {
 		t.Errorf("NewReads called Changed(%q)", got)
 	}
@@ -148,25 +148,25 @@ func TestReadsStartIgnoresRecords(t *testing.T) {
 
 	t.Run("pull request record", func(t *testing.T) {
 		h := testReadsSetup(t, yaml)
-		s := fakeSnapshot(t, "t/a", "a")
+		s := fakeSnapshot(t, "prod/t/a", "a")
 		s.Key.PullRequest, s.PullRequest = 7, testPR()
 		h.store.preload(t, s)
 		h.open(t)
-		if got := h.source(t, "prod", "t/a").Digest; got != "" {
+		if got := h.source(t, "prod", "prod/t/a").Digest; got != "" {
 			t.Errorf("Digest = %q, want none", got)
 		}
-		h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+		h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 	})
 
 	t.Run("unregistered source", func(t *testing.T) {
 		h := testReadsSetup(t, yaml)
-		h.store.preload(t, fakeSnapshot(t, "t/gone", "a"))
+		h.store.preload(t, fakeSnapshot(t, "prod/t/gone", "a"))
 		h.open(t)
 		v := h.view(t, "prod")
-		if len(v.Sources) != 1 || v.Sources[0].Source.ID != "t/a" || v.Sources[0].Digest != "" {
-			t.Errorf("Sources = %+v, want t/a unread only", v.Sources)
+		if len(v.Sources) != 1 || v.Sources[0].Source.ID != "prod/t/a" || v.Sources[0].Digest != "" {
+			t.Errorf("Sources = %+v, want prod/t/a unread only", v.Sources)
 		}
-		want := []testProblemID{{model.ReasonSourceUnread, "t/a"}}
+		want := []testProblemID{{model.ReasonSourceUnread, "prod/t/a"}}
 		if got := testProblemIDs(v.Problems); !slices.Equal(got, want) {
 			t.Errorf("Problems = %v, want %v", got, want)
 		}
@@ -174,14 +174,14 @@ func TestReadsStartIgnoresRecords(t *testing.T) {
 
 	t.Run("another contract version", func(t *testing.T) {
 		h := testReadsSetup(t, yaml)
-		s := fakeSnapshot(t, "t/a", "a")
+		s := fakeSnapshot(t, "prod/t/a", "a")
 		s.ContractVersion = model.ContractVersion + 1
 		h.store.preload(t, fakeRehash(t, s))
 		h.open(t)
-		if got := h.source(t, "prod", "t/a").Digest; got != "" {
+		if got := h.source(t, "prod", "prod/t/a").Digest; got != "" {
 			t.Errorf("Digest = %q, want none", got)
 		}
-		h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+		h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 		if len(h.logs.at(slog.LevelWarn)) == 0 {
 			t.Errorf("no Warn for a record of another contract version")
 		}
@@ -189,13 +189,13 @@ func TestReadsStartIgnoresRecords(t *testing.T) {
 
 	t.Run("body not found", func(t *testing.T) {
 		h := testReadsSetup(t, yaml)
-		h.store.preload(t, fakeSnapshot(t, "t/a", "a"))
+		h.store.preload(t, fakeSnapshot(t, "prod/t/a", "a"))
 		h.store.snapshotErr = store.ErrNotFound
 		h.open(t)
-		if got := h.source(t, "prod", "t/a").Digest; got != "" {
+		if got := h.source(t, "prod", "prod/t/a").Digest; got != "" {
 			t.Errorf("Digest = %q, want none", got)
 		}
-		h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+		h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 		if len(h.logs.at(slog.LevelWarn)) == 0 {
 			t.Errorf("no Warn for a dropped read")
 		}
@@ -204,7 +204,7 @@ func TestReadsStartIgnoresRecords(t *testing.T) {
 
 func TestReadsStartStoreFailure(t *testing.T) {
 	h := testReadsSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
-	h.store.preload(t, fakeSnapshot(t, "t/a", "a"))
+	h.store.preload(t, fakeSnapshot(t, "prod/t/a", "a"))
 	h.store.snapshotErr = errors.New("disk on fire")
 	r, err := inputs.NewReads(context.Background(), h.cfg)
 	if err == nil || r != nil {
@@ -217,14 +217,14 @@ func TestReadsStartStoreFailure(t *testing.T) {
 
 func TestReadsStartUnknownReasonCodes(t *testing.T) {
 	h := testReadsSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
-	h.store.preload(t, fakeSnapshot(t, "t/a", "a",
+	h.store.preload(t, fakeSnapshot(t, "prod/t/a", "a",
 		model.Problem{Reason: "zz-future-code", Subject: "x"},
 		model.Problem{Reason: model.ReasonKindUnrecognized, Subject: "k"},
 		model.Problem{Reason: "aa-future-code", Subject: "x"},
 		model.Problem{Reason: "zz-future-code", Subject: "y"}))
 	h.open(t)
 
-	got := h.wantProblems(t, "prod", "t/a", model.ReasonCodeUnknown, model.ReasonCodeUnknown)
+	got := h.wantProblems(t, "prod", "prod/t/a", model.ReasonCodeUnknown, model.ReasonCodeUnknown)
 	for i, code := range []string{"aa-future-code", "zz-future-code"} {
 		if want := `reason code "` + code + `" is not known to this build`; got[i].Message != want {
 			t.Errorf("Message[%d] = %q, want %q", i, got[i].Message, want)
@@ -266,17 +266,17 @@ func TestReadsViewBelongsToTheCaller(t *testing.T) {
 	if len(again.Sources) != 2 {
 		t.Fatalf("Sources = %+v", again.Sources)
 	}
-	for i, id := range []model.SourceID{"t/a", "t/b"} {
+	for i, id := range []model.SourceID{"prod/t/a", "prod/t/b"} {
 		s := again.Sources[i]
-		if s.Source.ID != id || s.Digest != "" || s.State != "" || s.Source.Git.Path != string(id[2:]) {
+		if s.Source.ID != id || s.Digest != "" || s.State != "" || s.Source.Git.Path != string(id[len("prod/t/"):]) {
 			t.Errorf("source %d changed with the caller's copy: %+v (git %+v)", i, s, s.Source.Git)
 		}
 	}
 	want := []testProblemID{
-		{model.ReasonRegistrationOverlap, "t/a"},
-		{model.ReasonRegistrationOverlap, "t/b"},
-		{model.ReasonSourceUnread, "t/a"},
-		{model.ReasonSourceUnread, "t/b"},
+		{model.ReasonRegistrationOverlap, "prod/t/a"},
+		{model.ReasonRegistrationOverlap, "prod/t/b"},
+		{model.ReasonSourceUnread, "prod/t/a"},
+		{model.ReasonSourceUnread, "prod/t/b"},
 	}
 	if got := testProblemIDs(again.Problems); !slices.Equal(got, want) {
 		t.Errorf("Problems = %v, want %v", got, want)

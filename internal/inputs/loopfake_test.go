@@ -497,7 +497,7 @@ func testLoopTwoSources() string {
 	return testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod"))
 }
 
-// testLoopTwoEnvironments is a file with prod (source t/a) and dev (t/b).
+// testLoopTwoEnvironments is a file with prod (source prod/t/a) and dev (dev/t/b).
 func testLoopTwoEnvironments() string {
 	return testRegistrations([]string{"prod", "dev"}, fakeApp("a", "prod"), fakeApp("b", "dev"))
 }

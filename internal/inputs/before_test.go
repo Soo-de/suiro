@@ -53,7 +53,7 @@ func testLoopStale(t *testing.T, rebuilds bool, mods ...func(*inputs.Config)) (*
 func testLoopStaleWith(t *testing.T, rebuilds bool, own model.Limits, mods ...func(*inputs.Config)) (*testLoopRun, *fakeWatch, model.Analysis, []model.Snapshot) {
 	t.Helper()
 	h := testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod")))
-	snaps := []model.Snapshot{testRebuildRead(t, "t/a", nil, "a"), testRebuildRead(t, "t/b", nil, "b")}
+	snaps := []model.Snapshot{testRebuildRead(t, "prod/t/a", nil, "a"), testRebuildRead(t, "prod/t/b", nil, "b")}
 	r := testRebuildStore(t, h, testRebuildCase{snaps: snaps})
 	fp := r.analysis.Fingerprint
 	if rebuilds {
@@ -87,7 +87,7 @@ func testLoopBundleDigests(b model.Bundle) []model.Digest { return testLoopDiges
 func TestServiceBeforeOutdatedIsAnalyzedAgain(t *testing.T) {
 	lr, w, old, snaps := testLoopStale(t, true)
 	// The current inputs differ from the old ones.
-	current := []model.Snapshot{testRebuildRead(t, "t/a", nil, "other"), snaps[1]}
+	current := []model.Snapshot{testRebuildRead(t, "prod/t/a", nil, "other"), snaps[1]}
 	lr.publish(t, w, current[0], 2)
 	lr.propagate()
 	lr.publish(t, w, current[1], 1)
@@ -263,7 +263,7 @@ func TestServiceBeforeOutdatedIsAnalyzedAgainUnderItsOwnLimits(t *testing.T) {
 	own := testServiceLimits
 	own.Evaluations++
 	lr, w, old, snaps := testLoopStaleWith(t, true, own)
-	current := []model.Snapshot{testRebuildRead(t, "t/a", nil, "other"), snaps[1]}
+	current := []model.Snapshot{testRebuildRead(t, "prod/t/a", nil, "other"), snaps[1]}
 	lr.publish(t, w, current[0], 2)
 	lr.propagate()
 	lr.publish(t, w, current[1], 1)
@@ -401,7 +401,7 @@ func TestServiceBeforeAnalyzerIgnoringCancelSavesNothingInAPlainRun(t *testing.T
 	mod, saves, release := testLoopHolding()
 	t.Cleanup(release)
 	lr, w := testLoopStart(t, testLoopX(), mod)
-	lr.publish(t, w, testRebuildRead(t, "t/x", nil, "a"), 1)
+	lr.publish(t, w, testRebuildRead(t, "prod/t/x", nil, "a"), 1)
 	lr.propagate()
 	lr.untilAnalysis(t)
 
@@ -426,7 +426,7 @@ func TestServiceBeforeAnalyzerIgnoringCancelSavesNothingInAReanalysis(t *testing
 	mod, saves, release := testLoopHolding()
 	t.Cleanup(release)
 	lr, w, _, snaps := testLoopStale(t, true, mod)
-	lr.publish(t, w, testRebuildRead(t, "t/a", nil, "other"), 2)
+	lr.publish(t, w, testRebuildRead(t, "prod/t/a", nil, "other"), 2)
 	lr.propagate()
 	lr.publish(t, w, snaps[1], 1)
 	lr.propagate()
@@ -454,11 +454,11 @@ func TestServiceBeforeAnalyzerIgnoringCancelSavesNothingInAReanalysis(t *testing
 
 func TestServiceBeforeOutdatedKeepsNamespacesFromBeforeIt(t *testing.T) {
 	h := testRebuildX(t)
-	a := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
-	broken := testLoopBroken(t, "t/x", "c")
+	a := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
+	broken := testLoopBroken(t, "prod/t/x", "c")
 	r := testRebuildStore(t, h, testRebuildCase{
 		snaps: []model.Snapshot{broken}, before: &a.analysis,
-		used: map[model.SourceID][]string{"t/x": {"a", "b"}},
+		used: map[model.SourceID][]string{"prod/t/x": {"a", "b"}},
 	})
 	b := r.bundle
 	b.AlgorithmVersion = 2
@@ -495,8 +495,8 @@ func TestServiceBeforeOutdatedKeepsNamespacesFromBeforeIt(t *testing.T) {
 	}) {
 		t.Errorf("problems = %+v, want before-outdated about %s", got.Problems, id)
 	}
-	if want := []string{"a", "b"}; !slices.Equal(got.UsedNamespaces["t/x"], want) {
-		t.Errorf("UsedNamespaces[t/x] = %v, want %v", got.UsedNamespaces["t/x"], want)
+	if want := []string{"a", "b"}; !slices.Equal(got.UsedNamespaces["prod/t/x"], want) {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want %v", got.UsedNamespaces["prod/t/x"], want)
 	}
 	if rec.analysis.Base != 0 {
 		t.Errorf("saved Base = %d, want 0", rec.analysis.Base)

@@ -40,7 +40,7 @@ SUIRO_REGISTRATIONS_DIR=... SUIRO_GIT_COLLECTOR_ADDR=localhost:9090 bin/server
 
 The registrations folder holds one file per environment (`kind: Environment`, suggested path
 `environments/<name>.yaml`) and one per application (`kind: Application`, suggested path
-`applications/<team>/<name>.yaml`). Every `.yaml` and `.yml` file is read, in subfolders too; hidden files and folders
+`applications/<environment>/<team>/<name>.yaml`). Every `.yaml` and `.yml` file is read, in subfolders too; hidden files and folders
 are not. An invalid file keeps its last valid version in force, and records that conflict across files are left out.
 
 The git-collector needs a GitHub App installed on the registered repositories (its app ID and key file). The server

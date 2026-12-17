@@ -362,7 +362,8 @@ type EndpointSelector struct {
 	Workload     string `json:"workload,omitempty"`
 	WorkloadKind string `json:"workloadKind,omitempty"`
 	// Application picks every workload of a registered application,
-	// "<team>/<name>" as its ApplicationFile names it.
+	// "<team>/<name>" as its ApplicationFile names it, in the environment
+	// being analyzed.
 	Application string `json:"application,omitempty"`
 	// Namespaces with Labels pick the workloads in those namespaces whose
 	// pod labels match; nil Labels picks every workload in them. Labels
