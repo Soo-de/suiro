@@ -1,0 +1,42 @@
+import type { PathKey, PathRef } from "../api/types";
+import { formatPorts, isPortsParam } from "./ports";
+import type { ParamChanges } from "./use-url-params";
+
+const PATH_KEYS = ["path.source", "path.destination", "path.ports"];
+const OPEN_PATH_KEYS = [...PATH_KEYS, "panel"];
+
+/** Whether an address key belongs to the open path or its tab. */
+export const isOpenPathKey = (key: string): boolean => OPEN_PATH_KEYS.includes(key);
+
+export const pathRef = (key: PathKey): PathRef => ({
+  source: key.source,
+  destination: key.destination,
+  ports: formatPorts(key.ports),
+});
+
+export const pathRefText = (ref: PathRef): string => `${ref.source} → ${ref.destination} : ${ref.ports}`;
+
+/** The open path of an address; when it is not valid, undefined and each `path.*` entry as `key=value`. */
+export function readOpenPath(params: URLSearchParams): { path?: PathRef; ignored: string[] } {
+  const entries = [...params].filter(([key]) => PATH_KEYS.includes(key));
+  if (entries.length === 0) return { ignored: [] };
+  const [source, destination, ports] = PATH_KEYS.map((key) => params.getAll(key));
+  const one = (v: string[] | undefined) => (v?.length === 1 && v[0] !== "" ? v[0] : undefined);
+  const s = one(source);
+  const d = one(destination);
+  const p = one(ports);
+  if (s !== undefined && d !== undefined && p !== undefined && isPortsParam(p)) {
+    return { path: { source: s, destination: d, ports: p }, ignored: [] };
+  }
+  return { ignored: entries.map(([key, value]) => `${key}=${value}`) };
+}
+
+/** The address changes that open `path` on Details, or close the panel when it is undefined. */
+export function openPathChanges(path: PathRef | undefined): ParamChanges {
+  return {
+    "path.source": path?.source ?? null,
+    "path.destination": path?.destination ?? null,
+    "path.ports": path?.ports ?? null,
+    panel: null,
+  };
+}

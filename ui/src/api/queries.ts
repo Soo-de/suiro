@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { apiGet, type QueryValue } from "./client";
-import type { AnalysisSummary, EnvironmentList, PathList, ReasonList, SourceList } from "./types";
+import type { AnalysisSummary, EnvironmentList, PathDetail, PathList, PathRef, ReasonList, SourceList } from "./types";
 
 /**
  * The paths of one analysis under one query, page by page. An analysis never changes, so a page is fetched once;
@@ -13,6 +13,21 @@ export function pathsQuery(analysisId: number, query: Record<string, QueryValue>
       apiGet<PathList>(`/api/v1/analyses/${analysisId}/paths`, { ...query, cursor: pageParam }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next,
+    staleTime: Infinity,
+    retryOnMount: false,
+  });
+}
+
+/** The gate chain of one path; a key change aborts the request nobody reads any more. */
+export function pathDetailQuery(analysisId: number, path: PathRef) {
+  return queryOptions({
+    queryKey: ["path", analysisId, path],
+    queryFn: ({ signal }) =>
+      apiGet<PathDetail>(
+        `/api/v1/analyses/${analysisId}/paths/detail`,
+        { source: path.source, destination: path.destination, ports: path.ports },
+        { signal },
+      ),
     staleTime: Infinity,
     retryOnMount: false,
   });

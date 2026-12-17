@@ -1,10 +1,10 @@
 import type { Endpoint, Path, PathKey } from "../../api/types";
 import { endpointName } from "../../lib/endpoints";
-import { formatPorts } from "../../lib/ports";
+import { pathRef, pathRefText } from "../../lib/open-path";
 import { reasonLabel } from "../../lib/reasons";
 import { formatCount } from "../../lib/status";
 
-export const pathKeyText = (key: PathKey): string => `${key.source} → ${key.destination} : ${formatPorts(key.ports)}`;
+export const pathKeyText = (key: PathKey): string => pathRefText(pathRef(key));
 
 /** "label: explanation" per reason; the label alone for a code this UI does not know. */
 export function reasonLines(path: Path): string[] {

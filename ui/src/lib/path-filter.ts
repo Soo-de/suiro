@@ -1,5 +1,6 @@
 import type { AnalysisSummary, Verdict } from "../api/types";
 import { workloadNamespaces } from "./endpoints";
+import { isOpenPathKey } from "./open-path";
 import { isPortsParam } from "./ports";
 import { mergeParams, type ParamChanges } from "./use-url-params";
 import { isVerdict, VERDICTS } from "./verdict";
@@ -106,8 +107,10 @@ export function withFilter(params: URLSearchParams, changes: Partial<PathFilter>
   return mergeParams(params, filterChanges(changes));
 }
 
-/** The filter parameters of a query string as they are, "" when it has none. */
+/** The filter and open-path parameters of a query string as they are, "" when it has none. */
 export function keepPathFilters(search: string): string {
-  const kept = new URLSearchParams([...new URLSearchParams(search)].filter(([key]) => isFilterKey(key))).toString();
+  const kept = new URLSearchParams(
+    [...new URLSearchParams(search)].filter(([key]) => isFilterKey(key) || isOpenPathKey(key)),
+  ).toString();
   return kept === "" ? "" : `?${kept}`;
 }
