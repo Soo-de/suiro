@@ -55,10 +55,15 @@ func parseRegistration(data []byte) (registration, error) {
 	if err := json.Unmarshal(j, &header); err != nil {
 		return registration{}, err
 	}
-	var broken []string
-	if header.APIVersion != model.FileAPIVersion {
-		broken = append(broken, fmt.Sprintf("apiVersion %q is not %q", header.APIVersion, model.FileAPIVersion))
+	var c fieldCheck
+	if c.trimmed("apiVersion", header.APIVersion) && header.APIVersion != model.FileAPIVersion {
+		c.add("apiVersion %q is not %q", header.APIVersion, model.FileAPIVersion)
 	}
+	// An untrimmed kind names no record type, so the spec goes unchecked.
+	if !c.trimmed("kind", header.Kind) {
+		return registration{}, joinBroken(c.broken)
+	}
+	broken := c.broken
 	var g registration
 	switch header.Kind {
 	case model.EnvironmentFileKind:
