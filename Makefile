@@ -30,10 +30,12 @@ image: ## Build the container image $(IMAGE):$(VERSION) for this machine's platf
 	docker build -t $(IMAGE):$(VERSION) .
 
 .PHONY: chart-check
-chart-check: ## Lint and render the Helm chart with its default and external-database values (needs helm)
+chart-check: ## Lint and render the Helm chart with its default, external-database and lab values (needs helm)
 	helm lint --strict $(CHART) $(CHART_SET)
 	helm template suiro $(CHART) $(CHART_SET) > /dev/null
 	helm template suiro $(CHART) $(CHART_SET) --set database.url=postgres://suiro@db.example.org:5432/suiro > /dev/null
+	helm lint --strict $(CHART) $(CHART_SET) -f deploy/lab/values.yaml
+	helm template suiro $(CHART) $(CHART_SET) -f deploy/lab/values.yaml > /dev/null
 
 .PHONY: test
 test: generate ## Run all tests

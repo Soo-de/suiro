@@ -1,0 +1,105 @@
+# Values for the kubeadm/Calico lab. The image is loaded into the node by
+# load-image.sh, never pulled; the bundled PostgreSQL is pulled from ECR Public.
+# install.sh adds githubApp.appId from the environment.
+image:
+  repository: suiro
+  pullPolicy: Never
+
+nodeSelector:
+  workload: tool
+
+githubApp:
+  existingSecret: suiro-github-app
+
+registrations:
+  environments:
+    - name: lab
+  applications:
+    - name: web
+      team: storefront
+      environment: lab
+      source:
+        repoURL: https://github.com/Soo-de/suiro-demo-repo
+        path: apps/web/overlays/prod
+        targetRevision: main
+        render: kustomize
+      destination:
+        namespace: web
+    - name: payments-api
+      team: payments
+      environment: lab
+      source:
+        repoURL: https://github.com/Soo-de/suiro-demo-repo
+        path: apps/payments
+        targetRevision: main
+        render: plain
+      destination:
+        namespace: payments
+    - name: orders
+      team: orders
+      environment: lab
+      source:
+        repoURL: https://github.com/Soo-de/suiro-demo-repo
+        path: charts/orders
+        targetRevision: main
+        render: helm
+      destination:
+        namespace: orders
+    - name: ledger
+      team: finance
+      environment: lab
+      source:
+        repoURL: https://github.com/Soo-de/suiro-demo-repo
+        path: apps/ledger
+        targetRevision: main
+        render: plain
+      destination:
+        namespace: ledger
+
+# The lab's CNI facts; ipBlockAppliesToPods is left unset on purpose and is
+# set by the second measurement run.
+clusterProfile:
+  cni: calico
+  networkPolicyEnforcement: "on"
+  podCIDRs:
+    - 10.244.0.0/16
+
+# The lab nodes have 2 GB of memory.
+renderer:
+  workers: 1
+  memoryMiB: 256
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+
+gitCollector:
+  env:
+    SUIRO_GIT_READ_WORKERS: "1"
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+server:
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 384Mi}
+
+database:
+  bundled:
+    size: 1Gi
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 384Mi}
+
+ingress:
+  enabled: true
+  className: traefik
+  host: suiro.lab
+
+networkPolicy:
+  serverIngressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: traefik
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: traefik
