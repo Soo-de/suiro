@@ -1,0 +1,128 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/19/paths/detail?source=k8s%3Aapps%2FDeployment%2Fdefault%2Fdb&destination=external-private&ports=tcp%2F32000-32768"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "k8s:apps/Deployment/default/db",
+      "destination": "external-private",
+      "ports": {
+        "protocol": "tcp",
+        "from": 32000,
+        "to": 32768
+      }
+    },
+    "verdict": "placement",
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "external-private 10.0.0.0/24",
+            "addresses": [
+              "10.0.0.0/24"
+            ]
+          }
+        },
+        "outcome": "pass",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "egress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/multi-port-egress#egress"
+              ]
+            },
+            "outcome": "pass",
+            "rules": [
+              {
+                "gate": "k8s:networking.k8s.io/NetworkPolicy/default/multi-port-egress#egress",
+                "origin": {
+                  "source": "shop/app",
+                  "file": "manifests.yaml",
+                  "line": 1,
+                  "locator": "spec.egress[0]"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pair": {
+          "source": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "external-private 10.0.1.0/24",
+            "addresses": [
+              "10.0.1.0/24",
+              "10.0.2.0/23",
+              "10.0.4.0/22",
+              "10.0.8.0/21",
+              "10.0.16.0/20",
+              "10.0.32.0/19",
+              "10.0.64.0/18",
+              "10.0.128.0/17",
+              "10.1.0.0/16",
+              "10.2.0.0/15",
+              "10.4.0.0/14",
+              "10.8.0.0/13",
+              "10.16.0.0/12",
+              "10.32.0.0/11",
+              "10.64.0.0/10",
+              "10.128.0.0/10",
+              "10.192.0.0/11",
+              "10.224.0.0/12",
+              "10.240.0.0/14",
+              "10.245.0.0/16",
+              "10.246.0.0/15",
+              "10.248.0.0/13",
+              "100.64.0.0/10",
+              "172.16.0.0/12",
+              "192.168.0.0/16"
+            ]
+          }
+        },
+        "outcome": "block",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "egress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/default/multi-port-egress#egress"
+              ]
+            },
+            "outcome": "block"
+          }
+        ]
+      }
+    ],
+    "gateOrigins": [
+      {
+        "id": "k8s:networking.k8s.io/NetworkPolicy/default/multi-port-egress#egress",
+        "object": "k8s:networking.k8s.io/NetworkPolicy/default/multi-port-egress",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 1
+        }
+      }
+    ]
+  }
+}
