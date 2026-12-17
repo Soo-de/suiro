@@ -1,0 +1,73 @@
+# Applies the demo repository's manifests (rendered by ../demo.sh into rendered/)
+# as Suiro analyzed them. Only the image, args, env and nodeSelector change: every
+# application becomes an agnhost "porter" that answers on its declared ports.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespaces.yaml
+  - rendered/web.yaml
+  - rendered/payments.yaml
+  - rendered/orders.yaml
+  - rendered/ledger.yaml
+
+images:
+  - name: ghcr.io/acme/web
+    newName: registry.k8s.io/e2e-test-images/agnhost
+    digest: sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
+  - name: ghcr.io/acme/payments-api
+    newName: registry.k8s.io/e2e-test-images/agnhost
+    digest: sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
+  - name: ghcr.io/acme/orders
+    newName: registry.k8s.io/e2e-test-images/agnhost
+    digest: sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
+  - name: ghcr.io/acme/ledger
+    newName: registry.k8s.io/e2e-test-images/agnhost
+    digest: sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
+
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value:
+          workload: demo
+      - op: add
+        path: /spec/template/spec/containers/0/args
+        value: [porter]
+  # The ports each application declares; the porter serves exactly these.
+  - target:
+      kind: Deployment
+      name: web
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - {name: SERVE_PORT_3000, value: ok}
+  - target:
+      kind: Deployment
+      name: payments-api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - {name: SERVE_PORT_8080, value: ok}
+  - target:
+      kind: Deployment
+      name: orders
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - {name: SERVE_PORT_8080, value: ok}
+  - target:
+      kind: Deployment
+      name: ledger
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - {name: SERVE_PORT_8080, value: ok}
+          - {name: SERVE_PORT_9090, value: ok}
+          - {name: SERVE_PORT_9091, value: ok}

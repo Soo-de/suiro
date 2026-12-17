@@ -70,3 +70,6 @@ deploy/helm/*/charts/*.tgz
 .idea/
 *.swp
 *~
+
+# Demo manifests rendered by deploy/lab/demo.sh
+deploy/lab/demo/rendered/
