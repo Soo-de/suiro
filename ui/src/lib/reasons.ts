@@ -3,6 +3,7 @@
  * collector's message as detail. Levels come from the server's reason table, never from here.
  */
 import type { AnalysisProblem, AnalysisSummary } from "../api/types";
+import { originText } from "./origin";
 
 export type Explanation = { what: string; cause?: string; next?: string; detail?: string };
 export type Levels = ReadonlyMap<string, string>;
@@ -176,13 +177,13 @@ const CODES = new Map<string, Entry>(
     "source-unread": { label: "Source not read yet", what: "This source has no complete read yet." },
     "source-stale": { label: "Earlier read in use", what: "The latest read failed; an earlier read is in use." },
     "access-denied": { label: "Repository access denied" },
-    "policy-enforcement-unknown": { label: "Policy enforcement unknown", about: "The cluster profile does not say whether NetworkPolicies are enforced, so a policy that would block is undetermined." },
-    "host-network": { label: "Pod uses the host network", about: "The pod uses its node's network, so NetworkPolicy does not hold as written." },
-    "standalone-pod": { label: "Pod without a controller", about: "The pod has no controller, so Suiro leaves its paths undetermined." },
-    "policy-kind-unsupported": { label: "Policy kind unsupported", about: "A Calico, Cilium or cluster-wide policy object can override NetworkPolicy." },
-    "namespace-labels-unknown": { label: "Namespace labels unknown", about: "A namespaceSelector depends on labels of a namespace that nothing Suiro read provides." },
-    "namespace-labels-conflict": { label: "Namespace labels conflict", about: "Two sources declare one namespace with different labels, so which apply cannot be told." },
-    "service-port-mismatch": { label: "Service port differs from container port", about: "With the VPC CNI, a Service port unlike the container port makes NetworkPolicy unreliable." },
+    "policy-enforcement-unknown": { label: "Policy enforcement unknown", about: "The cluster profile does not say whether NetworkPolicies are enforced, so a policy that would block is undetermined.", next: "Ask your Suiro admin to set networkPolicyEnforcement in the cluster profile." },
+    "host-network": { label: "Pod uses the host network", about: "The pod uses its node's network, so NetworkPolicy does not hold as written.", next: "Remove hostNetwork from the pod if it is not needed; Suiro cannot decide these paths while it is set." },
+    "standalone-pod": { label: "Pod without a controller", about: "The pod has no controller, so Suiro leaves its paths undetermined.", next: "Run the pod through a controller such as a Deployment." },
+    "policy-kind-unsupported": { label: "Policy kind unsupported", about: "A Calico, Cilium or cluster-wide policy object can override NetworkPolicy.", next: "Check the Calico, Cilium or cluster-wide policies that apply here; Suiro does not evaluate them." },
+    "namespace-labels-unknown": { label: "Namespace labels unknown", about: "A namespaceSelector depends on labels of a namespace that nothing Suiro read provides.", next: "Declare the namespace with its labels in a registered repository, or ask your Suiro admin to add them to the cluster profile." },
+    "namespace-labels-conflict": { label: "Namespace labels conflict", about: "Two sources declare one namespace with different labels, so which apply cannot be told.", next: "Declare the namespace in one source, or give it the same labels in both." },
+    "service-port-mismatch": { label: "Service port differs from container port", about: "With the VPC CNI, a Service port unlike the container port makes NetworkPolicy unreliable.", next: "Give the Service the same port number as the container." },
     "route-out-of-scope": { label: "Route leaves the modelled network", about: "The route leads to a transit gateway, peering, VPN, local or carrier gateway." },
     "route-middlebox": { label: "Route through an appliance", about: "A route sends VPC traffic through a network appliance." },
     "prefix-list-unresolved": { label: "Prefix list not read", about: "A rule or route uses a managed prefix list, which is not read." },
@@ -194,8 +195,8 @@ const CODES = new Map<string, Entry>(
     "placement-unknown": { label: "Pod placement unknown", about: "Where the workload's pods run cannot be told." },
     "no-placement": { label: "No node group fits", about: "The workload's constraints match no node group, so its pods would never run." },
     "aws-read-stale": { label: "AWS read too old", about: "The AWS read is older than the configured limit, so AWS steps are undetermined." },
-    "pod-addresses-unknown": { label: "Pod addresses unknown", about: "The pod address ranges are unknown, so an ipBlock rule cannot be compared with pod addresses." },
-    "ipblock-pod-match-unknown": { label: "ipBlock pod matching unknown", about: "The cluster profile does not say whether an ipBlock rule matches pod addresses." },
+    "pod-addresses-unknown": { label: "Pod addresses unknown", about: "The pod address ranges are unknown, so an ipBlock rule cannot be compared with pod addresses.", next: "Ask your Suiro admin to set podCIDRs in the cluster profile. If it is set, the ipBlock covers only part of the pod addresses; select the pods with a podSelector instead." },
+    "ipblock-pod-match-unknown": { label: "ipBlock pod matching unknown", about: "The cluster profile does not say whether an ipBlock rule matches pod addresses.", next: "Ask your Suiro admin to set ipBlockAppliesToPods in the cluster profile, or select the pods with a podSelector." },
     "snat-unknown": { label: "SNAT setting unknown", about: "Whether pod traffic leaving the VPC takes its node's address cannot be told." },
     "pr-not-mergeable": { label: "Pull request not mergeable", about: "GitHub has no test merge commit for this pull request." },
     "reason-code-unknown": { label: "Unknown reason code", about: "A problem carries a reason code this server does not know." },
@@ -281,11 +282,27 @@ function problemText(problem: AnalysisProblem, source: SourceFacts | undefined, 
 }
 
 /** A code's short label and, where it has one, a one-sentence title; an unknown code is its own label. */
-export function reasonLabel(code: string): { label: string; title?: string } {
+export function reasonLabel(code: string): { label: string; title?: string; cause?: string; next?: string } {
   const entry = CODES.get(code);
   if (!entry) return { label: code };
   const title = entry.what ?? entry.about;
-  return { label: entry.label, ...(title && { title }) };
+  return {
+    label: entry.label,
+    ...(title && { title }),
+    ...(entry.cause && { cause: entry.cause }),
+    ...(entry.next && { next: entry.next }),
+  };
+}
+
+const LEVEL_ORDER = ["input", "partial", "gate"];
+
+/** The codes by level (input, partial, gate, then any other), each level in the order given. */
+export function orderByLevel(levels: Levels | undefined, codes: readonly string[]): string[] {
+  const rank = (code: string) => {
+    const at = LEVEL_ORDER.indexOf(levelOf(levels, code));
+    return at < 0 ? LEVEL_ORDER.length : at;
+  };
+  return codes.map((code, i) => ({ code, i })).sort((a, b) => rank(a.code) - rank(b.code) || a.i - b.i).map((x) => x.code);
 }
 
 /** An analysis problem in words; `source` is the record its subject names. An unknown code is shown as it is. */
@@ -294,8 +311,7 @@ export function explainProblem(
   source?: SourceFacts,
   where: "overview" | "elsewhere" = "elsewhere",
 ): Explanation {
-  const { file, line } = problem.origin ?? {};
-  const at = file && (line ? `${file}:${line}` : file);
+  const at = originText(problem.origin);
   const detail = [problem.message, at].filter(Boolean).join(" · ");
   return withDetail(problemText(problem, source, where), detail);
 }
@@ -330,6 +346,6 @@ export function explainNoWorkloads(ids: readonly string[]): Explanation {
 }
 
 /** Cause and next step as one line; undefined when there is neither. */
-export function advice(e: Explanation): string | undefined {
+export function advice(e: Pick<Explanation, "cause" | "next"> & Partial<Explanation>): string | undefined {
   return [e.cause, e.next].filter(Boolean).join(" ") || undefined;
 }
