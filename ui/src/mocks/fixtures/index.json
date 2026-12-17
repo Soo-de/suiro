@@ -422,5 +422,245 @@
   {
     "file": "detail-12-client.json",
     "state": "Detail of a path of analysis 12 (client)"
+  },
+  {
+    "file": "detail-1-rec-02.json",
+    "state": "Detail of external-private to analytics/reader on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-04.json",
+    "state": "Detail of external-private to data/db on udp/0-65535 in analysis 1: deny"
+  },
+  {
+    "file": "detail-1-rec-05.json",
+    "state": "Detail of external-private to marketing/mailer on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-06.json",
+    "state": "Detail of external-private to marketing/mailer on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-07.json",
+    "state": "Detail of external-private to sandbox/scratch on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-08.json",
+    "state": "Detail of external-private to sandbox/scratch on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-09.json",
+    "state": "Detail of internet to analytics/reader on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-10.json",
+    "state": "Detail of internet to analytics/reader on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-11.json",
+    "state": "Detail of internet to data/db on tcp/0-65535 in analysis 1: deny"
+  },
+  {
+    "file": "detail-1-rec-12.json",
+    "state": "Detail of internet to data/db on udp/0-65535 in analysis 1: deny"
+  },
+  {
+    "file": "detail-1-rec-13.json",
+    "state": "Detail of internet to marketing/mailer on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-14.json",
+    "state": "Detail of internet to marketing/mailer on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-15.json",
+    "state": "Detail of internet to sandbox/scratch on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-16.json",
+    "state": "Detail of internet to sandbox/scratch on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-17.json",
+    "state": "Detail of analytics/reader to external-private on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-18.json",
+    "state": "Detail of analytics/reader to external-private on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-19.json",
+    "state": "Detail of analytics/reader to internet on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-20.json",
+    "state": "Detail of analytics/reader to internet on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-22.json",
+    "state": "Detail of analytics/reader to data/db on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-23.json",
+    "state": "Detail of analytics/reader to marketing/mailer on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-24.json",
+    "state": "Detail of analytics/reader to marketing/mailer on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-25.json",
+    "state": "Detail of analytics/reader to sandbox/scratch on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-26.json",
+    "state": "Detail of analytics/reader to sandbox/scratch on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-27.json",
+    "state": "Detail of analytics/reader to link-local on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-28.json",
+    "state": "Detail of analytics/reader to link-local on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-29.json",
+    "state": "Detail of data/db to external-private on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-30.json",
+    "state": "Detail of data/db to external-private on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-31.json",
+    "state": "Detail of data/db to internet on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-32.json",
+    "state": "Detail of data/db to internet on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-33.json",
+    "state": "Detail of data/db to analytics/reader on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-34.json",
+    "state": "Detail of data/db to analytics/reader on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-35.json",
+    "state": "Detail of data/db to marketing/mailer on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-36.json",
+    "state": "Detail of data/db to marketing/mailer on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-37.json",
+    "state": "Detail of data/db to sandbox/scratch on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-38.json",
+    "state": "Detail of data/db to sandbox/scratch on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-39.json",
+    "state": "Detail of data/db to link-local on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-40.json",
+    "state": "Detail of data/db to link-local on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-41.json",
+    "state": "Detail of marketing/mailer to external-private on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-42.json",
+    "state": "Detail of marketing/mailer to external-private on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-43.json",
+    "state": "Detail of marketing/mailer to internet on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-44.json",
+    "state": "Detail of marketing/mailer to internet on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-45.json",
+    "state": "Detail of marketing/mailer to analytics/reader on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-46.json",
+    "state": "Detail of marketing/mailer to analytics/reader on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-47.json",
+    "state": "Detail of marketing/mailer to data/db on tcp/0-65535 in analysis 1: deny"
+  },
+  {
+    "file": "detail-1-rec-48.json",
+    "state": "Detail of marketing/mailer to data/db on udp/0-65535 in analysis 1: deny"
+  },
+  {
+    "file": "detail-1-rec-49.json",
+    "state": "Detail of marketing/mailer to sandbox/scratch on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-50.json",
+    "state": "Detail of marketing/mailer to sandbox/scratch on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-51.json",
+    "state": "Detail of marketing/mailer to link-local on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-52.json",
+    "state": "Detail of marketing/mailer to link-local on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-53.json",
+    "state": "Detail of sandbox/scratch to external-private on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-54.json",
+    "state": "Detail of sandbox/scratch to external-private on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-55.json",
+    "state": "Detail of sandbox/scratch to internet on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-56.json",
+    "state": "Detail of sandbox/scratch to internet on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-57.json",
+    "state": "Detail of sandbox/scratch to analytics/reader on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-58.json",
+    "state": "Detail of sandbox/scratch to analytics/reader on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-60.json",
+    "state": "Detail of sandbox/scratch to data/db on udp/0-65535 in analysis 1: unknown"
+  },
+  {
+    "file": "detail-1-rec-61.json",
+    "state": "Detail of sandbox/scratch to marketing/mailer on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-62.json",
+    "state": "Detail of sandbox/scratch to marketing/mailer on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-63.json",
+    "state": "Detail of sandbox/scratch to link-local on tcp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "detail-1-rec-64.json",
+    "state": "Detail of sandbox/scratch to link-local on udp/0-65535 in analysis 1: allow"
   }
 ]

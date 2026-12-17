@@ -59,6 +59,10 @@ function handlersFor(
 }
 
 const reasons = ["reasons.json"];
+// The recorded gate chain of every other path of analysis 1.
+const recordedDetails = Object.keys(files)
+  .map((p) => p.slice("./fixtures/".length))
+  .filter((n) => n.startsWith("detail-1-rec-"));
 // Analysis 1 with its path list and path details: the baseline several scenarios start from.
 const baseline = [
   ...reasons,
@@ -71,6 +75,7 @@ const baseline = [
   "detail-1-unknown.json",
   "detail-1-path-not-found.json",
   "detail-1-endpoint-not-found.json",
+  ...recordedDetails,
 ];
 const analysis3 = ["analysis-3.json", "paths-3.json", "paths-3-page.json", "detail-3-unknown.json"];
 

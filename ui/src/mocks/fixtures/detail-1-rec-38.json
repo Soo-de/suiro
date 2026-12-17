@@ -1,0 +1,59 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths/detail?source=k8s%3Aapps%2FDeployment%2Fdata%2Fdb&destination=k8s%3Aapps%2FDeployment%2Fsandbox%2Fscratch&ports=udp%2F0-65535"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "k8s:apps/Deployment/data/db",
+      "destination": "k8s:apps/Deployment/sandbox/scratch",
+      "ports": {
+        "protocol": "udp",
+        "from": 0,
+        "to": 65535
+      }
+    },
+    "verdict": "allow",
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "pass",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "egress",
+              "members": []
+            },
+            "outcome": "pass"
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": []
+            },
+            "outcome": "pass"
+          }
+        ]
+      }
+    ]
+  }
+}
