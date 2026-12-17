@@ -477,7 +477,7 @@ func TestServeLiveProfileOfEveryDeclaredEnvironment(t *testing.T) {
 		}
 	}
 	r.git.publish(w, fakeLiveSnapshot(t))
-	r.git.publish(w, testutil.Snapshot(t, model.ReadKey{Source: "payments/worker"}, "api.yaml", testAPIManifests))
+	r.git.publish(w, testutil.Snapshot(t, model.ReadKey{Source: "prod/payments/worker"}, "api.yaml", testAPIManifests))
 	both := func() bool {
 		n := 0
 		for _, e := range r.environments(t) {

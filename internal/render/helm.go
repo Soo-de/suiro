@@ -58,9 +58,7 @@ func helmManifests(req rpc.RenderRequest, t *tree, dir string) ([]manifest, *fai
 	release := src.ReleaseName
 	if release == "" {
 		release = string(req.Source)
-		if _, name, ok := strings.Cut(release, "/"); ok {
-			release = name
-		}
+		release = release[strings.LastIndex(release, "/")+1:]
 	}
 	if chartutil.ValidateReleaseName(release) != nil {
 		return nil, fail(model.ReasonRenderFailed, msgReleaseName, "", 0)

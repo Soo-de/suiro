@@ -28,7 +28,7 @@ func TestLoadRegistrationsExample(t *testing.T) {
 			Cluster: &model.ClusterSource{},
 		},
 		{
-			ID: "payments/payments-api", Kind: model.SourceGit, Environment: "prod",
+			ID: "prod/payments/payments-api", Kind: model.SourceGit, Environment: "prod",
 			Owner: model.Owner{Team: "payments", Application: "payments-api"},
 			Git: &model.GitSource{
 				RepoURL:        "https://github.com/acme/payments",
@@ -139,8 +139,8 @@ func TestSourcesByEnvironment(t *testing.T) {
 	r := testLoad(t, data)
 
 	for env, want := range map[string][]model.SourceID{
-		"prod": {"payments/api", "web/front"},
-		"dev":  {"payments/worker"},
+		"prod": {"prod/payments/api", "prod/web/front"},
+		"dev":  {"dev/payments/worker"},
 	} {
 		got := testSources(t, r, env, model.ClusterProfile{})
 		if ids := testSourceIDs(got); !slices.Equal(ids, want) {
@@ -243,42 +243,42 @@ func TestRegistrationOverlap(t *testing.T) {
 				app("a", repo, "deploy", "a"),
 			},
 			[]warning{
-				{"t/a", "same repository path as t/b"},
-				{"t/b", "same repository path as t/a"},
+				{"prod/t/a", "same repository path as prod/t/b"},
+				{"prod/t/b", "same repository path as prod/t/a"},
 			},
 		},
 		{
 			"shared namespace",
 			[]testApp{app("b", other, "b", "shared"), app("a", repo, "a", "shared")},
 			[]warning{
-				{"t/a", "same namespace as t/b"},
-				{"t/b", "same namespace as t/a"},
+				{"prod/t/a", "same namespace as prod/t/b"},
+				{"prod/t/b", "same namespace as prod/t/a"},
 			},
 		},
 		{
 			"path and namespace at once",
 			[]testApp{app("a", repo, "deploy", "shared"), app("b", repo, "deploy", "shared")},
 			[]warning{
-				{"t/a", "same repository path as t/b; same namespace as t/b"},
-				{"t/b", "same repository path as t/a; same namespace as t/a"},
+				{"prod/t/a", "same repository path as prod/t/b; same namespace as prod/t/b"},
+				{"prod/t/b", "same repository path as prod/t/a; same namespace as prod/t/a"},
 			},
 		},
 		{
 			"three on one namespace",
 			[]testApp{app("c", repo, "c", "shared"), app("a", repo, "a", "shared"), app("b", repo, "b", "shared")},
 			[]warning{
-				{"t/a", "same namespace as t/b, t/c"},
-				{"t/b", "same namespace as t/a, t/c"},
-				{"t/c", "same namespace as t/a, t/b"},
+				{"prod/t/a", "same namespace as prod/t/b, prod/t/c"},
+				{"prod/t/b", "same namespace as prod/t/a, prod/t/c"},
+				{"prod/t/c", "same namespace as prod/t/a, prod/t/b"},
 			},
 		},
 		{
 			"path with one, namespace with another",
 			[]testApp{app("c", other, "c", "shared"), app("b", repo, "deploy", "b"), app("a", repo, "deploy", "shared")},
 			[]warning{
-				{"t/a", "same repository path as t/b; same namespace as t/c"},
-				{"t/b", "same repository path as t/a"},
-				{"t/c", "same namespace as t/a"},
+				{"prod/t/a", "same repository path as prod/t/b; same namespace as prod/t/c"},
+				{"prod/t/b", "same repository path as prod/t/a"},
+				{"prod/t/c", "same namespace as prod/t/a"},
 			},
 		},
 	}
@@ -320,8 +320,8 @@ func TestRegistrationOverlapStaysInItsEnvironment(t *testing.T) {
 		}
 	}
 	got := r.Problems("test")
-	if len(got) != 2 || got[0].Subject != "t/test-a" || got[1].Subject != "t/test-b" {
-		t.Errorf("Problems(test) = %+v, want one for t/test-a and one for t/test-b", got)
+	if len(got) != 2 || got[0].Subject != "test/t/test-a" || got[1].Subject != "test/t/test-b" {
+		t.Errorf("Problems(test) = %+v, want one for test/t/test-a and one for test/t/test-b", got)
 	}
 }
 
@@ -332,8 +332,8 @@ func TestRegistrationProblemsBelongToTheCaller(t *testing.T) {
 		testApp{"t", "b", "prod", repo, "deploy", "ns"}))
 	// Expected values are fixed here, not taken from Problems.
 	want := []struct{ subject, message string }{
-		{"t/a", "same repository path as t/b; same namespace as t/b"},
-		{"t/b", "same repository path as t/a; same namespace as t/a"},
+		{"prod/t/a", "same repository path as prod/t/b; same namespace as prod/t/b"},
+		{"prod/t/b", "same repository path as prod/t/a; same namespace as prod/t/a"},
 	}
 	check := func(when string) {
 		t.Helper()

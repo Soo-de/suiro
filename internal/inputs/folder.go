@@ -20,7 +20,7 @@ const maxRegistrationEntries = 10000
 type RegistrationFile struct {
 	Path    string // in the folder, "/"-separated
 	Kind    string // model.EnvironmentFileKind or ApplicationFileKind, of the last valid version; "" if never valid
-	Name    string // environment name or "<team>/<name>" of the last valid version; "" if never valid
+	Name    string // environment name or application source ID of the last valid version; "" if never valid
 	Refused string // why the current content did not load or could not be read; "" when it loaded
 	LeftOut string // why the last valid version's record is not in force; "" when in force or none
 }

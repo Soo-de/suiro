@@ -26,7 +26,7 @@ import (
 const testLiveWait = 5 * time.Second
 
 // testLiveRegistrations declares environment "lab" with one plain-render git
-// application "api" of team "payments"; its source is "payments/api". path is
+// application "api" of team "payments"; its source is "lab/payments/api". path is
 // where in the repository it reads.
 func testLiveRegistrations(path string) string {
 	return fmt.Sprintf(`apiVersion: suiro/v1
@@ -53,11 +53,11 @@ func testLiveWriteFile(t *testing.T, name, data string) string {
 	return path
 }
 
-// fakeLiveSnapshot is a complete read of source "payments/api": two
+// fakeLiveSnapshot is a complete read of source "lab/payments/api": two
 // Deployments, which give the analysis paths between them.
 func fakeLiveSnapshot(t *testing.T) model.Snapshot {
 	t.Helper()
-	return testutil.Snapshot(t, model.ReadKey{Source: "payments/api"}, "api.yaml", testAPIManifests)
+	return testutil.Snapshot(t, model.ReadKey{Source: "lab/payments/api"}, "api.yaml", testAPIManifests)
 }
 
 // fakeLiveAnalyzer is the real analyzer over limits.

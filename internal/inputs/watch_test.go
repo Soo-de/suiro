@@ -22,12 +22,12 @@ func testReadsMixed(t *testing.T) string {
 	return fakeLayers(t, yaml, "dev", fakeAWSLayer)
 }
 
-// testReadsHeld opens and runs a harness whose source t/a holds the returned
+// testReadsHeld opens and runs a harness whose source prod/t/a holds the returned
 // snapshot, and returns the git Watch.
 func testReadsHeld(t *testing.T) (*testReadsHarness, *fakeWatch, model.Snapshot) {
 	t.Helper()
 	h := testReadsSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
-	held := fakeSnapshot(t, "t/a", "a")
+	held := fakeSnapshot(t, "prod/t/a", "a")
 	h.store.preload(t, held)
 	return h, h.start(t), held
 }
@@ -37,7 +37,7 @@ func TestReadsWatchLists(t *testing.T) {
 	git := h.start(t)
 	cloud := h.cloud.nextWatch(t)
 
-	if want := []model.SourceID{"t/a", "t/b", "t/c"}; !slices.Equal(git.ids(), want) {
+	if want := []model.SourceID{"dev/t/a", "prod/t/b", "prod/t/c"}; !slices.Equal(git.ids(), want) {
 		t.Errorf("git list = %q, want %q", git.ids(), want)
 	}
 	if want := []model.SourceID{"aws/dev", "aws/prod", "cluster/prod"}; !slices.Equal(cloud.ids(), want) {
@@ -86,13 +86,13 @@ func TestReadsStatusIgnored(t *testing.T) {
 	git := h.start(t)
 	cloud := h.cloud.nextWatch(t)
 	before := h.view(t, "prod")
-	d := fakeSnapshot(t, "t/b", "b").Digest
+	d := fakeSnapshot(t, "prod/t/b", "b").Digest
 
-	git.emit(t, fakeStatus("t/unregistered", model.SourceConnected, fakeTarget(d, 1)))
+	git.emit(t, fakeStatus("prod/t/unregistered", model.SourceConnected, fakeTarget(d, 1)))
 	// A source belongs to one collector; the other's word about it counts
 	// for nothing.
 	git.emit(t, fakeStatus("aws/prod", model.SourceConnected, fakeTarget(d, 1)))
-	cloud.emit(t, fakeStatus("t/b", model.SourceConnected, fakeTarget(d, 1)))
+	cloud.emit(t, fakeStatus("prod/t/b", model.SourceConnected, fakeTarget(d, 1)))
 
 	after := h.view(t, "prod")
 	if !slices.Equal(testProblemIDs(after.Problems), testProblemIDs(before.Problems)) {
@@ -114,36 +114,36 @@ func TestReadsStatusIgnored(t *testing.T) {
 func TestReadsStatusStale(t *testing.T) {
 	h, w, held := testReadsHeld(t)
 	read := fakeTarget(held.Digest, 1)
-	h.wantProblems(t, "prod", "t/a")
+	h.wantProblems(t, "prod", "prod/t/a")
 
 	tests := []struct {
 		status  model.SourceStatus
 		message string // "" = no problem
 	}{
-		{fakeError("t/a", model.SourceReadError, "throttled-x", "slow down", read),
+		{fakeError("prod/t/a", model.SourceReadError, "throttled-x", "slow down", read),
 			"collector reports read-error (throttled-x): slow down"},
-		{fakeStatus("t/a", model.SourceConnected, read), ""},
-		{fakeError("t/a", model.SourceAccessError, model.ReasonAccessDenied, "403 from upstream", read),
+		{fakeStatus("prod/t/a", model.SourceConnected, read), ""},
+		{fakeError("prod/t/a", model.SourceAccessError, model.ReasonAccessDenied, "403 from upstream", read),
 			"collector reports access-error (access-denied): 403 from upstream"},
-		{fakeStatus("t/a", model.SourceConnecting, read), ""},
-		{fakeStatus("t/a", "weird-state", read), "collector reports weird-state"},
-		{fakeStatus("t/a", model.SourceConnected, read), ""},
-		{fakeError("t/a", model.SourceReadError, "", "only a message", read),
+		{fakeStatus("prod/t/a", model.SourceConnecting, read), ""},
+		{fakeStatus("prod/t/a", "weird-state", read), "collector reports weird-state"},
+		{fakeStatus("prod/t/a", model.SourceConnected, read), ""},
+		{fakeError("prod/t/a", model.SourceReadError, "", "only a message", read),
 			"collector reports read-error: only a message"},
-		{fakeError("t/a", model.SourceReadError, "only-reason", "", read),
+		{fakeError("prod/t/a", model.SourceReadError, "only-reason", "", read),
 			"collector reports read-error (only-reason)"},
 	}
 	for _, tt := range tests {
 		w.emit(t, tt.status)
-		got := h.source(t, "prod", "t/a")
+		got := h.source(t, "prod", "prod/t/a")
 		if got.State != tt.status.State || got.Digest != held.Digest {
 			t.Errorf("%s: source = %+v, want that State and the held Digest", tt.status.State, got)
 		}
 		if tt.message == "" {
-			h.wantProblems(t, "prod", "t/a")
+			h.wantProblems(t, "prod", "prod/t/a")
 			continue
 		}
-		p := h.wantProblems(t, "prod", "t/a", model.ReasonSourceStale)
+		p := h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceStale)
 		if p[0].Message != tt.message {
 			t.Errorf("Message = %q, want %q", p[0].Message, tt.message)
 		}
@@ -157,26 +157,26 @@ func TestReadsStatusUnread(t *testing.T) {
 	h := testReadsSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
 	w := h.start(t)
 
-	w.emit(t, fakeError("t/a", model.SourceAccessError, model.ReasonAccessDenied, "no installation"))
-	p := h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+	w.emit(t, fakeError("prod/t/a", model.SourceAccessError, model.ReasonAccessDenied, "no installation"))
+	p := h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 	fakeContains(t, p[0].Message, "access-error", "access-denied", "no installation")
-	if got := h.source(t, "prod", "t/a").State; got != model.SourceAccessError {
+	if got := h.source(t, "prod", "prod/t/a").State; got != model.SourceAccessError {
 		t.Errorf("State = %q", got)
 	}
 
-	w.emit(t, fakeStatus("t/a", model.SourceConnecting))
-	p = h.wantProblems(t, "prod", "t/a", model.ReasonSourceUnread)
+	w.emit(t, fakeStatus("prod/t/a", model.SourceConnecting))
+	p = h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 	if p[0].Message != "collector reports connecting" {
 		t.Errorf("Message = %q", p[0].Message)
 	}
-	if got := h.source(t, "prod", "t/a").State; got != model.SourceConnecting {
+	if got := h.source(t, "prod", "prod/t/a").State; got != model.SourceConnecting {
 		t.Errorf("State = %q", got)
 	}
 }
 
 func TestReadsStatusChanged(t *testing.T) {
 	h := testReadsSetup(t, testRegistrations([]string{"dev", "prod"}, fakeApp("a", "prod"), fakeApp("d", "dev")))
-	held := fakeSnapshot(t, "t/a", "a")
+	held := fakeSnapshot(t, "prod/t/a", "a")
 	h.store.preload(t, held)
 	// Changed may call View.
 	h.changed.hook = func(env string) {
@@ -194,16 +194,16 @@ func TestReadsStatusChanged(t *testing.T) {
 		}
 	}
 
-	step("first status", fakeStatus("t/a", model.SourceConnected, read), "prod")
-	step("identical heartbeat", fakeStatus("t/a", model.SourceConnected, read))
-	later := fakeStatus("t/a", model.SourceConnected, fakeTarget(held.Digest, 2))
+	step("first status", fakeStatus("prod/t/a", model.SourceConnected, read), "prod")
+	step("identical heartbeat", fakeStatus("prod/t/a", model.SourceConnected, read))
+	later := fakeStatus("prod/t/a", model.SourceConnected, fakeTarget(held.Digest, 2))
 	later.LastCompleteRead = fakeEpoch
 	step("only times moved", later)
-	step("state change", fakeStatus("t/a", model.SourceReadError, read), "prod")
-	step("reason change", fakeError("t/a", model.SourceReadError, "r1", "", read), "prod")
-	step("message change", fakeError("t/a", model.SourceReadError, "r1", "m1", read), "prod")
-	step("identical error", fakeError("t/a", model.SourceReadError, "r1", "m1", read))
-	step("other environment", fakeStatus("t/d", model.SourceConnecting), "dev")
+	step("state change", fakeStatus("prod/t/a", model.SourceReadError, read), "prod")
+	step("reason change", fakeError("prod/t/a", model.SourceReadError, "r1", "", read), "prod")
+	step("message change", fakeError("prod/t/a", model.SourceReadError, "r1", "m1", read), "prod")
+	step("identical error", fakeError("prod/t/a", model.SourceReadError, "r1", "m1", read))
+	step("other environment", fakeStatus("dev/t/d", model.SourceConnecting), "dev")
 
 	if n := len(h.git.getCalls()); n != 0 {
 		t.Errorf("GetSnapshot called %d times", n)
@@ -215,7 +215,7 @@ func TestReadsStatusChanged(t *testing.T) {
 
 func TestReadsStatusRepeatedGivesEqualProblems(t *testing.T) {
 	h, w, held := testReadsHeld(t)
-	status := fakeError("t/a", model.SourceReadError, "r", "m", fakeTarget(held.Digest, 1))
+	status := fakeError("prod/t/a", model.SourceReadError, "r", "m", fakeTarget(held.Digest, 1))
 	w.emit(t, status)
 	first := h.view(t, "prod").Problems
 	status.Reads = []model.ReadVersion{fakeTarget(held.Digest, 9)}
@@ -233,7 +233,7 @@ func TestReadsWatchEnd(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, w, held := testReadsHeld(t)
-			w.emit(t, fakeError("t/a", model.SourceReadError, "r", "m", fakeTarget(held.Digest, 1)))
+			w.emit(t, fakeError("prod/t/a", model.SourceReadError, "r", "m", fakeTarget(held.Digest, 1)))
 			before := h.view(t, "prod")
 
 			// Twice, so that the wait is not a one-off and does not grow.
@@ -337,8 +337,8 @@ func TestReadsStopDuringGetSnapshot(t *testing.T) {
 	})
 	w := h.start(t)
 	h.cloud.nextWatch(t)
-	snap := fakeSnapshot(t, "t/a", "a")
-	handled := w.emitAsync(t, fakeStatus("t/a", model.SourceConnected, fakeTarget(snap.Digest, 1)))
+	snap := fakeSnapshot(t, "prod/t/a", "a")
+	handled := w.emitAsync(t, fakeStatus("prod/t/a", model.SourceConnected, fakeTarget(snap.Digest, 1)))
 	fakeAwait(t, entered, "GetSnapshot")
 
 	// No lock is held across the call.

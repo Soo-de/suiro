@@ -10,7 +10,7 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// walkViaOutdated stores a baseline of t/x with Base 0 whose only link back
+// walkViaOutdated stores a baseline of prod/t/x with Base 0 whose only link back
 // is a before-outdated problem naming subject.
 func walkViaOutdated(t *testing.T, h *testServiceHarness, subject string) testRebuilt {
 	t.Helper()
@@ -28,12 +28,12 @@ func walkViaOutdated(t *testing.T, h *testServiceHarness, subject string) testRe
 
 func walkID(a model.Analysis) string { return strconv.FormatInt(int64(a.ID), 10) }
 
-// walkViaBase stores a baseline of t/x compared with prev.
+// walkViaBase stores a baseline of prod/t/x compared with prev.
 func walkViaBase(t *testing.T, h *testServiceHarness, prev testRebuilt) testRebuilt {
 	t.Helper()
 	out := testRebuildStore(t, h, testRebuildCase{
 		snaps: []model.Snapshot{testRebuildBroken(t)}, before: &prev.analysis,
-		used: map[model.SourceID][]string{"t/x": {"a", "b"}},
+		used: map[model.SourceID][]string{"prod/t/x": {"a", "b"}},
 	})
 	if out.analysis.Base != prev.analysis.ID {
 		t.Fatalf("Base = %d, want %d", out.analysis.Base, prev.analysis.ID)
@@ -41,13 +41,13 @@ func walkViaBase(t *testing.T, h *testServiceHarness, prev testRebuilt) testRebu
 	return out
 }
 
-// walkChain seeds n analyses of t/x: the first reads namespaces a and b, the
+// walkChain seeds n analyses of prod/t/x: the first reads namespaces a and b, the
 // rest are unusable and link back alternately by Base and by a
 // before-outdated problem; outdatedFirst makes the oldest link the outdated
 // one. The last one stored is the newest baseline.
 func walkChain(t *testing.T, h *testServiceHarness, n int, outdatedFirst bool) {
 	t.Helper()
-	prev := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
+	prev := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
 	for i := 1; i < n; i++ {
 		if (i%2 == 1) == outdatedFirst {
 			prev = walkViaOutdated(t, h, walkID(prev.analysis))
@@ -57,14 +57,14 @@ func walkChain(t *testing.T, h *testServiceHarness, n int, outdatedFirst bool) {
 	}
 }
 
-// walkRunLoop runs one baseline with t/x unusable on top of the seeded store
+// walkRunLoop runs one baseline with prod/t/x unusable on top of the seeded store
 // and requires that Rebuild of the saved baseline agrees with it. what names
 // the seeded case in a failure.
 func walkRunLoop(t *testing.T, h *testServiceHarness, what string) model.Bundle {
 	t.Helper()
 	lr := h.startLoop(t)
 	w := h.git.nextWatch(t)
-	lr.publish(t, w, testLoopBroken(t, "t/x", "e"), 5)
+	lr.publish(t, w, testLoopBroken(t, "prod/t/x", "e"), 5)
 	lr.propagate()
 	b := walkUntilAnalysis(t, lr, what)
 	rec := lr.awaitSave(t)
@@ -100,32 +100,32 @@ func walkUntilAnalysis(t *testing.T, lr *testLoopRun, what string) model.Bundle 
 
 func walkWantNamespaces(t *testing.T, b model.Bundle, want []string) {
 	t.Helper()
-	got, ok := b.UsedNamespaces["t/x"]
+	got, ok := b.UsedNamespaces["prod/t/x"]
 	if want == nil {
 		if ok {
-			t.Errorf("UsedNamespaces[t/x] = %v, want none", got)
+			t.Errorf("UsedNamespaces[prod/t/x] = %v, want none", got)
 		}
 		return
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("UsedNamespaces[t/x] = %v, want %v", got, want)
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want %v", got, want)
 	}
 }
 
 func TestWalkFollowsBeforeOutdatedFromTheBeforeInTheLoop(t *testing.T) {
 	h := testServiceSetup(t, testLoopX())
-	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
+	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
 	walkViaOutdated(t, h, walkID(a1.analysis))
 	walkWantNamespaces(t, walkRunLoop(t, h, "before-outdated chain"), []string{"a", "b"})
 }
 
 func TestWalkRebuildOfABaselineSavedAfterBeforeOutdated(t *testing.T) {
 	h := testServiceSetup(t, testLoopX())
-	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
+	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
 	o := walkViaOutdated(t, h, walkID(a1.analysis))
 	saved := testRebuildStore(t, h, testRebuildCase{
 		snaps: []model.Snapshot{testRebuildBroken(t)}, before: &o.analysis,
-		used: map[model.SourceID][]string{"t/x": {"a", "b"}},
+		used: map[model.SourceID][]string{"prod/t/x": {"a", "b"}},
 	})
 	svc := h.open(t)
 	got := testRebuildOK(t, h, svc, saved.analysis)
@@ -134,7 +134,7 @@ func TestWalkRebuildOfABaselineSavedAfterBeforeOutdated(t *testing.T) {
 
 func TestWalkFollowsBeforeOutdatedAtALaterHop(t *testing.T) {
 	h := testServiceSetup(t, testLoopX())
-	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
+	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
 	o := walkViaOutdated(t, h, walkID(a1.analysis))
 	walkViaBase(t, h, o)
 	walkWantNamespaces(t, walkRunLoop(t, h, "before-outdated chain"), []string{"a", "b"})
@@ -165,7 +165,7 @@ func TestWalkEndsQuietlyAtABadBeforeOutdatedSubject(t *testing.T) {
 	for _, subject := range []string{"9999", "not-a-number", "", "-3", "1.5"} {
 		t.Run("subject "+strconv.Quote(subject), func(t *testing.T) {
 			h := testServiceSetup(t, testLoopX())
-			testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
+			testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
 			walkViaOutdated(t, h, subject)
 			walkWantNamespaces(t, walkRunLoop(t, h, "before-outdated subject "+strconv.Quote(subject)), nil)
 		})

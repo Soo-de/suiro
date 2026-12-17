@@ -66,9 +66,9 @@ func TestServiceFirstBaselineWaitPerEnvironment(t *testing.T) {
 	lr.h.clock.next(t, inputs.FirstBaselineWait)
 
 	// With no status from any source, a change must not start a baseline.
-	lr.nudge(t, w, "t/a", 0).fire()
+	lr.nudge(t, w, "prod/t/a", 0).fire()
 	// The second wait shows the first one was handled.
-	lr.nudge(t, w, "t/a", 1)
+	lr.nudge(t, w, "prod/t/a", 1)
 	if n := lr.an.callCount(); n != 0 {
 		t.Errorf("Analyze called %d times before any source connected", n)
 	}
@@ -83,7 +83,7 @@ func TestServiceFirstBaselineWaitPerEnvironment(t *testing.T) {
 
 func TestServiceTriggerQuietWaitThenOneAnalyze(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 
 	saved := lr.firstBaseline(t)
 	lr.quiesce(t)
@@ -109,13 +109,13 @@ func TestServiceTriggerQuietWaitThenOneAnalyze(t *testing.T) {
 
 func TestServiceTriggerChangeWhileQuietWaitPending(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.firstBaseline(t)
 	lr.quiesce(t)
 
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "ns-y"), 2)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "ns-y"), 2)
 	first := lr.h.clock.next(t, inputs.QuietPeriod)
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "ns-y"), 2)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/b", "ns-y"), 2)
 	lr.propagate()
 
 	first.fire()
@@ -139,7 +139,7 @@ func TestServiceFirstBaselineWaitsForConnectingSources(t *testing.T) {
 		b    *model.SourceStatus
 	}{
 		{"no status", nil},
-		{"state connecting", &model.SourceStatus{Source: "t/b", State: model.SourceConnecting}},
+		{"state connecting", &model.SourceStatus{Source: "prod/t/b", State: model.SourceConnecting}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			lr, w := testLoopStart(t, testLoopTwoSources())
@@ -147,15 +147,15 @@ func TestServiceFirstBaselineWaitsForConnectingSources(t *testing.T) {
 			if tt.b != nil {
 				w.emit(t, *tt.b)
 			}
-			lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
+			lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
 			quiet := lr.h.clock.next(t, inputs.QuietPeriod)
 			lr.propagate()
 
 			quiet.fire()
 			// The nudge asks for a wait only once the fired one was handled.
-			second := lr.nudge(t, w, "t/b", 0)
+			second := lr.nudge(t, w, "prod/t/b", 0)
 			if n := lr.an.callCount(); n != 0 {
-				t.Fatalf("Analyze called %d times while t/b is still connecting", n)
+				t.Fatalf("Analyze called %d times while prod/t/b is still connecting", n)
 			}
 			if got := lr.logs.named("first baseline runs with sources still connecting"); len(got) != 0 {
 				t.Errorf("logged %v before FirstBaselineWait fired", got)
@@ -163,8 +163,8 @@ func TestServiceFirstBaselineWaitsForConnectingSources(t *testing.T) {
 
 			fbw.fire()
 			b := testLoopFireUntilCall(t, lr, second)
-			if got := testLoopReasons(b, "t/b"); !slices.Contains(got, model.ReasonSourceUnread) {
-				t.Errorf("Bundle problems of t/b = %v, want source-unread", got)
+			if got := testLoopReasons(b, "prod/t/b"); !slices.Contains(got, model.ReasonSourceUnread) {
+				t.Errorf("Bundle problems of prod/t/b = %v, want source-unread", got)
 			}
 			got := fakeAwaitLog(t, lr.logs, "first baseline runs with sources still connecting", 1)
 			if got[0].level != slog.LevelInfo || got[0].attrs["environment"] != "prod" {
@@ -179,14 +179,14 @@ func TestServiceFirstBaselineErrorStatesDoNotHold(t *testing.T) {
 		name   string
 		status model.SourceStatus
 	}{
-		{"access-error", fakeError("t/b", model.SourceAccessError, model.ReasonAccessDenied, "denied")},
-		{"read-error", fakeError("t/b", model.SourceReadError, model.ReasonSourcePathMissing, "path missing")},
+		{"access-error", fakeError("prod/t/b", model.SourceAccessError, model.ReasonAccessDenied, "denied")},
+		{"read-error", fakeError("prod/t/b", model.SourceReadError, model.ReasonSourcePathMissing, "path missing")},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			lr, w := testLoopStart(t, testLoopTwoSources())
 			lr.h.clock.next(t, inputs.FirstBaselineWait)
 			w.emit(t, tt.status)
-			lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
+			lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
 
 			b := lr.untilAnalysis(t)
 			if b.Environment != "prod" {
@@ -201,7 +201,7 @@ func TestServiceFirstBaselineErrorStatesDoNotHold(t *testing.T) {
 
 func TestServiceTriggerAddedSourceDoesNotHoldLaterBaselines(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.firstBaseline(t)
 	lr.quiesce(t)
 
@@ -211,8 +211,8 @@ func TestServiceTriggerAddedSourceDoesNotHoldLaterBaselines(t *testing.T) {
 
 	// FirstBaselineWait is never fired: the worker has run before.
 	b := lr.untilAnalysis(t)
-	if got := testLoopReasons(b, "t/c"); !slices.Contains(got, model.ReasonSourceUnread) {
-		t.Errorf("Bundle problems of t/c = %v, want source-unread", got)
+	if got := testLoopReasons(b, "prod/t/c"); !slices.Contains(got, model.ReasonSourceUnread) {
+		t.Errorf("Bundle problems of prod/t/c = %v, want source-unread", got)
 	}
 	lr.awaitSave(t)
 	lr.stop(t)
@@ -224,10 +224,10 @@ func TestServiceTriggerAddedSourceDoesNotHoldLaterBaselines(t *testing.T) {
 func TestServiceOneAtATimeChangeDuringRun(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	release := lr.an.blockUntilReleased()
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 
 	testLoopFireUntilCall(t, lr, lr.h.clock.next(t, inputs.QuietPeriod))
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "ns-y"), 2)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "ns-y"), 2)
 	lr.propagate()
 	release()
 
@@ -248,8 +248,8 @@ func TestServiceOneAtATimeChangeDuringRun(t *testing.T) {
 func TestServiceOneAtATimeTwoEnvironments(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoEnvironments())
 	release := lr.an.blockUntilReleased()
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "dev/t/b", "x"), 1)
 
 	// Quiet waits queue by duration, so they are fired in creation order, as
 	// many as the workers ask for, until the first Analyze has started.
@@ -284,7 +284,7 @@ func TestServiceOneAtATimeTwoEnvironments(t *testing.T) {
 
 func TestServiceTriggerAnalyzeHasADeadline(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.firstBaseline(t)
 	lr.stop(t)
 	got := lr.an.hadDeadline()
@@ -296,7 +296,7 @@ func TestServiceTriggerAnalyzeHasADeadline(t *testing.T) {
 func TestServiceRunCancelDuringAnalyze(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	lr.an.blockUntilReleased()
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.untilAnalysis(t)
 
 	lr.stop(t)
@@ -340,8 +340,8 @@ func TestServiceRunTwice(t *testing.T) {
 
 func TestServiceEnvironmentChangeRemoved(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoEnvironments())
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "dev/t/b", "x"), 1)
 	first := lr.h.clock.next(t, inputs.QuietPeriod)
 	second := lr.h.clock.next(t, inputs.QuietPeriod)
 
@@ -365,7 +365,7 @@ func TestServiceEnvironmentChangeRemoved(t *testing.T) {
 func TestServiceEnvironmentChangeAdded(t *testing.T) {
 	lr, w := testLoopStart(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
 	lr.h.clock.next(t, inputs.FirstBaselineWait)
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
 	lr.firstBaseline(t)
 	lr.quiesce(t)
 
@@ -374,8 +374,8 @@ func TestServiceEnvironmentChangeAdded(t *testing.T) {
 	lr.h.clock.next(t, inputs.FirstBaselineWait) // the new worker's own
 	lr.quiesce(t)
 
-	lr.nudge(t, w2, "t/b", 0).fire()
-	lr.nudge(t, w2, "t/b", 1)
+	lr.nudge(t, w2, "dev/t/b", 0).fire()
+	lr.nudge(t, w2, "dev/t/b", 1)
 	if n := lr.an.callCount(); n != 1 {
 		t.Errorf("Analyze called %d times, want only prod's baseline", n)
 	}
@@ -477,7 +477,7 @@ func testLoopSilentAfterRun(t *testing.T, lr *testLoopRun, w *fakeWatch) {
 func TestServiceRunReturnsOnlyAfterGoroutinesStopDuringWaits(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	lr.h.clock.next(t, inputs.FirstBaselineWait)
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.h.clock.next(t, inputs.QuietPeriod)
 	lr.stop(t)
 	testLoopSilentAfterRun(t, lr, w)
@@ -487,7 +487,7 @@ func TestServiceRunReturnsOnlyAfterGoroutinesStopDuringAnalyze(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	lr.an.blockUntilReleased()
 	lr.an.lingerAfterDone(150 * time.Millisecond)
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.untilAnalysis(t)
 	lr.stop(t)
 	testLoopSilentAfterRun(t, lr, w)
@@ -498,11 +498,11 @@ func TestServiceRunReturnsOnlyAfterGoroutinesStopDuringAnalyze(t *testing.T) {
 
 func TestServiceTriggerOnePendingQuietWait(t *testing.T) {
 	lr, w := testLoopStart(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
 	first := lr.h.clock.next(t, inputs.QuietPeriod)
 
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "ns-y"), 2)
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "ns-z"), 3)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "ns-y"), 2)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "ns-z"), 3)
 	lr.propagate()
 	if n := testLoopCount(lr, inputs.QuietPeriod); n != 1 {
 		t.Fatalf("%d QuietPeriod waits requested while the first is pending, want 1", n)
@@ -525,7 +525,7 @@ func TestServiceEnvironmentChangeRemovedAndAddedBack(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoEnvironments())
 	prodFBW := lr.h.clock.next(t, inputs.FirstBaselineWait)
 	devFBW := lr.h.clock.next(t, inputs.FirstBaselineWait)
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "dev/t/b", "x"), 1)
 	devQuiet := lr.h.clock.next(t, inputs.QuietPeriod)
 
 	lr.propagate()
@@ -561,7 +561,7 @@ func TestServiceEnvironmentChangeRemovedWhileAnalyzingAndAddedBack(t *testing.T)
 	t.Cleanup(release)
 	lr.h.clock.next(t, inputs.FirstBaselineWait)
 	lr.h.clock.next(t, inputs.FirstBaselineWait)
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "dev/t/b", "x"), 1)
 	lr.untilAnalysis(t) // dev's worker is now inside Analyze, deaf to its ctx
 
 	tm := testLoopReloadFrom(t, lr, lr.h.clock.next(t, fakeReload),
@@ -588,12 +588,12 @@ func TestServiceEnvironmentChangeRemovedWhileAnalyzingAndAddedBack(t *testing.T)
 
 func TestServiceEnvironmentChangeOtherEnvironmentAsksForNoWait(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoEnvironments())
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
 	lr.firstBaseline(t)
 	lr.quiesce(t)
 	before := testLoopCount(lr, inputs.QuietPeriod)
 
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "dev/t/b", "x"), 1)
 	lr.h.clock.next(t, inputs.QuietPeriod)
 	lr.propagate()
 	if n := testLoopCount(lr, inputs.QuietPeriod); n != before+1 {
@@ -606,8 +606,8 @@ func TestServiceOneAtATimeDeadlineStartsAfterTheSlot(t *testing.T) {
 	const timeout = 400 * time.Millisecond
 	lr, w := testLoopStart(t, testLoopTwoEnvironments(), func(c *inputs.Config) { c.AnalysisTimeout = timeout })
 	lr.an.firstBlocksUntilCtxDone()
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
+	lr.publish(t, w, fakeSnapshot(t, "dev/t/b", "x"), 1)
 
 	// The first Analyze holds the slot until its deadline; the second
 	// environment's wait is fired meanwhile and has to queue for the slot.
@@ -633,7 +633,7 @@ func TestServiceLoopFakeAnalyzerReturnsOtherLimits(t *testing.T) {
 	other := testServiceLimits
 	other.Rules++
 	lr.an.returnLimits(other)
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.untilAnalysis(t)
 	fakeAwaitLog(t, lr.logs, "analyzer limits differ from Config.Limits", 1)
 	lr.stop(t)

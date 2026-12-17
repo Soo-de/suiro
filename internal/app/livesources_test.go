@@ -140,8 +140,8 @@ func TestLiveSourcesEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(r.get(t, "listSources", "/api/v1/environments/lab/sources", http.StatusOK), &lab); err != nil {
 		t.Fatal(err)
 	}
-	if len(lab.Items) != 1 || lab.Items[0].ID != "payments/api" || lab.Items[0].Path != "deploy/api" {
-		t.Errorf("lab items = %+v, want payments/api", lab.Items)
+	if len(lab.Items) != 1 || lab.Items[0].ID != "lab/payments/api" || lab.Items[0].Path != "deploy/api" {
+		t.Errorf("lab items = %+v, want lab/payments/api", lab.Items)
 	}
 	body := r.get(t, "listSources", "/api/v1/environments/bare/sources", http.StatusOK)
 	if string(body) != "{\"items\":[]}" && string(body) != "{\"items\":[]}\n" {

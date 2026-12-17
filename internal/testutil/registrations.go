@@ -14,14 +14,14 @@ import (
 
 // WriteRegistrations writes fixture into dir as a registrations folder: each
 // environment to environments/<name>.yaml and each application to
-// applications/<team>/<name>.yaml. The fixture has the shape of a list file,
+// applications/<environment>/<team>/<name>.yaml. The fixture has the shape of a list file,
 // with environments and applications lists; its apiVersion and kind are
 // ignored. Each file is written through a hidden temporary file and renamed,
 // so a concurrent scan never sees it half written. Afterwards every
 // non-hidden regular file under dir that this call did not write is removed,
 // so dir holds exactly the fixture. It fails t on a fixture that does not
-// decode, on an empty or "/"-holding name or team, and on two records with
-// one path.
+// decode, on an empty or "/"-holding name, team or environment, and on two
+// records with one path.
 func WriteRegistrations(t testing.TB, dir, fixture string) {
 	t.Helper()
 	var f struct {
@@ -73,9 +73,10 @@ func WriteRegistrations(t testing.TB, dir, fixture string) {
 		})
 	}
 	for _, a := range f.Applications {
+		checkName("environment", a.Environment)
 		checkName("team", a.Team)
 		checkName("application name", a.Name)
-		write("applications/"+a.Team+"/"+a.Name+".yaml", model.ApplicationFile{
+		write("applications/"+a.Environment+"/"+a.Team+"/"+a.Name+".yaml", model.ApplicationFile{
 			APIVersion: model.FileAPIVersion, Kind: model.ApplicationFileKind, ApplicationSpec: a,
 		})
 	}

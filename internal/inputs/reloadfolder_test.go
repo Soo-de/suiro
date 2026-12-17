@@ -53,14 +53,14 @@ func TestRegDirReadsStartWithInvalidFile(t *testing.T) {
 	if got := h.r.Environments(); !slices.Equal(got, []string{"prod"}) {
 		t.Errorf("Environments() = %q, want prod", got)
 	}
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a"}) {
-		t.Errorf("View sources = %q, want t/a", got)
+	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
+		t.Errorf("View sources = %q, want prod/t/a", got)
 	}
 	f := testRegDirReadsFile(t, h, "teams/bad.yaml")
 	if f.Refused == "" || f.Kind != "" || f.Name != "" || f.InForce() {
 		t.Errorf("bad file = %+v, want refused with no Kind", f)
 	}
-	testRegDirInForce(t, h.r.RegistrationFiles(), "environments/prod.yaml", "applications/t/a.yaml")
+	testRegDirInForce(t, h.r.RegistrationFiles(), "environments/prod.yaml", "applications/prod/t/a.yaml")
 	logs := h.logs.named("registration file refused")
 	if len(logs) != 1 {
 		t.Fatalf(`"registration file refused" records = %v, want one`, logs)
@@ -80,8 +80,8 @@ func TestRegDirReadsStartWithoutCloudCollector(t *testing.T) {
 	if f := testRegDirFile(t, files, "environments/prod.yaml"); !strings.Contains(f.Refused, "no collector reads aws/prod") {
 		t.Errorf("environments/prod.yaml = %+v, want refused naming aws/prod", f)
 	}
-	testRegDirLeftOut(t, files, "applications/t/a.yaml", `environment "prod" is not in force`)
-	testRegDirInForce(t, files, "environments/dev.yaml", "applications/t/d.yaml")
+	testRegDirLeftOut(t, files, "applications/prod/t/a.yaml", `environment "prod" is not in force`)
+	testRegDirInForce(t, files, "environments/dev.yaml", "applications/dev/t/d.yaml")
 	if got := h.r.Environments(); !slices.Equal(got, []string{"dev"}) {
 		t.Errorf("Environments() = %q, want dev", got)
 	}
@@ -93,7 +93,7 @@ func TestRegDirReadsEditToInvalid(t *testing.T) {
 	h.cloud.nextWatch(t)
 	r := testReadsReload(t, h)
 	h.changed.take()
-	const app = "applications/t/a.yaml"
+	const app = "applications/prod/t/a.yaml"
 	valid := testRegDirRead(t, h, app)
 	refused := func(n int) {
 		t.Helper()
@@ -106,7 +106,7 @@ func TestRegDirReadsEditToInvalid(t *testing.T) {
 	r.tick(t)
 	testReadsUnchanged(t, h)
 	f := testRegDirReadsFile(t, h, app)
-	if f.Refused == "" || f.Kind != model.ApplicationFileKind || f.Name != "t/a" || !f.InForce() {
+	if f.Refused == "" || f.Kind != model.ApplicationFileKind || f.Name != "prod/t/a" || !f.InForce() {
 		t.Errorf("%s = %+v, want refused, its last valid record kept in force", app, f)
 	}
 	refused(1)
@@ -138,11 +138,11 @@ func TestRegDirReadsNewInvalidFile(t *testing.T) {
 	h.changed.take()
 
 	testRegDirPut(t, h, "environments/dev.yaml", "apiVersion: suiro/v2\nkind: Environment\nname: \"dev\"\n")
-	testRegDirPut(t, h, "applications/t/x.yaml", testRegDirApp("t", "x", "prod", "x", "x")+"unknown: 1\n")
+	testRegDirPut(t, h, "applications/prod/t/x.yaml", testRegDirApp("t", "x", "prod", "x", "x")+"unknown: 1\n")
 	r.tick(t)
 
 	testReadsUnchanged(t, h)
-	for _, p := range []string{"environments/dev.yaml", "applications/t/x.yaml"} {
+	for _, p := range []string{"environments/dev.yaml", "applications/prod/t/x.yaml"} {
 		if f := testRegDirReadsFile(t, h, p); f.Refused == "" || f.Name != "" || f.InForce() {
 			t.Errorf("%s = %+v, want refused with no record", p, f)
 		}
@@ -162,7 +162,7 @@ func TestRegDirReadsEnvironmentIncumbentStays(t *testing.T) {
 	r.tick(t)
 	testReadsUnchanged(t, h)
 	files := h.r.RegistrationFiles()
-	testRegDirInForce(t, files, "environments/prod.yaml", "applications/t/a.yaml")
+	testRegDirInForce(t, files, "environments/prod.yaml", "applications/prod/t/a.yaml")
 	testRegDirLeftOut(t, files, newcomer, `environment "prod" is already declared by environments/prod.yaml`)
 	leftOut := func() {
 		t.Helper()
@@ -186,8 +186,8 @@ func TestRegDirReadsEnvironmentIncumbentStays(t *testing.T) {
 	if got := h.changed.take(); !slices.Contains(got, "prod") {
 		t.Errorf("Changed(%q), want prod", got)
 	}
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"cluster/prod", "t/a"}) {
-		t.Errorf("View(prod) sources = %q, want the newcomer's cluster/prod and t/a", got)
+	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"cluster/prod", "prod/t/a"}) {
+		t.Errorf("View(prod) sources = %q, want the newcomer's cluster/prod and prod/t/a", got)
 	}
 }
 
@@ -202,22 +202,22 @@ func TestRegDirReadsApplicationIncumbentStays(t *testing.T) {
 	testRegDirPut(t, h, newcomer, testRegDirApp("t", "a", "prod", "moved", "a"))
 	r.tick(t)
 	testReadsUnchanged(t, h)
-	if got := h.source(t, "prod", "t/a").Source.Git.Path; got != "a" {
-		t.Errorf("t/a path = %q, want the incumbent's a", got)
+	if got := h.source(t, "prod", "prod/t/a").Source.Git.Path; got != "a" {
+		t.Errorf("prod/t/a path = %q, want the incumbent's a", got)
 	}
-	testRegDirLeftOut(t, h.r.RegistrationFiles(), newcomer, `source ID "t/a" is already used by applications/t/a.yaml`)
+	testRegDirLeftOut(t, h.r.RegistrationFiles(), newcomer, `source ID "prod/t/a" is already used by applications/prod/t/a.yaml`)
 
-	testRegDirRemove(t, h, "applications/t/a.yaml")
+	testRegDirRemove(t, h, "applications/prod/t/a.yaml")
 	r.tick(t)
 	w := h.git.nextWatch(t)
-	if len(w.sources) != 1 || w.sources[0].ID != "t/a" || w.sources[0].Git.Path != "moved" {
-		t.Errorf("git list = %+v, want t/a at moved", w.sources)
+	if len(w.sources) != 1 || w.sources[0].ID != "prod/t/a" || w.sources[0].Git.Path != "moved" {
+		t.Errorf("git list = %+v, want prod/t/a at moved", w.sources)
 	}
 	if f := testRegDirReadsFile(t, h, newcomer); !f.InForce() {
 		t.Errorf("%s = %+v, want in force", newcomer, f)
 	}
-	if got := h.source(t, "prod", "t/a").Source.Git.Path; got != "moved" {
-		t.Errorf("t/a path = %q, want moved", got)
+	if got := h.source(t, "prod", "prod/t/a").Source.Git.Path; got != "moved" {
+		t.Errorf("prod/t/a path = %q, want moved", got)
 	}
 }
 
@@ -238,17 +238,17 @@ func TestRegDirReadsEnvironmentRemovedAndRestored(t *testing.T) {
 	if got := h.changed.take(); !slices.Contains(got, "dev") {
 		t.Errorf("Changed(%q), want dev", got)
 	}
-	testRegDirLeftOut(t, h.r.RegistrationFiles(), "applications/t/d.yaml", `environment "dev" is not in force`)
+	testRegDirLeftOut(t, h.r.RegistrationFiles(), "applications/dev/t/d.yaml", `environment "dev" is not in force`)
 
 	testRegDirPut(t, h, env, content)
 	r.tick(t)
 	if got := h.r.Environments(); !slices.Equal(got, []string{"dev", "prod"}) {
 		t.Errorf("Environments() = %q, want dev and prod", got)
 	}
-	if got := testReadsViewIDs(h.view(t, "dev")); !slices.Equal(got, []model.SourceID{"t/d"}) {
-		t.Errorf("View(dev) sources = %q, want t/d", got)
+	if got := testReadsViewIDs(h.view(t, "dev")); !slices.Equal(got, []model.SourceID{"dev/t/d"}) {
+		t.Errorf("View(dev) sources = %q, want dev/t/d", got)
 	}
-	testRegDirInForce(t, h.r.RegistrationFiles(), env, "applications/t/d.yaml")
+	testRegDirInForce(t, h.r.RegistrationFiles(), env, "applications/dev/t/d.yaml")
 }
 
 func TestRegDirReadsEnvironmentEditedToInvalid(t *testing.T) {
@@ -266,7 +266,7 @@ func TestRegDirReadsEnvironmentEditedToInvalid(t *testing.T) {
 	if f := testRegDirFile(t, files, "environments/prod.yaml"); f.Refused == "" || !f.InForce() {
 		t.Errorf("environments/prod.yaml = %+v, want refused and still in force", f)
 	}
-	testRegDirInForce(t, files, "applications/t/a.yaml")
+	testRegDirInForce(t, files, "applications/prod/t/a.yaml")
 }
 
 func TestRegDirReadsApplicationRemoved(t *testing.T) {
@@ -274,12 +274,12 @@ func TestRegDirReadsApplicationRemoved(t *testing.T) {
 	h.start(t)
 	r := testReadsReload(t, h)
 
-	testRegDirRemove(t, h, "applications/t/b.yaml")
+	testRegDirRemove(t, h, "applications/prod/t/b.yaml")
 	r.tick(t)
-	if got := h.git.nextWatch(t).ids(); !slices.Equal(got, []model.SourceID{"t/a"}) {
-		t.Errorf("git list = %q, want t/a", got)
+	if got := h.git.nextWatch(t).ids(); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
+		t.Errorf("git list = %q, want prod/t/a", got)
 	}
-	if got := testRegDirPaths(h.r.RegistrationFiles()); slices.Contains(got, "applications/t/b.yaml") {
+	if got := testRegDirPaths(h.r.RegistrationFiles()); slices.Contains(got, "applications/prod/t/b.yaml") {
 		t.Errorf("files = %q still list the removed file", got)
 	}
 }
@@ -334,7 +334,7 @@ func TestRegDirReadsFilesSortedAndCopied(t *testing.T) {
 	h.open(t)
 
 	first := h.r.RegistrationFiles()
-	want := []string{"Z/bad.yaml", "applications/t/a.yaml", "applications/t/d.yaml", "environments/dev.yaml", "environments/prod.yaml"}
+	want := []string{"Z/bad.yaml", "applications/dev/t/d.yaml", "applications/prod/t/a.yaml", "environments/dev.yaml", "environments/prod.yaml"}
 	if got := testRegDirPaths(first); !slices.Equal(got, want) {
 		t.Fatalf("paths = %q, want %q", got, want)
 	}
@@ -389,7 +389,7 @@ func testRegDirLinkTo(t *testing.T, target, full string) {
 }
 
 // testRegDirStillDangling requires a.yaml to be listed refused, never valid, with
-// n refusals logged and prod with t/a alone still in force.
+// n refusals logged and prod with prod/t/a alone still in force.
 func testRegDirStillDangling(t *testing.T, h *testReadsHarness, n int) {
 	t.Helper()
 	full := filepath.Join(h.path, "a.yaml")
@@ -534,8 +534,8 @@ func testRegDirIdenticalTakeover(t *testing.T, h *testReadsHarness, incumbent, n
 	if got := h.r.Environments(); !slices.Equal(got, []string{"prod"}) {
 		t.Errorf("Environments() = %q, want prod", got)
 	}
-	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"t/a"}) {
-		t.Errorf("View sources = %q, want t/a", got)
+	if got := testReadsViewIDs(h.view(t, "prod")); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
+		t.Errorf("View sources = %q, want prod/t/a", got)
 	}
 }
 
@@ -550,11 +550,11 @@ func TestReadsReloadIdenticalEnvironmentTakesOver(t *testing.T) {
 
 func TestReadsReloadIdenticalApplicationTakesOver(t *testing.T) {
 	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
-	testRegDirIdenticalTakeover(t, h, "applications/t/a.yaml", "applications/t/b.yaml", `source ID "t/a" is already used by`)
+	testRegDirIdenticalTakeover(t, h, "applications/prod/t/a.yaml", "applications/prod/t/b.yaml", `source ID "prod/t/a" is already used by`)
 }
 
 // testRegDirGoneQuietly requires rel to be gone from RegistrationFiles after
-// one tick, with prod and t/a alone still in force, no Changed, no Watch and
+// one tick, with prod and prod/t/a alone still in force, no Changed, no Watch and
 // no "registrations reloaded".
 func testRegDirGoneQuietly(t *testing.T, h *testReadsHarness, rel string) {
 	t.Helper()
@@ -562,7 +562,7 @@ func testRegDirGoneQuietly(t *testing.T, h *testReadsHarness, rel string) {
 		t.Errorf("%s = %+v is still listed one tick after its deletion", rel, f)
 	}
 	testReadsUnchanged(t, h)
-	testRegDirInForce(t, h.r.RegistrationFiles(), "environments/prod.yaml", "applications/t/a.yaml")
+	testRegDirInForce(t, h.r.RegistrationFiles(), "environments/prod.yaml", "applications/prod/t/a.yaml")
 	if got := h.logs.named("registrations reloaded"); len(got) != 0 {
 		t.Errorf("reload logged for the deletion of %s: %v", rel, got)
 	}

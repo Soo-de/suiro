@@ -139,12 +139,13 @@ func testDirTwoApps(t *testing.T) (folder, registrations string, b model.Bundle)
 		testDirApp{team: "payments", name: "api", path: "api/", namespace: "payments"},
 		testDirApp{team: "shop", name: "front", path: "front/", namespace: "shop"})
 	b = testutil.NewBundle("lab").
-		Git(testutil.Snapshot(t, model.ReadKey{Source: "payments/api"}, "api/api.yaml", testAPIManifests), "payments").
-		Git(testutil.Snapshot(t, model.ReadKey{Source: "shop/front"}, "front/front.yaml", testFrontManifests), "shop").
+		Git(testutil.Snapshot(t, model.ReadKey{Source: "lab/payments/api"}, "api/api.yaml", testAPIManifests), "payments").
+		Git(testutil.Snapshot(t, model.ReadKey{Source: "lab/shop/front"}, "front/front.yaml", testFrontManifests), "shop").
 		Build(t)
 	for i, path := range []string{"api", "front"} {
 		b.Sources[i].Git.RepoURL = testDirRepo
 		b.Sources[i].Git.Path = path
+		b.Sources[i].Owner = []model.Owner{{Team: "payments", Application: "api"}, {Team: "shop", Application: "front"}}[i]
 	}
 	return folder, registrations, b
 }
@@ -264,8 +265,8 @@ func TestDirReadsOnlyTheNamedEnvironment(t *testing.T) {
 		source   model.SourceID
 		endpoint model.EndpointKey
 	}{
-		"prod": {"t/live", "k8s:apps/Deployment/prod/live"},
-		"test": {"t/trial", "k8s:apps/Deployment/test/trial"},
+		"prod": {"prod/t/live", "k8s:apps/Deployment/prod/live"},
+		"test": {"test/t/trial", "k8s:apps/Deployment/test/trial"},
 	} {
 		t.Run(env, func(t *testing.T) {
 			a, _ := testDirAnalysis(t, ExitOK, folder, registrations, "--environment", env)
@@ -291,7 +292,7 @@ func TestDirOneRepositoryInDifferentSpellings(t *testing.T) {
 		testDirApp{team: "t", name: "a", path: "a", namespace: "one", repo: "https://github.com/acme/shop"},
 		testDirApp{team: "t", name: "b", path: "b", namespace: "two", repo: "https://GitHub.com/Acme/Shop.git"})
 	a, _ := testDirAnalysis(t, ExitOK, folder, registrations)
-	if got := testDirInputs(a); !slices.Equal(got, []model.SourceID{"t/a", "t/b"}) {
+	if got := testDirInputs(a); !slices.Equal(got, []model.SourceID{"lab/t/a", "lab/t/b"}) {
 		t.Errorf("inputs %v", got)
 	}
 }
@@ -334,7 +335,7 @@ func TestDirLeavesAWSAndClusterUnread(t *testing.T) {
 	if !slices.Contains(strings.Split(r.stderr, "\n"), notice) {
 		t.Errorf("stderr %q lacks the line %q", r.stderr, notice)
 	}
-	if got := testDirInputs(a); !slices.Equal(got, []model.SourceID{"payments/api", "shop/front"}) {
+	if got := testDirInputs(a); !slices.Equal(got, []model.SourceID{"lab/payments/api", "lab/shop/front"}) {
 		t.Errorf("inputs %v, want the git sources", got)
 	}
 	if a.Status != model.AnalysisDone || len(testDirEndpoints(a)) != 3 {
@@ -364,7 +365,7 @@ func TestDirUnusableReadIsPartial(t *testing.T) {
 				t.Errorf("status %s, want partial", a.Status)
 			}
 			if !slices.ContainsFunc(a.Problems, func(p model.Problem) bool {
-				return p.Reason == tc.reason && p.Subject == "t/bad"
+				return p.Reason == tc.reason && p.Subject == "lab/t/bad"
 			}) {
 				t.Errorf("problems %+v lack %s of t/bad", a.Problems, tc.reason)
 			}
@@ -393,7 +394,7 @@ func TestDirOverlapIsAWarning(t *testing.T) {
 			subjects = append(subjects, p.Subject)
 		}
 	}
-	if !slices.Equal(subjects, []string{"t/a", "t/b"}) {
+	if !slices.Equal(subjects, []string{"lab/t/a", "lab/t/b"}) {
 		t.Errorf("registration-overlap subjects %v in %+v", subjects, a.Problems)
 	}
 }
@@ -506,7 +507,7 @@ func TestDirNestedRepositoryIsPartial(t *testing.T) {
 				t.Errorf("status %s, want partial", a.Status)
 			}
 			if !slices.ContainsFunc(a.Problems, func(p model.Problem) bool {
-				return p.Reason == model.ReasonSubmoduleUnread && p.Subject == "t/api"
+				return p.Reason == model.ReasonSubmoduleUnread && p.Subject == "lab/t/api"
 			}) {
 				t.Errorf("problems %+v lack submodule-unread of t/api", a.Problems)
 			}

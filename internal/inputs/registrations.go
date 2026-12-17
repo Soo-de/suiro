@@ -29,7 +29,7 @@ type environment struct {
 }
 
 func applicationID(a model.ApplicationSpec) model.SourceID {
-	return model.SourceID(a.Team + "/" + a.Name)
+	return model.ApplicationSourceID(a.Environment, a.Team, a.Name)
 }
 
 func awsID(environment string) model.SourceID {

@@ -499,15 +499,15 @@ func gateOrigin(object model.ObjectKey, direction string, source model.SourceID,
 // examples, sorted by ID. See model.PathDetail.GateOrigins.
 func noteGateOrigins() map[model.Verdict][]model.GateOrigin {
 	service := gateOrigin("k8s:core/Service/data/postgres", "",
-		"data/orders-db", "deploy/orders-db/service.yaml")
+		"lab/data/orders-db", "deploy/orders-db/service.yaml")
 	postgres := gateOrigin("k8s:networking.k8s.io/NetworkPolicy/data/postgres", "ingress",
-		"data/orders-db", "deploy/orders-db/netpol-postgres.yaml")
+		"lab/data/orders-db", "deploy/orders-db/netpol-postgres.yaml")
 	apiPolicy := gateOrigin("k8s:networking.k8s.io/NetworkPolicy/shop/api", "egress",
-		"shop/storefront", "deploy/storefront/netpol-api.yaml")
+		"lab/shop/storefront", "deploy/storefront/netpol-api.yaml")
 	deny := gateOrigin("k8s:networking.k8s.io/NetworkPolicy/shop/default-deny", "egress",
-		"shop/storefront", "deploy/storefront/netpol-default-deny.yaml")
+		"lab/shop/storefront", "deploy/storefront/netpol-default-deny.yaml")
 	web := gateOrigin("k8s:networking.k8s.io/NetworkPolicy/shop/web", "egress",
-		"shop/storefront", "deploy/storefront/netpol-web.yaml")
+		"lab/shop/storefront", "deploy/storefront/netpol-web.yaml")
 	return map[model.Verdict][]model.GateOrigin{
 		model.Allow:   {service, postgres, apiPolicy, deny},
 		model.Deny:    {service, postgres, deny, web},

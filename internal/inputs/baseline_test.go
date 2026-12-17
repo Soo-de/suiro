@@ -124,12 +124,12 @@ func TestServiceBundleFromTheView(t *testing.T) {
 	yaml := testRegistrations([]string{"prod"}, testLoopSameApp("a"), testLoopSameApp("b"),
 		fakeApp("c", "prod"))
 	lr, w := testLoopStart(t, yaml)
-	a, b := fakeSnapshot(t, "t/a", "shared"), fakeSnapshot(t, "t/b", "shared")
+	a, b := fakeSnapshot(t, "prod/t/a", "shared"), fakeSnapshot(t, "prod/t/b", "shared")
 	lr.publish(t, w, a, 1)
 	lr.propagate()
 	lr.publish(t, w, b, 1)
 	lr.propagate()
-	w.emit(t, fakeError("t/c", model.SourceReadError, model.ReasonSourcePathMissing, "path missing"))
+	w.emit(t, fakeError("prod/t/c", model.SourceReadError, model.ReasonSourcePathMissing, "path missing"))
 	lr.propagate()
 	lr.h.clock.next(t, inputs.FirstBaselineWait)
 
@@ -149,8 +149,8 @@ func TestServiceBundleFromTheView(t *testing.T) {
 	if got.Kind != model.AnalysisBaseline || got.Environment != "prod" {
 		t.Errorf("Kind, Environment = %q, %q", got.Kind, got.Environment)
 	}
-	if got := testLoopReasons(got, "t/c"); !slices.Contains(got, model.ReasonSourceUnread) {
-		t.Errorf("problems of t/c = %v, want source-unread", got)
+	if got := testLoopReasons(got, "prod/t/c"); !slices.Contains(got, model.ReasonSourceUnread) {
+		t.Errorf("problems of prod/t/c = %v, want source-unread", got)
 	}
 	overlaps := 0
 	for _, p := range got.Problems {
@@ -178,7 +178,7 @@ func TestServiceBundleProfile(t *testing.T) {
 		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) {
 			c.Profiles = map[string]model.ClusterProfile{"prod": testLoopUnsorted()}
 		})
-		lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
 		got := lr.untilAnalysis(t)
 		if !reflect.DeepEqual(got.Profile, testLoopSorted()) {
@@ -193,7 +193,7 @@ func TestServiceBundleProfile(t *testing.T) {
 			c.Profiles = map[string]model.ClusterProfile{"prod": {CNI: "from-map"}}
 			c.ProfileStore = fakeProfileStore{profiles: map[string]model.ClusterProfile{"prod": stored}}
 		})
-		lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
 		got := lr.untilAnalysis(t)
 		want := testLoopSorted()
@@ -210,7 +210,7 @@ func TestServiceBundleProfile(t *testing.T) {
 		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) { c.Profiles = profiles })
 		profiles["prod"] = model.ClusterProfile{CNI: "changed"}
 		profiles["dev"] = model.ClusterProfile{CNI: "other"}
-		lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
 		got := lr.untilAnalysis(t)
 		if !reflect.DeepEqual(got.Profile, testLoopSorted()) {
@@ -219,7 +219,7 @@ func TestServiceBundleProfile(t *testing.T) {
 	})
 	t.Run("no profile at all", func(t *testing.T) {
 		lr, w := testLoopStart(t, testLoopTwoSources())
-		lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
 		got := lr.untilAnalysis(t)
 		if !reflect.DeepEqual(got.Profile, model.ClusterProfile{}) {
@@ -233,7 +233,7 @@ func TestServiceBundleRules(t *testing.T) {
 		rs := model.RuleSet{Version: 7}
 		rules := &fakeRuleStore{get: func(int64) (model.RuleSet, error) { return rs, nil }}
 		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) { c.RuleStore = rules })
-		lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
 		got := lr.untilAnalysis(t)
 		saved := lr.awaitSave(t)
@@ -249,7 +249,7 @@ func TestServiceBundleRules(t *testing.T) {
 	})
 	t.Run("no rule store", func(t *testing.T) {
 		lr, w := testLoopStart(t, testLoopTwoSources())
-		lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
 		got := lr.untilAnalysis(t)
 		if !reflect.DeepEqual(got.Rules, model.RuleSet{}) {
@@ -260,7 +260,7 @@ func TestServiceBundleRules(t *testing.T) {
 
 func TestServiceBundleBeforeIsTheBaselineInForce(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	first := lr.firstBaseline(t)
 	lr.quiesce(t)
@@ -271,7 +271,7 @@ func TestServiceBundleBeforeIsTheBaselineInForce(t *testing.T) {
 		t.Errorf("first baseline's Base = %d, want 0", first.Base)
 	}
 
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "other"), 2)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "other"), 2)
 	lr.propagate()
 	second := lr.untilAnalysis(t)
 	saved := lr.awaitSave(t)
@@ -285,7 +285,7 @@ func TestServiceBundleBeforeIsTheBaselineInForce(t *testing.T) {
 
 func TestServiceBundleHeldReadMissingFromTheStore(t *testing.T) {
 	lr, w, rs := testLoopStartReads(t, testLoopTwoSources())
-	a, b := fakeSnapshot(t, "t/a", "x"), fakeSnapshot(t, "t/b", "x")
+	a, b := fakeSnapshot(t, "prod/t/a", "x"), fakeSnapshot(t, "prod/t/b", "x")
 	lr.publish(t, w, a, 1)
 	lr.propagate()
 	lr.publish(t, w, b, 1)
@@ -293,16 +293,16 @@ func TestServiceBundleHeldReadMissingFromTheStore(t *testing.T) {
 	rs.setMissing(a.Digest)
 
 	got := lr.untilAnalysis(t)
-	if len(got.Snapshots) != 1 || got.Snapshots[0].Key.Source != "t/b" {
-		t.Errorf("Snapshots = %v, want only t/b's", got.Snapshots)
+	if len(got.Snapshots) != 1 || got.Snapshots[0].Key.Source != "prod/t/b" {
+		t.Errorf("Snapshots = %v, want only prod/t/b's", got.Snapshots)
 	}
-	if reasons := testLoopReasons(got, "t/a"); !slices.Contains(reasons, model.ReasonSourceUnread) {
-		t.Errorf("problems of t/a = %v, want source-unread", reasons)
+	if reasons := testLoopReasons(got, "prod/t/a"); !slices.Contains(reasons, model.ReasonSourceUnread) {
+		t.Errorf("problems of prod/t/a = %v, want source-unread", reasons)
 	}
 	logged := fakeAwaitLog(t, lr.logs, "held read missing from the store", 1)[0]
 	if logged.level != slog.LevelWarn || logged.attrs["environment"] != "prod" ||
-		logged.attrs["source"] != "t/a" || logged.attrs["digest"] != string(a.Digest) {
-		t.Errorf("record = %v, want a Warn naming prod, t/a and its digest", logged)
+		logged.attrs["source"] != "prod/t/a" || logged.attrs["digest"] != string(a.Digest) {
+		t.Errorf("record = %v, want a Warn naming prod, prod/t/a and its digest", logged)
 	}
 }
 
@@ -324,7 +324,7 @@ func TestServiceBundleStoreErrorsPostponeTheRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			lr, w, rs := testLoopStartReads(t, testLoopTwoSources())
 			r := &fakeLoopRetry{lr: lr, reads: rs}
-			lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+			lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 			lr.propagate()
 			tt.fail(r, boom)
 
@@ -353,7 +353,7 @@ type fakeLoopRetry struct {
 
 func TestServiceSkipWhenOnlyAProblemMessageChanges(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	a, b := fakeSnapshot(t, "t/a", "x"), fakeSnapshot(t, "t/b", "x")
+	a, b := fakeSnapshot(t, "prod/t/a", "x"), fakeSnapshot(t, "prod/t/b", "x")
 	lr.publish(t, w, a, 1)
 	lr.propagate()
 	lr.publish(t, w, b, 1)
@@ -362,13 +362,13 @@ func TestServiceSkipWhenOnlyAProblemMessageChanges(t *testing.T) {
 	lr.quiesce(t)
 
 	// A failed attempt over the held read adds a source-stale problem.
-	w.emit(t, fakeError("t/a", model.SourceReadError, "throttled-x", "slow down", fakeTarget(a.Digest, 1)))
+	w.emit(t, fakeError("prod/t/a", model.SourceReadError, "throttled-x", "slow down", fakeTarget(a.Digest, 1)))
 	lr.propagate()
 	lr.untilAnalysis(t)
 	lr.awaitSave(t)
 	lr.quiesce(t)
 
-	w.emit(t, fakeError("t/a", model.SourceReadError, "throttled-x", "slow down much more", fakeTarget(a.Digest, 1)))
+	w.emit(t, fakeError("prod/t/a", model.SourceReadError, "throttled-x", "slow down much more", fakeTarget(a.Digest, 1)))
 	lr.propagate()
 	testLoopFireUntilLog(t, lr, "baseline unchanged", 1)
 	got := lr.logs.named("baseline unchanged")[0]
@@ -385,12 +385,12 @@ func TestServiceSkipWhenOnlyAProblemMessageChanges(t *testing.T) {
 
 func TestServiceSkipNotWhenADigestChanges(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	lr.firstBaseline(t)
 	lr.quiesce(t)
 
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "z"), 2)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/b", "z"), 2)
 	lr.propagate()
 	lr.untilAnalysis(t)
 	lr.awaitSave(t)
@@ -417,7 +417,7 @@ func TestServiceFailedRecordOnAnalyzerError(t *testing.T) {
 		c.RuleStore = &fakeRuleStore{get: func(int64) (model.RuleSet, error) { return model.RuleSet{Version: 5}, nil }}
 	})
 	lr.an.failWith(boom)
-	lr.publishAll(t, w, 1, "shared", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "shared", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	bundle := lr.untilAnalysis(t)
 	rec := lr.awaitSave(t)
@@ -491,7 +491,7 @@ func TestServiceFailedRecordOnAnalyzerError(t *testing.T) {
 func TestServiceFailedRecordWithoutProblemsHasNilProblems(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	lr.an.failWith(errors.New("analyzer exploded"))
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	bundle := lr.untilAnalysis(t)
 	a := lr.awaitSave(t).analysis
@@ -507,7 +507,7 @@ func TestServiceFailedRecordOnTimeout(t *testing.T) {
 	const timeout = 20 * time.Millisecond
 	lr, w := testLoopStart(t, testLoopFailedFixture(), func(c *inputs.Config) { c.AnalysisTimeout = timeout })
 	lr.an.blockUntilCtxDone()
-	lr.publishAll(t, w, 1, "shared", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "shared", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	bundle := lr.untilAnalysis(t)
 	a := lr.awaitSave(t).analysis
@@ -543,7 +543,7 @@ func TestServiceFailedRecordOnTimeout(t *testing.T) {
 
 func TestServiceFailedRecordNeverCausesASkip(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	a, b := fakeSnapshot(t, "t/a", "x"), fakeSnapshot(t, "t/b", "x")
+	a, b := fakeSnapshot(t, "prod/t/a", "x"), fakeSnapshot(t, "prod/t/b", "x")
 	lr.publish(t, w, a, 1)
 	lr.propagate()
 	lr.publish(t, w, b, 1)
@@ -553,7 +553,7 @@ func TestServiceFailedRecordNeverCausesASkip(t *testing.T) {
 
 	// A stale read makes a new Bundle, and its analysis fails.
 	lr.an.failWith(errors.New("analyzer exploded"))
-	w.emit(t, fakeError("t/a", model.SourceReadError, "throttled-x", "slow down", fakeTarget(a.Digest, 1)))
+	w.emit(t, fakeError("prod/t/a", model.SourceReadError, "throttled-x", "slow down", fakeTarget(a.Digest, 1)))
 	lr.propagate()
 	lr.untilAnalysis(t)
 	failed := lr.awaitSave(t).analysis
@@ -565,7 +565,7 @@ func TestServiceFailedRecordNeverCausesASkip(t *testing.T) {
 	// Another message, the same fingerprint as the failed record: analyzed
 	// again, since only the baseline in force counts.
 	lr.an.failWith(nil)
-	w.emit(t, fakeError("t/a", model.SourceReadError, "throttled-x", "slow down again", fakeTarget(a.Digest, 1)))
+	w.emit(t, fakeError("prod/t/a", model.SourceReadError, "throttled-x", "slow down again", fakeTarget(a.Digest, 1)))
 	lr.propagate()
 	lr.untilAnalysis(t)
 	again := lr.awaitSave(t).analysis
@@ -580,7 +580,7 @@ func TestServiceFailedRecordNeverCausesASkip(t *testing.T) {
 
 func TestServiceSkipWhenInputsRevertAfterAFailure(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	a, b := fakeSnapshot(t, "t/a", "x"), fakeSnapshot(t, "t/b", "x")
+	a, b := fakeSnapshot(t, "prod/t/a", "x"), fakeSnapshot(t, "prod/t/b", "x")
 	lr.publish(t, w, a, 1)
 	lr.propagate()
 	lr.publish(t, w, b, 1)
@@ -589,7 +589,7 @@ func TestServiceSkipWhenInputsRevertAfterAFailure(t *testing.T) {
 	lr.quiesce(t)
 
 	lr.an.failWith(errors.New("analyzer exploded"))
-	w.emit(t, fakeError("t/a", model.SourceReadError, "throttled-x", "slow down", fakeTarget(a.Digest, 1)))
+	w.emit(t, fakeError("prod/t/a", model.SourceReadError, "throttled-x", "slow down", fakeTarget(a.Digest, 1)))
 	lr.propagate()
 	lr.untilAnalysis(t)
 	lr.awaitSave(t)
@@ -597,7 +597,7 @@ func TestServiceSkipWhenInputsRevertAfterAFailure(t *testing.T) {
 
 	// The status clears: the inputs are the baseline in force again.
 	lr.an.failWith(nil)
-	w.emit(t, fakeStatus("t/a", model.SourceConnected, fakeTarget(a.Digest, 1)))
+	w.emit(t, fakeStatus("prod/t/a", model.SourceConnected, fakeTarget(a.Digest, 1)))
 	lr.propagate()
 	testLoopFireUntilLog(t, lr, "baseline unchanged", 1)
 	if n := lr.an.callCount(); n != 2 {
@@ -613,7 +613,7 @@ func TestServiceFailedLimitsDifferSavesNothing(t *testing.T) {
 	other := testServiceLimits
 	other.Evaluations++
 	lr.an.returnLimits(other)
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	lr.untilAnalysis(t)
 	logged := fakeAwaitLog(t, lr.logs, "analyzer limits differ from Config.Limits", 1)[0]
@@ -630,7 +630,7 @@ func TestServiceFailedLimitsDifferSavesNothing(t *testing.T) {
 func TestServiceSaveErrorIsLoggedAndNotRetried(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	lr.st.setSaveErr(errors.New("database is gone"))
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	lr.untilAnalysis(t)
 	rec := lr.awaitSave(t)
@@ -654,16 +654,16 @@ func TestServiceSaveErrorIsLoggedAndNotRetried(t *testing.T) {
 
 func TestServiceSkipAgainstAPartialBaseline(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
-	lr.publish(t, w, fakeSnapshot(t, "t/a", "x"), 1)
-	w.emit(t, fakeError("t/b", model.SourceReadError, "throttled-x", "slow down"))
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/a", "x"), 1)
+	w.emit(t, fakeError("prod/t/b", model.SourceReadError, "throttled-x", "slow down"))
 	lr.propagate()
 	first := lr.firstBaseline(t)
 	if first.Status != model.AnalysisPartial {
-		t.Fatalf("first baseline's Status = %q, want partial (t/b is unread)", first.Status)
+		t.Fatalf("first baseline's Status = %q, want partial (prod/t/b is unread)", first.Status)
 	}
 	lr.quiesce(t)
 
-	w.emit(t, fakeError("t/b", model.SourceReadError, "throttled-x", "slow down much more"))
+	w.emit(t, fakeError("prod/t/b", model.SourceReadError, "throttled-x", "slow down much more"))
 	lr.propagate()
 	testLoopFireUntilLog(t, lr, "baseline unchanged", 1)
 	if n := lr.an.callCount(); n != 1 {
@@ -707,7 +707,7 @@ func TestServiceAssembleErrorIsLoggedAndNotRetried(t *testing.T) {
 	rs := &fakeLoopCorrupt{ReadStore: h.reads}
 	lr := h.startLoop(t, func(c *inputs.Config) { c.ReadStore = rs })
 	w := h.git.nextWatch(t)
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	rs.set(true)
 
@@ -733,7 +733,7 @@ func TestServiceAssembleErrorIsLoggedAndNotRetried(t *testing.T) {
 
 	// The next change retries.
 	rs.set(false)
-	lr.publish(t, w, fakeSnapshot(t, "t/b", "other"), 2)
+	lr.publish(t, w, fakeSnapshot(t, "prod/t/b", "other"), 2)
 	lr.propagate()
 	lr.untilAnalysis(t)
 	lr.awaitSave(t)
@@ -743,7 +743,7 @@ func TestServiceFailedRecordWithoutSnapshotsHasEmptyInputs(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	lr.an.failWith(errors.New("analyzer exploded"))
 	fbw := lr.h.clock.next(t, inputs.FirstBaselineWait)
-	quiet := lr.nudge(t, w, "t/a", 0)
+	quiet := lr.nudge(t, w, "prod/t/a", 0)
 	fbw.fire()
 	quiet.fire()
 
@@ -767,7 +767,7 @@ func TestServiceFailedRecordSaveErrorIsLogged(t *testing.T) {
 	lr, w := testLoopStart(t, testLoopTwoSources())
 	lr.an.failWith(errors.New("analyzer exploded"))
 	lr.st.setSaveErr(errors.New("database is gone"))
-	lr.publishAll(t, w, 1, "x", "t/a", "t/b")
+	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	lr.untilAnalysis(t)
 	rec := lr.awaitSave(t)

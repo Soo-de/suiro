@@ -19,6 +19,9 @@ type judge struct {
 	endpoints []model.Endpoint
 	// registered is the registered namespace of each git source.
 	registered map[model.SourceID]string
+	// applications is the owner of each git source as "<team>/<name>". The
+	// sources are those of one environment, so a name picks one of them.
+	applications map[model.SourceID]string
 	// paths are the paths of each computed pair, in path order.
 	paths map[pairKey][]model.Path
 	// before is nil unless the analysis compares a Before.
@@ -96,13 +99,15 @@ func (p *prepared) findings(
 
 func newJudge(sources []model.Source, endpoints []model.Endpoint, paths []model.Path) *judge {
 	j := &judge{
-		endpoints:  endpoints,
-		registered: map[model.SourceID]string{},
-		paths:      map[pairKey][]model.Path{},
+		endpoints:    endpoints,
+		registered:   map[model.SourceID]string{},
+		applications: map[model.SourceID]string{},
+		paths:        map[pairKey][]model.Path{},
 	}
 	for _, s := range sources {
 		if s.Kind == model.SourceGit && s.Git != nil {
 			j.registered[s.ID] = s.Git.Namespace
+			j.applications[s.ID] = s.Owner.Team + "/" + s.Owner.Application
 		}
 	}
 	// The paths of one pair are adjacent.
@@ -231,7 +236,8 @@ func (j *judge) forms(own model.SourceID, s model.EndpointSelector, destination 
 	add(s.Self, "self", func(e model.Endpoint) bool { return isWorkload(e) && e.Source == own })
 	add(s.Workload != "", "workload", j.ownWorkload(own, s.Workload, s.WorkloadKind))
 	add(s.Application != "", "application", func(e model.Endpoint) bool {
-		return isWorkload(e) && e.Source == model.SourceID(s.Application)
+		application, registered := j.applications[e.Source]
+		return registered && isWorkload(e) && application == s.Application
 	})
 	for i, namespace := range s.Namespaces {
 		add(true, indexed("namespaces", i), func(e model.Endpoint) bool {

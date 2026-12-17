@@ -43,23 +43,23 @@ func testRegDirSourceIDs(t *testing.T, r *inputs.Registrations, env string) []mo
 
 func TestRegDirDuplicateEnvironment(t *testing.T) {
 	r, files := testRegDirLoad(t, map[string]string{
-		"environments/prod.yaml":  testRegDirEnv("prod"),
-		"environments/prod2.yaml": testRegDirEnv("prod"),
-		"environments/dev.yaml":   testRegDirEnv("dev"),
-		"applications/t/a.yaml":   testRegDirApp("t", "a", "prod", "a", "a"),
-		"applications/t/d.yaml":   testRegDirApp("t", "d", "dev", "d", "d"),
+		"environments/prod.yaml":     testRegDirEnv("prod"),
+		"environments/prod2.yaml":    testRegDirEnv("prod"),
+		"environments/dev.yaml":      testRegDirEnv("dev"),
+		"applications/prod/t/a.yaml": testRegDirApp("t", "a", "prod", "a", "a"),
+		"applications/dev/t/d.yaml":  testRegDirApp("t", "d", "dev", "d", "d"),
 	})
 	testRegDirLeftOut(t, files, "environments/prod.yaml", `environment "prod"`, "environments/prod2.yaml")
 	testRegDirLeftOut(t, files, "environments/prod2.yaml", `environment "prod"`, "environments/prod.yaml")
-	testRegDirLeftOut(t, files, "applications/t/a.yaml", `environment "prod" is not in force`)
-	testRegDirInForce(t, files, "environments/dev.yaml", "applications/t/d.yaml")
+	testRegDirLeftOut(t, files, "applications/prod/t/a.yaml", `environment "prod" is not in force`)
+	testRegDirInForce(t, files, "environments/dev.yaml", "applications/dev/t/d.yaml")
 	if got := r.Environments(); !slices.Equal(got, []string{"dev"}) {
 		t.Errorf("Environments() = %q, want dev", got)
 	}
 	if _, err := r.Sources("prod", model.ClusterProfile{}); !errors.Is(err, inputs.ErrUnknownEnvironment) {
 		t.Errorf("Sources(prod) error = %v, want ErrUnknownEnvironment", err)
 	}
-	if got := testRegDirSourceIDs(t, r, "dev"); !slices.Equal(got, []model.SourceID{"t/d"}) {
+	if got := testRegDirSourceIDs(t, r, "dev"); !slices.Equal(got, []model.SourceID{"dev/t/d"}) {
 		t.Errorf("Sources(dev) = %q", got)
 	}
 }
@@ -69,22 +69,22 @@ func TestRegDirDuplicateApplication(t *testing.T) {
 		"environments/prod.yaml":     testRegDirEnv("prod"),
 		"applications/payments.yaml": testRegDirApp("payments", "api", "prod", "a", "a"),
 		"applications/other.yaml":    testRegDirApp("payments", "api", "prod", "b", "b"),
-		"applications/t/c.yaml":      testRegDirApp("t", "c", "prod", "c", "c"),
+		"applications/prod/t/c.yaml": testRegDirApp("t", "c", "prod", "c", "c"),
 	})
-	testRegDirLeftOut(t, files, "applications/payments.yaml", `source ID "payments/api" is also used by applications/other.yaml`)
-	testRegDirLeftOut(t, files, "applications/other.yaml", `source ID "payments/api" is also used by applications/payments.yaml`)
-	testRegDirInForce(t, files, "environments/prod.yaml", "applications/t/c.yaml")
-	if got := testRegDirSourceIDs(t, r, "prod"); !slices.Equal(got, []model.SourceID{"t/c"}) {
-		t.Errorf("Sources(prod) = %q, want t/c alone", got)
+	testRegDirLeftOut(t, files, "applications/payments.yaml", `source ID "prod/payments/api" is also used by applications/other.yaml`)
+	testRegDirLeftOut(t, files, "applications/other.yaml", `source ID "prod/payments/api" is also used by applications/payments.yaml`)
+	testRegDirInForce(t, files, "environments/prod.yaml", "applications/prod/t/c.yaml")
+	if got := testRegDirSourceIDs(t, r, "prod"); !slices.Equal(got, []model.SourceID{"prod/t/c"}) {
+		t.Errorf("Sources(prod) = %q, want prod/t/c alone", got)
 	}
 }
 
 func TestRegDirApplicationWithoutEnvironment(t *testing.T) {
 	r, files := testRegDirLoad(t, map[string]string{
-		"environments/prod.yaml": testRegDirEnv("prod"),
-		"applications/t/a.yaml":  testRegDirApp("t", "a", "nowhere", "a", "a"),
+		"environments/prod.yaml":     testRegDirEnv("prod"),
+		"applications/prod/t/a.yaml": testRegDirApp("t", "a", "nowhere", "a", "a"),
 	})
-	testRegDirLeftOut(t, files, "applications/t/a.yaml", `environment "nowhere" is not in force`)
+	testRegDirLeftOut(t, files, "applications/prod/t/a.yaml", `environment "nowhere" is not in force`)
 	if got := r.Environments(); !slices.Equal(got, []string{"prod"}) {
 		t.Errorf("Environments() = %q", got)
 	}
@@ -96,16 +96,16 @@ func TestRegDirApplicationWithoutEnvironment(t *testing.T) {
 func TestRegDirTwoClusters(t *testing.T) {
 	cluster := func(name string) string { return testRegDirEnv(name) + "cluster: {}\n" }
 	r, files := testRegDirLoad(t, map[string]string{
-		"environments/one.yaml": cluster("one"),
-		"environments/two.yaml": cluster("two"),
-		"environments/dev.yaml": testRegDirEnv("dev"),
-		"applications/t/a.yaml": testRegDirApp("t", "a", "one", "a", "a"),
-		"applications/t/b.yaml": testRegDirApp("t", "b", "two", "b", "b"),
+		"environments/one.yaml":      cluster("one"),
+		"environments/two.yaml":      cluster("two"),
+		"environments/dev.yaml":      testRegDirEnv("dev"),
+		"applications/prod/t/a.yaml": testRegDirApp("t", "a", "one", "a", "a"),
+		"applications/prod/t/b.yaml": testRegDirApp("t", "b", "two", "b", "b"),
 	})
 	testRegDirLeftOut(t, files, "environments/one.yaml", "cluster is also set by environments/two.yaml")
 	testRegDirLeftOut(t, files, "environments/two.yaml", "cluster is also set by environments/one.yaml")
-	testRegDirLeftOut(t, files, "applications/t/a.yaml", `environment "one" is not in force`)
-	testRegDirLeftOut(t, files, "applications/t/b.yaml", `environment "two" is not in force`)
+	testRegDirLeftOut(t, files, "applications/prod/t/a.yaml", `environment "one" is not in force`)
+	testRegDirLeftOut(t, files, "applications/prod/t/b.yaml", `environment "two" is not in force`)
 	if got := r.Environments(); !slices.Equal(got, []string{"dev"}) {
 		t.Errorf("Environments() = %q, want dev", got)
 	}
@@ -125,26 +125,26 @@ func TestRegDirOverlapAcrossFiles(t *testing.T) {
 	for name, apps := range cases {
 		t.Run(name, func(t *testing.T) {
 			r, files := testRegDirLoad(t, map[string]string{
-				"environments/prod.yaml": testRegDirEnv("prod"),
-				"applications/t/a.yaml":  apps[0],
-				"applications/t/b.yaml":  apps[1],
+				"environments/prod.yaml":     testRegDirEnv("prod"),
+				"applications/prod/t/a.yaml": apps[0],
+				"applications/prod/t/b.yaml": apps[1],
 			})
-			testRegDirInForce(t, files, "applications/t/a.yaml", "applications/t/b.yaml")
+			testRegDirInForce(t, files, "applications/prod/t/a.yaml", "applications/prod/t/b.yaml")
 			var subjects []string
 			for _, p := range r.Problems("prod") {
 				if p.Reason == model.ReasonRegistrationOverlap {
 					subjects = append(subjects, p.Subject)
 				}
 			}
-			if !slices.Equal(subjects, []string{"t/a", "t/b"}) {
-				t.Errorf("overlap subjects = %q, want t/a and t/b", subjects)
+			if !slices.Equal(subjects, []string{"prod/t/a", "prod/t/b"}) {
+				t.Errorf("overlap subjects = %q, want prod/t/a and prod/t/b", subjects)
 			}
 		})
 	}
 }
 
 func TestRegDirLeftOutRaisesNoOverlap(t *testing.T) {
-	// t/a and its duplicate are both out; t/c shares their namespace.
+	// prod/t/a and its duplicate are both out; prod/t/c shares their namespace.
 	r, files := testRegDirLoad(t, map[string]string{
 		"environments/prod.yaml": testRegDirEnv("prod"),
 		"a1.yaml":                testRegDirApp("t", "a", "prod", "a", "shared"),
@@ -168,7 +168,7 @@ func TestRegDirSameContentsOtherNames(t *testing.T) {
 		testRegDirApp("u", "d", "dev", "d", "d"),
 	}
 	layouts := [][]string{
-		{"environments/prod.yaml", "environments/dev.yaml", "applications/t/a.yaml", "applications/t/b.yaml", "applications/u/d.yaml"},
+		{"environments/prod.yaml", "environments/dev.yaml", "applications/prod/t/a.yaml", "applications/prod/t/b.yaml", "applications/u/d.yaml"},
 		{"z.yml", "y.yaml", "deep/x/1.yaml", "0.yaml", "m/n.yml"},
 	}
 	type view struct {

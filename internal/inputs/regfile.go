@@ -92,6 +92,9 @@ func joinBroken(broken []string) error {
 func checkEnvironment(e model.EnvironmentSpec) []string {
 	var c fieldCheck
 	c.name("name", e.Name)
+	if e.Name == "aws" || e.Name == "cluster" {
+		c.add("name %q is reserved for environment sources", e.Name)
+	}
 	return c.broken
 }
 
@@ -99,9 +102,6 @@ func checkApplication(a model.ApplicationSpec) []string {
 	var c fieldCheck
 	c.name("name", a.Name)
 	c.name("team", a.Team)
-	if a.Team == "aws" || a.Team == "cluster" {
-		c.add("team %q is reserved for environment sources", a.Team)
-	}
 	c.name("environment", a.Environment)
 	s := a.Source
 	if s.RepoURL == "" {

@@ -14,15 +14,15 @@ package model
 // YAML document of at most 1 MiB; apiVersion and kind as in the examples; no
 // field its kind does not have; team, name, environment, repoURL,
 // targetRevision, render and destination.namespace present; team, name and
-// environment names without "/"; team neither "aws" nor "cluster", the
-// source IDs of environments; helm set only with render helm; paths
+// environment names without "/"; an environment named neither "aws" nor
+// "cluster", which begin the source IDs of environments; helm set only with render helm; paths
 // relative, without ".."; repoURL an https repository URL (see
 // GitSource.RepoURL); render one of plain, kustomize and helm. An invalid
 // file affects only itself: its last valid version stays in force.
 //
 // Across files: environment names unique; at most one environment with
 // cluster set; every application's environment in force; "<team>/<name>"
-// unique. A conflict leaves out only the records involved, never a record
+// unique within its environment. A conflict leaves out only the records involved, never a record
 // in force for one that is new. Two applications on the same repoURL and
 // path, or the same namespace, are valid but raise
 // ReasonRegistrationOverlap.
@@ -64,7 +64,7 @@ type EnvironmentFile struct {
 //	destination: {namespace: payments}
 //
 // Its suggested path in the registrations folder is
-// applications/<team>/<name>.yaml.
+// applications/<environment>/<team>/<name>.yaml.
 type ApplicationFile struct {
 	APIVersion string `json:"apiVersion"`
 	Kind       string `json:"kind"`
@@ -88,7 +88,7 @@ type EnvironmentSpec struct {
 
 // ApplicationSpec registers one application: a repository path deployed to
 // one namespace, owned by one team. It becomes a Source with ID
-// "<team>/<name>" and owner {team, name}.
+// "<environment>/<team>/<name>" and owner {team, name}.
 type ApplicationSpec struct {
 	Name        string            `json:"name"`
 	Team        string            `json:"team"`

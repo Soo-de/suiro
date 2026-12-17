@@ -16,10 +16,10 @@ var (
 	testViewT2 = time.Date(2026, 3, 5, 6, 7, 8, 0, time.UTC)
 )
 
-// testViewSnapshot is a complete read of t/a with a commit and finish time.
+// testViewSnapshot is a complete read of prod/t/a with a commit and finish time.
 func testViewSnapshot(t *testing.T, ns, revision string, finished time.Time) model.Snapshot {
 	t.Helper()
-	s := fakeSnapshot(t, "t/a", ns)
+	s := fakeSnapshot(t, "prod/t/a", ns)
 	s.Revision, s.ReadFinishedAt = revision, finished
 	return s
 }
@@ -37,7 +37,7 @@ func TestViewStoredRead(t *testing.T) {
 	h.store.preload(t, snap)
 	h.open(t)
 
-	got := h.source(t, "prod", "t/a")
+	got := h.source(t, "prod", "prod/t/a")
 	if got.Digest != snap.Digest {
 		t.Errorf("Digest = %q, want %q", got.Digest, snap.Digest)
 	}
@@ -49,14 +49,14 @@ func TestViewStoredRead(t *testing.T) {
 
 func TestViewStatusFields(t *testing.T) {
 	h, w := testReadsUnread(t)
-	w.emit(t, fakeError("t/a", model.SourceAccessError, model.ReasonAccessDenied, "M"))
-	got := h.source(t, "prod", "t/a")
+	w.emit(t, fakeError("prod/t/a", model.SourceAccessError, model.ReasonAccessDenied, "M"))
+	got := h.source(t, "prod", "prod/t/a")
 	if got.State != model.SourceAccessError || got.Reason != model.ReasonAccessDenied || got.Message != "M" {
 		t.Errorf("view = %+v, want access-error, access-denied, M", got)
 	}
 
-	w.emit(t, fakeStatus("t/a", model.SourceConnected))
-	got = h.source(t, "prod", "t/a")
+	w.emit(t, fakeStatus("prod/t/a", model.SourceConnected))
+	got = h.source(t, "prod", "prod/t/a")
 	if got.State != model.SourceConnected || got.Reason != "" || got.Message != "" {
 		t.Errorf("view = %+v, want connected with Reason and Message cleared", got)
 	}
@@ -70,13 +70,13 @@ func TestViewAcceptedRead(t *testing.T) {
 	next := testViewSnapshot(t, "next", "R2", testViewT2)
 	h.git.serve(next)
 	w.emit(t, testReadsAnnounce(next.Digest, 1))
-	testViewWant(t, h.source(t, "prod", "t/a"), "R2", testViewT2)
+	testViewWant(t, h.source(t, "prod", "prod/t/a"), "R2", testViewT2)
 
 	// The same content announced from another commit moves nothing.
 	again := fakeTarget(next.Digest, 2)
 	again.Revision = "R3"
-	w.emit(t, fakeStatus("t/a", model.SourceConnected, again))
-	testViewWant(t, h.source(t, "prod", "t/a"), "R2", testViewT2)
+	w.emit(t, fakeStatus("prod/t/a", model.SourceConnected, again))
+	testViewWant(t, h.source(t, "prod", "prod/t/a"), "R2", testViewT2)
 }
 
 func TestViewRejectedRead(t *testing.T) {
@@ -89,7 +89,7 @@ func TestViewRejectedRead(t *testing.T) {
 	bad.Digest = "sha256:wrong"
 	h.git.serve(bad)
 	w.emit(t, testReadsAnnounce(announced, 1))
-	testViewWant(t, h.source(t, "prod", "t/a"), "R1", testViewT1)
+	testViewWant(t, h.source(t, "prod", "prod/t/a"), "R1", testViewT1)
 }
 
 func TestViewReloadRedefinesSource(t *testing.T) {
@@ -97,8 +97,8 @@ func TestViewReloadRedefinesSource(t *testing.T) {
 	h := testReadsSetup(t, yaml)
 	h.store.preload(t, testViewSnapshot(t, "a", "R1", testViewT1))
 	w := h.start(t)
-	w.emit(t, fakeError("t/a", model.SourceReadError, model.ReasonAccessDenied, "M"))
-	got := h.source(t, "prod", "t/a")
+	w.emit(t, fakeError("prod/t/a", model.SourceReadError, model.ReasonAccessDenied, "M"))
+	got := h.source(t, "prod", "prod/t/a")
 	testViewWant(t, got, "R1", testViewT1)
 
 	r := testReadsReload(t, h)
@@ -106,7 +106,7 @@ func TestViewReloadRedefinesSource(t *testing.T) {
 	r.write(t, testReplace(t, yaml, `path: "a"`, `path: "moved"`))
 	fakeAwait(t, w.ctx.Done(), "the replaced Watch to be cancelled")
 
-	got = h.source(t, "prod", "t/a")
+	got = h.source(t, "prod", "prod/t/a")
 	testViewWant(t, got, "", time.Time{})
 	if got.State != "" || got.Reason != "" || got.Message != "" {
 		t.Errorf("view = %+v, want no State, Reason, Message", got)

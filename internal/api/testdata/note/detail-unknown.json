@@ -87,7 +87,7 @@
             {
               "gate": "k8s:networking.k8s.io/NetworkPolicy/data/postgres#ingress",
               "origin": {
-                "source": "data/orders-db",
+                "source": "lab/data/orders-db",
                 "file": "deploy/orders-db/netpol-postgres.yaml",
                 "line": 22,
                 "locator": "spec.ingress[1].from[0]"

@@ -107,8 +107,8 @@ func testRebuildTwo(t *testing.T, mod func(*testRebuildCase)) (*testServiceHarne
 	t.Helper()
 	h := testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod")))
 	c := testRebuildCase{snaps: []model.Snapshot{
-		testRebuildRead(t, "t/a", nil, "a"),
-		testRebuildRead(t, "t/b", nil, "b"),
+		testRebuildRead(t, "prod/t/a", nil, "a"),
+		testRebuildRead(t, "prod/t/b", nil, "b"),
 	}}
 	if mod != nil {
 		mod(&c)
@@ -242,8 +242,8 @@ func TestRebuildOverlappingRegistrations(t *testing.T) {
 		t.Fatalf("the file raises %d overlap warnings, want 2 (one per application)", overlap)
 	}
 	r := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{
-		testRebuildRead(t, "t/a", nil, "shared"),
-		testRebuildRead(t, "t/b", nil, "shared"),
+		testRebuildRead(t, "prod/t/a", nil, "shared"),
+		testRebuildRead(t, "prod/t/b", nil, "shared"),
 	}})
 	if !slices.ContainsFunc(r.analysis.Problems, func(p model.Problem) bool { return p.Reason == model.ReasonRegistrationOverlap }) {
 		t.Fatalf("the stored analysis has no overlap problem: %+v", r.analysis.Problems)
@@ -255,12 +255,12 @@ func TestRebuildStaleMismatchedAndUnreadSources(t *testing.T) {
 	h := testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod"), fakeApp("c", "prod")))
 	r := testRebuildStore(t, h, testRebuildCase{
 		snaps: []model.Snapshot{
-			testRebuildRead(t, "t/a", nil, "a"),
-			testRebuildRead(t, "t/b", nil, "b"),
+			testRebuildRead(t, "prod/t/a", nil, "a"),
+			testRebuildRead(t, "prod/t/b", nil, "b"),
 		},
 		problems: []model.Problem{
-			{Reason: model.ReasonSourceStale, Subject: "t/a", Message: "the latest read attempt failed"},
-			{Reason: model.ReasonDigestMismatch, Subject: "t/b", Message: "the fetched snapshot was ignored"},
+			{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Message: "the latest read attempt failed"},
+			{Reason: model.ReasonDigestMismatch, Subject: "prod/t/b", Message: "the fetched snapshot was ignored"},
 		},
 	})
 	have := map[model.ReasonCode]bool{}
@@ -379,13 +379,13 @@ func testRebuildChain(t *testing.T) (*testServiceHarness, [3]testRebuilt) {
 	t.Helper()
 	h := testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("x", "prod")))
 	broken := func() model.Snapshot {
-		return testRebuildRead(t, "t/x", []model.Problem{
-			{Reason: model.ReasonRenderFailed, Subject: "t/x", Message: "chart does not render"},
+		return testRebuildRead(t, "prod/t/x", []model.Problem{
+			{Reason: model.ReasonRenderFailed, Subject: "prod/t/x", Message: "chart does not render"},
 		}, "c")
 	}
 	var out [3]testRebuilt
-	out[0] = testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
-	extra := map[model.SourceID][]string{"t/x": {"a", "b"}}
+	out[0] = testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
+	extra := map[model.SourceID][]string{"prod/t/x": {"a", "b"}}
 	out[1] = testRebuildStore(t, h, testRebuildCase{
 		snaps: []model.Snapshot{broken()}, used: extra, before: &out[0].analysis,
 	})
@@ -410,8 +410,8 @@ func TestRebuildFallbackNamespacesFromTheBaseChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"a", "b"}; !slices.Equal(got.UsedNamespaces["t/x"], want) {
-		t.Errorf("UsedNamespaces[t/x] = %v, want %v", got.UsedNamespaces["t/x"], want)
+	if want := []string{"a", "b"}; !slices.Equal(got.UsedNamespaces["prod/t/x"], want) {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want %v", got.UsedNamespaces["prod/t/x"], want)
 	}
 }
 
@@ -419,7 +419,7 @@ func TestRebuildWithoutTheFallbackIsRefused(t *testing.T) {
 	h, chain := testRebuildChain(t)
 	// Baseline 2 again, analyzed without the extra namespaces.
 	bare := testRebuildStore(t, h, testRebuildCase{
-		snaps:  []model.Snapshot{testRebuildRead(t, "t/x", []model.Problem{{Reason: model.ReasonRenderFailed, Subject: "t/x", Message: "chart does not render"}}, "c")},
+		snaps:  []model.Snapshot{testRebuildRead(t, "prod/t/x", []model.Problem{{Reason: model.ReasonRenderFailed, Subject: "prod/t/x", Message: "chart does not render"}}, "c")},
 		before: &chain[0].analysis,
 	})
 	err := testRebuildRefused(t, h.open(t), bare.analysis)
@@ -547,7 +547,7 @@ func TestRebuildRefusesWhatIsNotAFinishedBaseline(t *testing.T) {
 	t.Run("input of an unregistered source", func(t *testing.T) {
 		a := r.analysis
 		a.Inputs = slices.Clone(a.Inputs)
-		a.Inputs[0].Key.Source = "t/ghost"
+		a.Inputs[0].Key.Source = "prod/t/ghost"
 		_ = testRebuildRefused(t, svc, a)
 	})
 	t.Run("other fingerprint", func(t *testing.T) {
@@ -619,25 +619,25 @@ func (s fakeBrokenAnalyses) Analysis(context.Context, model.AnalysisID) (model.A
 	return model.Analysis{}, s.err
 }
 
-// testRebuildX is a harness over one application, t/x.
+// testRebuildX is a harness over one application, prod/t/x.
 func testRebuildX(t *testing.T) *testServiceHarness {
 	t.Helper()
 	return testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("x", "prod")))
 }
 
-// testRebuildBroken is a read of t/x that renders with a failure, so its
+// testRebuildBroken is a read of prod/t/x that renders with a failure, so its
 // namespaces must come from an older analysis.
 func testRebuildBroken(t *testing.T) model.Snapshot {
 	t.Helper()
-	return testRebuildRead(t, "t/x", []model.Problem{
-		{Reason: model.ReasonRenderFailed, Subject: "t/x", Message: "chart does not render"},
+	return testRebuildRead(t, "prod/t/x", []model.Problem{
+		{Reason: model.ReasonRenderFailed, Subject: "prod/t/x", Message: "chart does not render"},
 	}, "c")
 }
 
-// testRebuildClusterOnly is a usable read of t/x with no namespaced object.
+// testRebuildClusterOnly is a usable read of prod/t/x with no namespaced object.
 func testRebuildClusterOnly(t *testing.T) model.Snapshot {
 	t.Helper()
-	s := testutil.Snapshot(t, model.ReadKey{Source: "t/x"}, "app.yaml", testRebuildNamespaceDoc)
+	s := testutil.Snapshot(t, model.ReadKey{Source: "prod/t/x"}, "app.yaml", testRebuildNamespaceDoc)
 	s.Revision = "rev-t/x"
 	return fakeRehash(t, s)
 }
@@ -665,13 +665,13 @@ func testRebuildEdit(t *testing.T, h *testServiceHarness, r testRebuilt, edit fu
 	return testRebuilt{bundle: r.bundle, analysis: stored}
 }
 
-// testRebuildLinks stores n baselines of t/x: the first reads namespaces a and
-// b; each later one reads t/x with a failure, carries a and b as extras and is
+// testRebuildLinks stores n baselines of prod/t/x: the first reads namespaces a and
+// b; each later one reads prod/t/x with a failure, carries a and b as extras and is
 // compared with the one before.
 func testRebuildLinks(t *testing.T, h *testServiceHarness, n int) []testRebuilt {
 	t.Helper()
-	extra := map[model.SourceID][]string{"t/x": {"a", "b"}}
-	out := []testRebuilt{testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})}
+	extra := map[model.SourceID][]string{"prod/t/x": {"a", "b"}}
+	out := []testRebuilt{testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})}
 	for len(out) < n {
 		prev := out[len(out)-1]
 		out = append(out, testRebuildStore(t, h, testRebuildCase{
@@ -714,13 +714,13 @@ func TestRebuildFallbackHopLimit(t *testing.T) {
 	// Baseline 17 reads 16 analyses, the 16th being baseline 1.
 	testRebuildSame(t, testRebuildOK(t, h, svc, last.analysis), last)
 
-	extra := map[model.SourceID][]string{"t/x": {"a", "b"}}
+	extra := map[model.SourceID][]string{"prod/t/x": {"a", "b"}}
 	carried := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildBroken(t)}, used: extra, before: &last.analysis})
 	_ = testRebuildRefused(t, svc, carried.analysis)
 	bare := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildBroken(t)}, before: &last.analysis})
 	got := testRebuildOK(t, h, svc, bare.analysis)
-	if ns, ok := got.UsedNamespaces["t/x"]; ok {
-		t.Errorf("UsedNamespaces[t/x] = %v, want none past the hop limit", ns)
+	if ns, ok := got.UsedNamespaces["prod/t/x"]; ok {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want none past the hop limit", ns)
 	}
 }
 
@@ -742,18 +742,18 @@ func TestRebuildFallbackPassesOverUnusableRefs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := testRebuildX(t)
-			a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
-			s2 := testRebuildRead(t, "t/x", nil, "c")
+			a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
+			s2 := testRebuildRead(t, "prod/t/x", nil, "c")
 			a2 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{s2}, before: &a1.analysis})
 			skipped := testRebuildEdit(t, h, a2, func(a *model.Analysis) { tt.edit(t, h, s2, a) })
 
 			older := testRebuildStore(t, h, testRebuildCase{
 				snaps: []model.Snapshot{testRebuildBroken(t)}, before: &skipped.analysis,
-				used: map[model.SourceID][]string{"t/x": {"a", "b"}},
+				used: map[model.SourceID][]string{"prod/t/x": {"a", "b"}},
 			})
 			skippedNS := testRebuildStore(t, h, testRebuildCase{
 				snaps: []model.Snapshot{testRebuildBroken(t)}, before: &skipped.analysis,
-				used: map[model.SourceID][]string{"t/x": {"c"}},
+				used: map[model.SourceID][]string{"prod/t/x": {"c"}},
 			})
 			svc := h.open(t)
 			testRebuildSame(t, testRebuildOK(t, h, svc, older.analysis), older)
@@ -764,19 +764,19 @@ func TestRebuildFallbackPassesOverUnusableRefs(t *testing.T) {
 
 func TestRebuildFallbackStopsAtAReadWithoutNamespaces(t *testing.T) {
 	h := testRebuildX(t)
-	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
+	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
 	a2 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildClusterOnly(t)}, before: &a1.analysis})
 
 	bare := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildBroken(t)}, before: &a2.analysis})
 	older := testRebuildStore(t, h, testRebuildCase{
 		snaps: []model.Snapshot{testRebuildBroken(t)}, before: &a2.analysis,
-		used: map[model.SourceID][]string{"t/x": {"a", "b"}},
+		used: map[model.SourceID][]string{"prod/t/x": {"a", "b"}},
 	})
 	svc := h.open(t)
 	got := testRebuildOK(t, h, svc, bare.analysis)
 	testRebuildSame(t, got, bare)
-	if ns, ok := got.UsedNamespaces["t/x"]; ok {
-		t.Errorf("UsedNamespaces[t/x] = %v, want no entry", ns)
+	if ns, ok := got.UsedNamespaces["prod/t/x"]; ok {
+		t.Errorf("UsedNamespaces[prod/t/x] = %v, want no entry", ns)
 	}
 	_ = testRebuildRefused(t, svc, older.analysis)
 }
@@ -792,24 +792,24 @@ func TestRebuildFallbackEndsQuietlyAtAMissingBase(t *testing.T) {
 
 func TestRebuildFallbackNamespacesAreSortedUniqueAndNamespaced(t *testing.T) {
 	h := testRebuildX(t)
-	mixed := testRebuildRead(t, "t/x", nil, "z", "b", "a")
+	mixed := testRebuildRead(t, "prod/t/x", nil, "z", "b", "a")
 	mixed.Objects = append(slices.Clone(mixed.Objects), testRebuildClusterOnly(t).Objects...)
 	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{fakeRehash(t, mixed)}})
 	a2 := testRebuildStore(t, h, testRebuildCase{
 		snaps: []model.Snapshot{testRebuildBroken(t)}, before: &a1.analysis,
-		used: map[model.SourceID][]string{"t/x": {"a", "b", "z"}},
+		used: map[model.SourceID][]string{"prod/t/x": {"a", "b", "z"}},
 	})
 	got := testRebuildOK(t, h, h.open(t), a2.analysis)
 	testRebuildSame(t, got, a2)
-	if want := []string{"a", "b", "z"}; !slices.Equal(got.UsedNamespaces["t/x"], want) {
-		t.Errorf("UsedNamespaces[t/x] = %q, want %q", got.UsedNamespaces["t/x"], want)
+	if want := []string{"a", "b", "z"}; !slices.Equal(got.UsedNamespaces["prod/t/x"], want) {
+		t.Errorf("UsedNamespaces[prod/t/x] = %q, want %q", got.UsedNamespaces["prod/t/x"], want)
 	}
 }
 
 func TestRebuildBeforeIDFromTheBeforeOutdatedProblem(t *testing.T) {
 	h := testRebuildX(t)
-	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "t/x", nil, "a", "b")}})
-	extra := map[model.SourceID][]string{"t/x": {"a", "b"}}
+	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
+	extra := map[model.SourceID][]string{"prod/t/x": {"a", "b"}}
 	outdated := func(subject string) []model.Problem {
 		return []model.Problem{
 			// Sorts before before-outdated, so it comes first in the analysis.
@@ -826,8 +826,8 @@ func TestRebuildBeforeIDFromTheBeforeOutdatedProblem(t *testing.T) {
 		}
 		got := testRebuildOK(t, h, h.open(t), a2.analysis)
 		testRebuildSame(t, got, a2)
-		if want := []string{"a", "b"}; !slices.Equal(got.UsedNamespaces["t/x"], want) {
-			t.Errorf("UsedNamespaces[t/x] = %v, want %v", got.UsedNamespaces["t/x"], want)
+		if want := []string{"a", "b"}; !slices.Equal(got.UsedNamespaces["prod/t/x"], want) {
+			t.Errorf("UsedNamespaces[prod/t/x] = %v, want %v", got.UsedNamespaces["prod/t/x"], want)
 		}
 	})
 	t.Run("a subject that is not a number", func(t *testing.T) {
@@ -845,7 +845,7 @@ func TestRebuildRefusesInputsWithTheirBodiesPresent(t *testing.T) {
 		edit func(a *model.Analysis)
 	}{
 		{"pull request ref", func(a *model.Analysis) { a.Inputs[0].Key.PullRequest = 7 }},
-		{"unregistered source", func(a *model.Analysis) { a.Inputs[0].Key.Source = "t/ghost" }},
+		{"unregistered source", func(a *model.Analysis) { a.Inputs[0].Key.Source = "prod/t/ghost" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -869,10 +869,10 @@ func TestRebuildRefusesInputsWithTheirBodiesPresent(t *testing.T) {
 
 func TestRebuildTakesTheRevisionOfTheRef(t *testing.T) {
 	h := testRebuildX(t)
-	s1 := testRebuildRead(t, "t/x", nil, "a")
+	s1 := testRebuildRead(t, "prod/t/x", nil, "a")
 	s1.Revision = "r1"
 	a1 := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{s1}})
-	s2 := testRebuildRead(t, "t/x", nil, "b")
+	s2 := testRebuildRead(t, "prod/t/x", nil, "b")
 	s2.Revision = "r2"
 	again := s1
 	again.Revision = "r3"
@@ -904,9 +904,9 @@ func TestRebuildKeepsTheToolVersionOfTheStoredAnalysis(t *testing.T) {
 }
 
 func TestRebuildReturnsCopiesOfTheProblems(t *testing.T) {
-	origin := &model.Origin{Source: "t/a", File: "deploy/app.yaml"}
+	origin := &model.Origin{Source: "prod/t/a", File: "deploy/app.yaml"}
 	h, r := testRebuildTwo(t, func(c *testRebuildCase) {
-		c.problems = []model.Problem{{Reason: model.ReasonSourceStale, Subject: "t/a", Message: "stale", Origin: origin}}
+		c.problems = []model.Problem{{Reason: model.ReasonSourceStale, Subject: "prod/t/a", Message: "stale", Origin: origin}}
 	})
 	a := r.analysis
 	got := testRebuildOK(t, h, h.open(t), a)

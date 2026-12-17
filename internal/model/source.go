@@ -3,11 +3,19 @@ package model
 import "time"
 
 // SourceID names one input source and stays the same across reads. An
-// application source uses its registration's "<team>/<name>"; the AWS
-// network of an environment uses "aws/<environment>", and its cluster
-// "cluster/<environment>". Snapshots, reads and origins refer back to their
-// registration through it.
+// application source uses "<environment>/<team>/<name>" (see
+// ApplicationSourceID); the AWS network of an environment uses
+// "aws/<environment>", and its cluster "cluster/<environment>". Snapshots,
+// reads and origins refer back to their registration through it. Code that
+// needs the team or application name reads Source.Owner, not the ID.
 type SourceID string
+
+// ApplicationSourceID is the ID of the application team registers as name in
+// environment. It is unique per registration as long as no part holds "/" and
+// the environment is not named "aws" or "cluster".
+func ApplicationSourceID(environment, team, name string) SourceID {
+	return SourceID(environment + "/" + team + "/" + name)
+}
 
 // SourceKind says which collector reads a source and which adapter
 // translates its snapshots. A Terraform plan adapter would add a third kind.
@@ -88,8 +96,8 @@ const (
 
 // HelmSource holds the helm template inputs of a RenderHelm source.
 type HelmSource struct {
-	// ReleaseName defaults to the application's name, the part of its
-	// SourceID after the slash.
+	// ReleaseName defaults to the application's name, what follows the last
+	// "/" of its SourceID.
 	ReleaseName string `json:"releaseName,omitempty"`
 	// ValueFiles are relative to Path and applied in order.
 	ValueFiles []string `json:"valueFiles,omitempty"`

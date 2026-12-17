@@ -97,7 +97,7 @@ func (f *fakeCollector) Watch(ctx context.Context, sources []model.Source, emit 
 	if scribble {
 		// A careless collector writes into the list it was given.
 		for i := range sources {
-			sources[i].ID, sources[i].Environment = "t/zzz", "nowhere"
+			sources[i].ID, sources[i].Environment = "prod/t/zzz", "nowhere"
 			if sources[i].Git != nil {
 				sources[i].Git.Path = "scribbled"
 			}

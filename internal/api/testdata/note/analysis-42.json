@@ -12,21 +12,21 @@
   "inputs": [
     {
       "key": {
-        "source": "data/orders-db"
+        "source": "lab/data/orders-db"
       },
       "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e",
       "digest": "sha256:315c4c039989685e5c199df2c0412b430cf4acc1a0da517a4b40647e7cd2aed3"
     },
     {
       "key": {
-        "source": "ops/reports"
+        "source": "lab/ops/reports"
       },
       "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e",
       "digest": "sha256:9eebfb70f7719d6375b3845d4ec8c49aaa902528b18dcbbe0430c27b8db61c08"
     },
     {
       "key": {
-        "source": "shop/storefront"
+        "source": "lab/shop/storefront"
       },
       "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e",
       "digest": "sha256:5af15a26bcd97d03f526e8eca847bf904dbdd44237750241385e101213b25e1b"
@@ -251,7 +251,7 @@
           ]
         }
       ],
-      "source": "shop/storefront",
+      "source": "lab/shop/storefront",
       "object": "k8s:apps/Deployment/shop/api",
       "owner": {
         "team": "shop",
@@ -288,7 +288,7 @@
           ]
         }
       ],
-      "source": "shop/storefront",
+      "source": "lab/shop/storefront",
       "object": "k8s:apps/Deployment/shop/web",
       "owner": {
         "team": "shop",
@@ -325,7 +325,7 @@
           ]
         }
       ],
-      "source": "data/orders-db",
+      "source": "lab/data/orders-db",
       "object": "k8s:apps/StatefulSet/data/postgres",
       "owner": {
         "team": "data",
@@ -348,7 +348,7 @@
           ]
         }
       ],
-      "source": "ops/reports",
+      "source": "lab/ops/reports",
       "object": "k8s:batch/CronJob/ops/report",
       "owner": {
         "team": "ops",
@@ -687,7 +687,7 @@
       "status": "violated",
       "new": false,
       "origin": {
-        "source": "ops/reports",
+        "source": "lab/ops/reports",
         "file": "deploy/reports/namespace.yaml",
         "line": 1
       },
@@ -703,14 +703,14 @@
       "subject": "k8s:monitoring.coreos.com/ServiceMonitor/shop/api",
       "message": "kind monitoring.coreos.com/ServiceMonitor is not modeled",
       "origin": {
-        "source": "shop/storefront",
+        "source": "lab/shop/storefront",
         "file": "deploy/storefront/servicemonitor.yaml",
         "line": 1
       }
     },
     {
       "reason": "source-unread",
-      "subject": "ops/alerts",
+      "subject": "lab/ops/alerts",
       "message": "no complete read yet"
     }
   ]

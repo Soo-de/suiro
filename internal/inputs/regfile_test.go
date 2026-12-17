@@ -126,14 +126,14 @@ func testRegDirRefused(t *testing.T, files map[string]string, path string, parts
 
 func TestRegDirExamples(t *testing.T) {
 	r, files := testRegDirLoad(t, map[string]string{
-		"environments/prod.yaml":                  testRegDirExampleEnv,
-		"applications/payments/payments-api.yaml": testRegDirExampleApp,
+		"environments/prod.yaml":                       testRegDirExampleEnv,
+		"applications/prod/payments/payments-api.yaml": testRegDirExampleApp,
 	})
 	if got := r.Environments(); !slices.Equal(got, []string{"prod"}) {
 		t.Errorf("Environments() = %q, want prod", got)
 	}
 	got := testSources(t, r, "prod", model.ClusterProfile{})
-	if ids := testSourceIDs(got); !slices.Equal(ids, []model.SourceID{"aws/prod", "cluster/prod", "payments/payments-api"}) {
+	if ids := testSourceIDs(got); !slices.Equal(ids, []model.SourceID{"aws/prod", "cluster/prod", "prod/payments/payments-api"}) {
 		t.Fatalf("Sources(prod) IDs = %q", ids)
 	}
 	// The same sources as the example of the old single file.
@@ -142,7 +142,7 @@ func TestRegDirExamples(t *testing.T) {
 		t.Errorf("Sources(prod) = %+v, want %+v", got, want)
 	}
 	wantFiles := []inputs.RegistrationFile{
-		{Path: "applications/payments/payments-api.yaml", Kind: model.ApplicationFileKind, Name: "payments/payments-api"},
+		{Path: "applications/prod/payments/payments-api.yaml", Kind: model.ApplicationFileKind, Name: "prod/payments/payments-api"},
 		{Path: "environments/prod.yaml", Kind: model.EnvironmentFileKind, Name: "prod"},
 	}
 	if !reflect.DeepEqual(files, wantFiles) {
@@ -158,10 +158,10 @@ func TestRegDirExamples(t *testing.T) {
 func TestRegDirOldFormatRefused(t *testing.T) {
 	old := "apiVersion: suiro/v1\nkind: Registrations\nenvironments:\n  - name: \"old\"\napplications: []\n"
 	files := map[string]string{
-		"registrations.yaml":       old,
-		"environments/prod.yaml":   testRegDirEnv("prod"),
-		"applications/t/a.yaml":    testRegDirApp("t", "a", "prod", "a", "a"),
-		"environments/staging.yml": testRegDirEnv("staging"),
+		"registrations.yaml":         old,
+		"environments/prod.yaml":     testRegDirEnv("prod"),
+		"applications/prod/t/a.yaml": testRegDirApp("t", "a", "prod", "a", "a"),
+		"environments/staging.yml":   testRegDirEnv("staging"),
 	}
 	testRegDirRefused(t, files, "registrations.yaml", `kind "Registrations"`)
 	r, list := testRegDirLoad(t, files)
@@ -187,8 +187,8 @@ func TestRegDirFileRefused(t *testing.T) {
 		{"two documents", testRegDirEnv("x") + "---\n" + testRegDirEnv("y"), []string{"more than one document"}},
 		{"empty file", "", []string{"no document"}},
 		{"duplicate key", "apiVersion: suiro/v1\nkind: Environment\nname: x\nname: y\n", nil},
-		{"team aws", testRegDirApp("aws", "a", "prod", "a", "a"), []string{`team "aws" is reserved`}},
-		{"team cluster", testRegDirApp("cluster", "a", "prod", "a", "a"), []string{`team "cluster" is reserved`}},
+		{"environment named aws", testRegDirEnv("aws"), []string{`name "aws" is reserved`}},
+		{"environment named cluster", testRegDirEnv("cluster"), []string{`name "cluster" is reserved`}},
 		{"environment missing", strings.Replace(testRegDirApp("t", "a", "prod", "a", "a"), "environment: \"prod\"\n", "", 1), []string{"environment is missing"}},
 		{"team with slash", testRegDirApp("x/y", "a", "prod", "a", "a"), []string{`team "x/y" holds a "/"`}},
 		{"application name with slash", testRegDirApp("t", "a/b", "prod", "a", "a"), []string{`"/"`}},
