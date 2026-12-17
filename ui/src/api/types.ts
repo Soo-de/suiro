@@ -20,3 +20,11 @@ export type Endpoint = components["schemas"]["Endpoint"];
 export type Edge = components["schemas"]["Edge"];
 export type EdgeGroup = components["schemas"]["EdgeGroup"];
 export type ClusterProfile = components["schemas"]["ClusterProfile"];
+export type PathDetail = components["schemas"]["PathDetail"];
+export type ClassResult = components["schemas"]["ClassResult"];
+export type ClassPair = components["schemas"]["ClassPair"];
+export type PlacementClass = components["schemas"]["PlacementClass"];
+export type GateResult = components["schemas"]["GateResult"];
+export type Origin = components["schemas"]["Origin"];
+/** A path named exactly, as `getPathDetail` takes it. */
+export type PathRef = { source: string; destination: string; ports: string };
