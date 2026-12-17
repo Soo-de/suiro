@@ -37,9 +37,18 @@ curl -H 'Host: suiro.lab' http://<Traefik LB IP>/                        # the U
 deploy/lab/demo.sh <checkout of suiro-demo-repo>
 ```
 
-It renders the four applications the way Suiro does and applies them with only the image (agnhost), args, env and
-`nodeSelector` changed. It prints the revision it deployed; that revision must equal the one on conncheck's `Sources:`
-line (first seven characters).
+It stops when the checkout has uncommitted or untracked changes, deletes the demo's own four namespaces (`web`,
+`payments`, `orders`, `ledger`) and waits for them to be gone, so nothing of an earlier revision stays enforced. Then it
+renders the four applications the way Suiro does and applies them with only the image (agnhost), args, env and
+`nodeSelector` changed. It prints the revision it deployed.
+
+The server keeps the older revision of a source whose content did not change, so the revisions need not be equal. For
+every source on conncheck's `Sources:` line, the application's files must be the same at that revision and at the
+deployed one; this must succeed (no output) in the demo checkout, with the path from `deploy/lab/values.yaml`:
+
+```sh
+git -C <demo checkout> diff --quiet <revision on the Sources: line> HEAD -- <application path>
+```
 
 Isolation probes of the Suiro pods, from a demo pod to a Suiro pod IP; both must print `TIMEOUT`:
 
