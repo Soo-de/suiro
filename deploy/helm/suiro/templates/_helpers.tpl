@@ -1,6 +1,14 @@
-{{/* A whole number as plain decimal text, whether the value is a float or a string. */}}
+{{/*
+A whole number as quoted plain decimal text, whether the value is a number or a string.
+Takes name (the value's path) and value; fails the render on anything else, which a cast would turn into 0.
+*/}}
 {{- define "suiro.int" -}}
-{{- int64 . | toString | quote -}}
+{{- /* JSON keeps a large float such as an App ID out of exponent notation. */ -}}
+{{- $s := ternary (toString .value) (toJson .value) (kindIs "string" .value) -}}
+{{- if not (regexMatch "^[0-9]+$" $s) -}}
+{{- fail (printf "%s must be a whole number, got %s" .name $s) -}}
+{{- end -}}
+{{- regexReplaceAll "^0+([0-9])" $s "${1}" | quote -}}
 {{- end -}}
 
 {{- define "suiro.fullname" -}}
@@ -33,9 +41,9 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version }}
 - name: SUIRO_LOG_LEVEL
   value: {{ .root.Values.logLevel | quote }}
 - name: SUIRO_MESSAGE_LIMIT_MIB
-  value: {{ include "suiro.int" .root.Values.messageLimitMiB }}
+  value: {{ include "suiro.int" (dict "name" "messageLimitMiB" "value" .root.Values.messageLimitMiB) }}
 - name: SUIRO_SNAPSHOT_OBJECT_LIMIT
-  value: {{ include "suiro.int" .root.Values.snapshotObjectLimit }}
+  value: {{ include "suiro.int" (dict "name" "snapshotObjectLimit" "value" .root.Values.snapshotObjectLimit) }}
 {{- if .heartbeat }}
 - name: SUIRO_COLLECTOR_HEARTBEAT
   value: {{ .root.Values.collectorHeartbeat | quote }}

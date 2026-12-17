@@ -2,7 +2,10 @@
 {{- $ctx := dict "root" . "component" "renderer" -}}
 {{- $r := .Values.renderer -}}
 {{- /* Every worker may use its memory limit plus 64 MiB of data headroom, so the pod limit covers all workers. */ -}}
-{{- $limit := printf "%dMi" (add (mul (int $r.workers) (add (int $r.memoryMiB) 64)) (int $r.memoryHeadroomMiB)) -}}
+{{- $workers := include "suiro.int" (dict "name" "renderer.workers" "value" $r.workers) -}}
+{{- $memory := include "suiro.int" (dict "name" "renderer.memoryMiB" "value" $r.memoryMiB) -}}
+{{- $headroom := include "suiro.int" (dict "name" "renderer.memoryHeadroomMiB" "value" $r.memoryHeadroomMiB) -}}
+{{- $limit := printf "%dMi" (add (mul (trimAll "\"" $workers | int) (add (trimAll "\"" $memory | int) 64)) (trimAll "\"" $headroom | int)) -}}
 {{- $resources := mergeOverwrite (deepCopy $r.resources) (dict "limits" (dict "memory" $limit)) -}}
 {{ include "suiro.serviceAccount" $ctx }}
 ---
@@ -41,9 +44,9 @@ spec:
             - name: SUIRO_RENDER_TIMEOUT
               value: {{ $r.timeout | quote }}
             - name: SUIRO_RENDER_MEMORY_MIB
-              value: {{ include "suiro.int" $r.memoryMiB }}
+              value: {{ $memory }}
             - name: SUIRO_RENDER_WORKERS
-              value: {{ include "suiro.int" $r.workers }}
+              value: {{ $workers }}
             {{- include "suiro.sharedEnv" (dict "root" .) | nindent 12 }}
             {{- include "suiro.extraEnv" $r.env | nindent 12 }}
           ports:
