@@ -103,6 +103,8 @@ func testEnvIDValues() map[string]string {
 		"render": "helm", "releaseName": "rel", "valueFiles": "values.yaml",
 		"parameterName": "image.tag", "parameterValue": "v1", "namespace": "shop",
 		"envName": "prod", "region": "eu-central-1", "vpcID": "vpc-1", "clusterName": "eks",
+		"apiVersion": "suiro/v1", "kind": "Application",
+		"envAPIVersion": "suiro/v1", "envKind": "Environment",
 	}
 }
 
@@ -111,9 +113,9 @@ func testEnvIDValues() map[string]string {
 func testEnvIDFiles(v map[string]string) map[string]string {
 	q := func(k string) string { return strconv.Quote(v[k]) }
 	return map[string]string{
-		"env.yaml": "apiVersion: suiro/v1\nkind: Environment\nname: " + q("envName") + "\n" +
+		"env.yaml": "apiVersion: " + q("envAPIVersion") + "\nkind: " + q("envKind") + "\nname: " + q("envName") + "\n" +
 			"aws: {region: " + q("region") + ", vpcID: " + q("vpcID") + ", clusterName: " + q("clusterName") + "}\n",
-		"app.yaml": "apiVersion: suiro/v1\nkind: Application\n" +
+		"app.yaml": "apiVersion: " + q("apiVersion") + "\nkind: " + q("kind") + "\n" +
 			"name: " + q("name") + "\nteam: " + q("team") + "\nenvironment: " + q("environment") + "\n" +
 			"source:\n  repoURL: " + q("repoURL") + "\n  path: " + q("path") + "\n" +
 			"  targetRevision: " + q("targetRevision") + "\n  render: " + q("render") + "\n" +
@@ -142,6 +144,8 @@ func TestEnvIDSurroundingSpaceRefused(t *testing.T) {
 		"releaseName": "releaseName", "valueFiles": "valueFiles", "parameterName": "name",
 		"parameterValue": "value", "namespace": "namespace", "envName": "name",
 		"region": "region", "vpcID": "vpcID", "clusterName": "clusterName",
+		"apiVersion": "apiVersion", "kind": "kind",
+		"envAPIVersion": "apiVersion", "envKind": "kind",
 	}
 	affix := map[string][2]string{
 		"leading space": {" ", ""}, "trailing space": {"", " "}, "leading tab": {"\t", ""},
@@ -149,7 +153,7 @@ func TestEnvIDSurroundingSpaceRefused(t *testing.T) {
 	}
 	for key, field := range named {
 		file := "app.yaml"
-		if key == "envName" || key == "region" || key == "vpcID" || key == "clusterName" {
+		if slices.Contains([]string{"envName", "region", "vpcID", "clusterName", "envAPIVersion", "envKind"}, key) {
 			file = "env.yaml"
 		}
 		for what, a := range affix {
