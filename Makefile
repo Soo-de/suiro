@@ -7,6 +7,9 @@ GOLANGCI_LINT := $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lin
 VERSION  ?= v$(shell cat VERSION 2>/dev/null || echo 0.0.0-dev)
 LDFLAGS  := -s -w -X github.com/Soo-de/suiro/internal/version.Version=$(VERSION)
 IMAGE    ?= suiro
+CHART    := deploy/helm/suiro
+# The chart's required values; neither is a secret.
+CHART_SET := --set githubApp.appId=1 --set githubApp.existingSecret=suiro-github-app
 PROGRAMS := server git-collector renderer cloud-collector suiro
 
 .DEFAULT_GOAL := help
@@ -25,6 +28,12 @@ build: generate ## Build every program into bin/
 .PHONY: image
 image: ## Build the container image $(IMAGE):$(VERSION) for this machine's platform (needs Docker)
 	docker build -t $(IMAGE):$(VERSION) .
+
+.PHONY: chart-check
+chart-check: ## Lint and render the Helm chart with its default and external-database values (needs helm)
+	helm lint --strict $(CHART) $(CHART_SET)
+	helm template suiro $(CHART) $(CHART_SET) > /dev/null
+	helm template suiro $(CHART) $(CHART_SET) --set database.url=postgres://suiro@db.example.org:5432/suiro > /dev/null
 
 .PHONY: test
 test: generate ## Run all tests
