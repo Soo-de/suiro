@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from "react";
-import type { Endpoint, Path } from "../../api/types";
+import { Link } from "react-router";
+import type { Endpoint, Path, PathRef } from "../../api/types";
 import { EndpointLabel } from "../../components/endpoint-label";
 import { VerdictMark } from "../../components/verdict-mark";
-import { formatPorts } from "../../lib/ports";
+import { ChevronIcon } from "../../components/icons";
+import { pathRef, pathRefText } from "../../lib/open-path";
+import { formatPorts, isPortsParam } from "../../lib/ports";
 import { reasonLabel } from "../../lib/reasons";
 import { pathKeyText, whyOf } from "./model";
+import { usePathsUrl } from "./use-paths-url";
 
 const SKELETON_ROWS = 8;
 // The breakpoint of the card form in paths.css.
@@ -43,7 +47,14 @@ function Why({ path, endpoints, cards }: { path: Path; endpoints: ReadonlyMap<st
 }
 
 /** The paths in the server's order. */
-export function PathsTable({ rows, endpoints }: { rows: readonly Path[]; endpoints: ReadonlyMap<string, Endpoint> }) {
+export function PathsTable(props: {
+  rows: readonly Path[];
+  endpoints: ReadonlyMap<string, Endpoint>;
+  open?: PathRef | undefined;
+}) {
+  const { rows, endpoints, open } = props;
+  const { pathTo } = usePathsUrl();
+  const openText = open && pathRefText(open);
   const cards = useSyncExternalStore(watchCards, cardsNow);
   return (
     <div className="paths-table" role="table" aria-label="Paths">
@@ -53,11 +64,30 @@ export function PathsTable({ rows, endpoints }: { rows: readonly Path[]; endpoin
         <span role="columnheader">Destination port</span>
         <span role="columnheader">Verdict</span>
         <span role="columnheader">Why</span>
+        <span aria-hidden="true" />
       </div>
-      {rows.map((path) => (
-        <div key={pathKeyText(path.key)} className="paths-row" role="row">
+      {rows.map((path) => {
+        const text = pathKeyText(path.key);
+        const ref = pathRef(path.key);
+        // A port range the server would not take back (sctp) cannot be opened.
+        const openable = isPortsParam(ref.ports);
+        const label = <EndpointLabel endpointKey={path.key.source} endpoint={endpoints.get(path.key.source)} />;
+        return (
+        <div key={text} className="paths-row" role="row">
           <span className="paths-source" role="cell">
-            <EndpointLabel endpointKey={path.key.source} endpoint={endpoints.get(path.key.source)} />
+            {openable ? (
+              <Link
+                to={pathTo(ref)}
+                className="paths-link"
+                data-path={text}
+                {...(text === openText && { "aria-current": "true" as const })}
+              >
+                {label}
+                <span className="ui-sr">{` to ${path.key.destination}, ${ref.ports}`}</span>
+              </Link>
+            ) : (
+              label
+            )}
           </span>
           <span className="paths-destination" role="cell">
             <EndpointLabel endpointKey={path.key.destination} endpoint={endpoints.get(path.key.destination)} />
@@ -69,8 +99,12 @@ export function PathsTable({ rows, endpoints }: { rows: readonly Path[]; endpoin
             <VerdictMark verdict={path.verdict} />
           </span>
           <Why path={path} endpoints={endpoints} cards={cards} />
+          <span className="paths-chevron" aria-hidden="true">
+            {openable && <ChevronIcon />}
+          </span>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

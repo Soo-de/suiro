@@ -1,0 +1,250 @@
+import { useQuery } from "@tanstack/react-query";
+import type { Ref } from "react";
+import { Link } from "react-router";
+import { problemCode } from "../../api/errors";
+import { pathDetailQuery, sourcesQuery } from "../../api/queries";
+import type { AnalysisProblem, AnalysisSummary, Endpoint, Path, PathDetail, PathKey, PathRef, RegisteredSource } from "../../api/types";
+import { LoadError } from "../../components/load-error";
+import { VerdictMark } from "../../components/verdict-mark";
+import { endpointIndex, endpointQualifier } from "../../lib/endpoints";
+import { keyOf } from "../../lib/open-path";
+import { advice, explainProblem, orderByLevel, reasonLabel, type Levels } from "../../lib/reasons";
+import { useLoadError } from "../../lib/use-load-error";
+import { useRetryFailed } from "../../lib/use-retry-failed";
+import { environmentPath } from "../../shell/navigation";
+import { answerOf, endNames, type Ends } from "./chain";
+import { Fold } from "./fold";
+import { splitEnd } from "./model";
+import { Place } from "./place";
+import type { usePathsUrl } from "./use-paths-url";
+
+type Url = ReturnType<typeof usePathsUrl>;
+type Shown = { key: PathKey; verdict: string | undefined; reasons: readonly string[] };
+
+const MAX_PROBLEMS = 3;
+
+/** The Details tab of the path panel: what the list row knows at once, then what the detail request adds. */
+export function PathDetails(props: {
+  analysisId: number;
+  path: PathRef;
+  row: Path | undefined;
+  summary: AnalysisSummary;
+  levels: Levels | undefined;
+  environment: string;
+  url: Url;
+  heading: Ref<HTMLHeadingElement>;
+}) {
+  const { analysisId, path, row, summary, levels, environment, url, heading } = props;
+  const detail = useQuery(pathDetailQuery(analysisId, path));
+  const sources = useQuery({ ...sourcesQuery(environment), staleTime: Infinity, retryOnMount: false });
+  const error = useLoadError(detail);
+  const retry = useRetryFailed([detail]);
+
+  const endpoints = endpointIndex(summary);
+  const data = detail.data;
+  const shown: Shown = {
+    key: data?.key ?? row?.key ?? keyOf(path),
+    verdict: data?.verdict ?? row?.verdict,
+    reasons: data ? (data.reasons ?? []) : (row?.reasons ?? []),
+  };
+  const { key } = shown;
+  const ends = endNames(key, endpoints);
+  const title = (
+    <h2 ref={heading} tabIndex={-1} className="paths-heading">
+      {`${ends.source} → ${ends.destination}`}
+    </h2>
+  );
+
+  const code = problemCode(error);
+  if (code === "path-not-found") {
+    return (
+      <>
+        {title}
+        <p>This path is not in the current analysis. The link may be from an older analysis, or the port range changed.</p>
+        <Link to={url.listTo({ source: path.source, destination: path.destination, ports: path.ports })}>
+          {`Show paths from ${ends.source} to ${ends.destination} on ${path.ports}`}
+        </Link>
+      </>
+    );
+  }
+  if (code === "analysis-not-found") {
+    return (
+      <>
+        {title}
+        <p>This analysis is no longer available.</p>
+      </>
+    );
+  }
+  const missing = (["source", "destination"] as const).filter((end) => !endpoints.has(key[end]));
+  if (code === "endpoint-not-found" && missing.length > 0) {
+    return (
+      <>
+        {title}
+        {missing.map((end) => (
+          <div key={end} className="paths-missing">
+            <p>{`${key[end]} is not in the current analysis.`}</p>
+            <Link to={environmentPath(environment)}>See what was read on Overview</Link>
+          </div>
+        ))}
+      </>
+    );
+  }
+
+  const answer = shown.verdict ? answerOf(key, shown.verdict, ends, splitEnd(key, endpoints), data) : undefined;
+  const ports = path.ports;
+  return (
+    <>
+      {title}
+      <EndsBlock pathKey={key} ends={ends} endpoints={endpoints} url={url} />
+      <details className="paths-keys">
+        <summary>Keys</summary>
+        <dl className="paths-mono">
+          <dt className="ui-muted">Source</dt>
+          <dd>{key.source}</dd>
+          <dt className="ui-muted">Destination</dt>
+          <dd>{key.destination}</dd>
+          <dt className="ui-muted">Ports</dt>
+          <dd>{ports}</dd>
+        </dl>
+      </details>
+      {shown.verdict && (
+        <div className={`paths-answer paths-answer-${shown.verdict}`}>
+          <div className="paths-answer-head">
+            <strong>
+              <VerdictMark verdict={shown.verdict} />
+            </strong>
+            <span className="paths-mono">{ports}</span>
+          </div>
+          {answer && <p>{answer.text}</p>}
+          {answer?.note && <p className="ui-muted">{answer.note}</p>}
+        </div>
+      )}
+      {shown.reasons.length > 0 && (
+        <Reasons
+          codes={orderByLevel(levels, shown.reasons)}
+          summary={summary}
+          sources={sources.data?.items}
+          endpoints={endpoints}
+          shown={shown}
+          environment={environment}
+        />
+      )}
+      <section className="paths-section">
+        <h3>Gate chain</h3>
+        <ChainArea
+          data={data}
+          error={error}
+          code={code}
+          rowVerdict={row !== undefined}
+          retry={retry}
+          ends={ends}
+        />
+      </section>
+    </>
+  );
+}
+
+function EndsBlock(props: { pathKey: PathKey; ends: Ends; endpoints: ReadonlyMap<string, Endpoint>; url: Url }) {
+  const { pathKey: key, ends, endpoints, url } = props;
+  const describe = (endKey: string) => {
+    const e = endpoints.get(endKey);
+    if (!e) return "hidden endpoint";
+    const qualifier = endpointQualifier(e);
+    return [qualifier, e.kind === "workload" && e.source ? `declared in ${e.source}` : undefined].filter(Boolean).join(" · ");
+  };
+  return (
+    <div className="paths-ends">
+      <dl>
+        <dt className="ui-muted">Source</dt>
+        <dd>{describe(key.source)}</dd>
+        <dt className="ui-muted">Destination</dt>
+        <dd>{describe(key.destination)}</dd>
+      </dl>
+      <div className="paths-ends-links">
+        <Link to={url.listTo({ source: key.source })}>{`Paths from ${ends.source}`}</Link>
+        <Link to={url.listTo({ destination: key.destination })}>{`Paths to ${ends.destination}`}</Link>
+      </div>
+    </div>
+  );
+}
+
+function Reasons(props: {
+  codes: string[];
+  summary: AnalysisSummary;
+  sources: readonly RegisteredSource[] | undefined;
+  endpoints: ReadonlyMap<string, Endpoint>;
+  shown: Shown;
+  environment: string;
+}) {
+  const { codes, summary, sources, endpoints, shown, environment } = props;
+  const ends = new Set(
+    [shown.key.source, shown.key.destination].flatMap((k) => [k, endpoints.get(k)?.object ?? k]),
+  );
+  const problemsOf = (code: string): AnalysisProblem[] => {
+    const all = summary.problems.filter((p) => p.reason === code);
+    const own = all.filter((p) => ends.has(p.subject));
+    return own.length > 0 ? own : all;
+  };
+  const listed = codes.some((c) => problemsOf(c).length > 0);
+  return (
+    <section className="paths-section">
+      <h3>Reasons</h3>
+      {codes.map((code) => {
+        const info = reasonLabel(code);
+        const problems = problemsOf(code);
+        const [only] = problems;
+        const text = problems.length === 1 && only ? advice(explainProblem(only, sources?.find((s) => s.id === only.subject))) : advice(info);
+        return (
+          <div key={code} className="paths-reason">
+            <strong>{info.label}</strong>
+            {info.title && <p>{info.title}</p>}
+            {text && <p className="ui-muted">{text}</p>}
+            {problems.length > 0 && (
+              <>
+                <p className="ui-muted">Reported in this analysis:</p>
+                <Fold max={MAX_PROBLEMS}>
+                  {problems.map((p, i) => (
+                    <div key={i} className="paths-problem-line">
+                      <span className="paths-mono">{p.subject}</span>
+                      <Place origin={p.origin} summary={summary} sources={sources} />
+                      {p.message && <span className="ui-muted">{p.message}</span>}
+                    </div>
+                  ))}
+                </Fold>
+              </>
+            )}
+          </div>
+        );
+      })}
+      {listed && <Link to={environmentPath(environment)}>See what was read on Overview</Link>}
+    </section>
+  );
+}
+
+function ChainArea(props: {
+  data: PathDetail | undefined;
+  error: unknown;
+  code: string | undefined;
+  rowVerdict: boolean;
+  retry: () => void;
+  ends: Ends;
+}) {
+  const { data, error, code, rowVerdict, retry } = props;
+  if (data) return null;
+  if (error === undefined) {
+    return (
+      <div className="paths-chain-skeleton" aria-hidden="true">
+        <span className="ui-skel" />
+        <span className="ui-skel" />
+        <span className="ui-skel" />
+      </div>
+    );
+  }
+  if (code === "explain-unavailable") {
+    return (
+      <p>{`The gate chain can no longer be computed for this analysis.${rowVerdict ? " The verdict still holds." : ""}`}</p>
+    );
+  }
+  const title = code === "explain-timeout" ? "Computing the gate chain took too long." : "Could not load the gate chain.";
+  return <LoadError title={title} error={error} onRetry={retry} />;
+}

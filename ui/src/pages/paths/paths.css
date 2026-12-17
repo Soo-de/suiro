@@ -36,8 +36,11 @@
 }
 
 .paths-row {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(112px, 0.5fr) minmax(112px, 0.5fr) minmax(0, 1fr);
+  grid-template-columns:
+    minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(112px, 0.5fr) minmax(112px, 0.5fr) minmax(0, 1fr)
+    16px;
   align-items: center;
   gap: 12px;
   box-sizing: border-box;
@@ -273,5 +276,80 @@
     left: 0;
     width: auto;
     max-width: none;
+  }
+}
+
+/* A row is one link: its target stretches over the row, and a chevron says it opens. */
+.paths-row:has(.paths-link):hover {
+  background: var(--sel);
+}
+
+.paths-row:has(.paths-link[aria-current]) {
+  background: var(--raised);
+  font-weight: 600;
+}
+
+.paths-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  scroll-margin-top: 44px;
+}
+
+.paths-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.paths-link:focus-visible {
+  outline: none;
+}
+
+.paths-link:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.paths-chevron {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--muted);
+}
+
+@media (width < 900px) {
+  .paths-chevron {
+    display: none;
+  }
+}
+
+/* Beside the panel the list is narrow: the Why column goes, and menus hang from the filter block. */
+@media (1280px <= width < 1600px) {
+  .paths-open .paths-head,
+  .paths-open .paths-row {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(88px, 0.5fr) minmax(104px, 0.5fr) 16px;
+  }
+
+  .paths-open .paths-why,
+  .paths-open .paths-head > :nth-child(5) {
+    display: none;
+  }
+
+  .paths-open .paths-filter {
+    position: static;
+  }
+
+  .paths-open .paths-filters .ui-menu {
+    right: auto;
+    left: 0;
+  }
+}
+
+/* Under 1280 px the panel takes the place of the list. */
+@media (width < 1280px) {
+  .paths-open .paths-list {
+    display: none;
   }
 }

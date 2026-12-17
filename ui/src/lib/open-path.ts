@@ -40,3 +40,10 @@ export function openPathChanges(path: PathRef | undefined): ParamChanges {
     panel: null,
   };
 }
+
+/** The key of a path named by a valid `ports` parameter, as the list and the answer sentences use it. */
+export function keyOf(ref: PathRef): PathKey {
+  const [protocol = "", range = ""] = ref.ports.split("/");
+  const [from = "0", to = from] = range.split("-");
+  return { source: ref.source, destination: ref.destination, ports: { protocol, from: Number(from), to: Number(to) } };
+}

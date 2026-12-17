@@ -1,0 +1,194 @@
+/* The body of the path panel; its frame (`.shell-panel`) is in shell.css. */
+
+.paths-panel-body {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.paths-panel-body p,
+.paths-panel-body h2,
+.paths-panel-body h3,
+.paths-panel-body dl,
+.paths-panel-body dd {
+  margin: 0;
+}
+
+.paths-heading {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.paths-heading:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.paths-panel-body h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.paths-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.paths-tabs {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+
+.paths-tab {
+  padding: 2px 8px;
+  border-radius: 4px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.paths-tab:hover {
+  background: var(--sel);
+}
+
+.paths-tab[aria-current] {
+  background: var(--raised);
+  font-weight: 600;
+}
+
+:root .paths-close {
+  display: none;
+  margin-left: auto;
+}
+
+:root .paths-back {
+  margin-left: auto;
+}
+
+@media (width >= 1280px) {
+  :root .paths-back {
+    display: none;
+  }
+
+  :root .paths-close {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+.paths-section,
+.paths-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paths-reason {
+  gap: 4px;
+}
+
+.paths-ends {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paths-ends dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+}
+
+.paths-ends-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.paths-keys dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 8px 0 0;
+  user-select: all;
+}
+
+.paths-keys summary,
+.paths-fold summary {
+  cursor: pointer;
+}
+
+.paths-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.paths-answer-allow {
+  background: color-mix(in srgb, var(--status-allow) 8%, var(--surface));
+  border-color: var(--status-allow);
+}
+
+.paths-answer-deny {
+  background: color-mix(in srgb, var(--status-deny) 8%, var(--surface));
+  border-color: var(--status-deny);
+}
+
+.paths-answer-placement {
+  background: color-mix(in srgb, var(--status-placement) 8%, var(--surface));
+  border-color: var(--status-placement);
+}
+
+.paths-answer-unknown {
+  background: color-mix(in srgb, var(--status-unknown) 8%, var(--surface));
+  border-color: var(--status-unknown);
+}
+
+.paths-answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.paths-problem-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+
+.paths-fold > summary {
+  margin-bottom: 4px;
+}
+
+.paths-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.paths-chain-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paths-chain-skeleton .ui-skel {
+  height: 16px;
+}
