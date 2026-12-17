@@ -24,6 +24,7 @@ import { CountRow } from "./count-row";
 import { Filters } from "./filters";
 import { pathKeyText } from "./model";
 import { PathDetails } from "./path-details";
+import { PathInfo } from "./path-info";
 import { PathPanel } from "./path-panel";
 import { PathsTable, TableSkeleton } from "./paths-table";
 import { usePanelFocus } from "./use-panel-focus";
@@ -151,11 +152,17 @@ export function PathsPage() {
     );
   }
 
-  const open = url.path ? pathRefText(url.path) : undefined;
-  const heading = usePanelFocus(open);
-  const row = open === undefined ? undefined : rows.find((r) => pathKeyText(r.key) === open);
+  const pathText = url.path ? pathRefText(url.path) : undefined;
+  const heading = usePanelFocus(pathText ?? (url.info ? "info" : undefined));
+  const row = pathText === undefined ? undefined : rows.find((r) => pathKeyText(r.key) === pathText);
   let panel: ReactNode = null;
-  if (url.path && baselineRef && summaryError === undefined) {
+  if (url.info) {
+    panel = (
+      <PathPanel url={url} tabs={url.path !== undefined}>
+        <PathInfo heading={heading} />
+      </PathPanel>
+    );
+  } else if (url.path && baselineRef && summaryError === undefined) {
     panel = (
       <PathPanel url={url} tabs>
         {data ? (
