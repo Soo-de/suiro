@@ -39,6 +39,12 @@
   font-weight: 500;
 }
 
+.ui-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .ui-stack {
   display: flex;
   flex-direction: column;

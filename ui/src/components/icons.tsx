@@ -287,3 +287,27 @@ const VERDICT_SHAPES: Record<Verdict, ReactNode> = {
 export function VerdictIcon({ verdict }: { verdict: Verdict }) {
   return <Icon className={`ui-icon ui-icon-verdict-${verdict}`}>{VERDICT_SHAPES[verdict]}</Icon>;
 }
+
+/** One chain step: a gate drawn as two posts and a beam; a block closes it with a diagonal, any other outcome is dotted. */
+export function GateMark({ outcome }: { outcome: string }) {
+  const frame = "M4 13V4M12 13V4M4 4h8";
+  if (outcome === "pass") {
+    return (
+      <Icon className="ui-icon ui-icon-done">
+        <path d={frame} />
+      </Icon>
+    );
+  }
+  if (outcome === "block") {
+    return (
+      <Icon className="ui-icon ui-icon-failed">
+        <path d={`${frame}M4 13 12 4`} />
+      </Icon>
+    );
+  }
+  return (
+    <Icon className="ui-icon ui-icon-dashed">
+      <path d={frame} strokeDasharray="2 2" />
+    </Icon>
+  );
+}

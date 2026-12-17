@@ -1,10 +1,11 @@
 import { Link } from "react-router";
 import type { AnalysisSummary, Finding, Verdict } from "../../api/types";
 import { PathsBar } from "../../components/status";
+import { UnexaminedList } from "../../components/unexamined-list";
 import { withFilter } from "../../lib/path-filter";
 import { countsOf, formatCount, totalOf } from "../../lib/status";
 import { environmentPath } from "../../shell/navigation";
-import { findingLabel, unexaminedText } from "./model";
+import { findingLabel } from "./model";
 
 const MAX_FINDINGS = 20;
 
@@ -78,17 +79,7 @@ function NotExamined({ values }: { values: string[] }) {
   return (
     <div className="ov-part">
       <span className="ov-lb">Not examined</span>
-      <ul className="ov-list">
-        {values.map((v) => {
-          const { text, note } = unexaminedText(v);
-          return (
-            <li key={v}>
-              {text}
-              {note && <span className="ui-muted">{` · ${note}`}</span>}
-            </li>
-          );
-        })}
-      </ul>
+      <UnexaminedList values={values} />
       <span className="ui-muted">Allow does not mean traffic works; these parts were not checked.</span>
     </div>
   );
