@@ -11,8 +11,9 @@
 {{- range .Values.registrations.applications }}
 {{- $name := required "registrations.applications: every entry needs a name" .name }}
 {{- $team := required "registrations.applications: every entry needs a team" .team }}
-{{- if or (contains "/" $name) (contains "/" $team) }}{{ fail (printf "registrations.applications: %s/%s must not contain /" $team $name) }}{{ end }}
-{{- $key := printf "application.%s.%s.yaml" $team $name }}
+{{- $env := required "registrations.applications: every entry needs an environment" .environment }}
+{{- if or (contains "/" $env) (contains "/" $name) (contains "/" $team) }}{{ fail (printf "registrations.applications: %s/%s/%s must not contain /" $env $team $name) }}{{ end }}
+{{- $key := printf "application.%s.%s.%s.yaml" $env $team $name }}
 {{- if hasKey $files $key }}{{ fail (printf "registrations: duplicate %s" $key) }}{{ end }}
 {{- $_ := set $files $key (printf "apiVersion: suiro/v1\nkind: Application\n%s" (toYaml .)) }}
 {{- end }}

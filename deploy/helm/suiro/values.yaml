@@ -26,7 +26,7 @@ registrations:
   environments: []
   # Application records: [{name, team, environment, source, destination}],
   # fields as in the model's ApplicationSpec. Each becomes the file
-  # application.<team>.<name>.yaml; team and name must be unique together.
+  # application.<environment>.<team>.<name>.yaml; the three must be unique together.
   applications: []
 
 # Admin cluster profile (fields as model.ClusterProfile). Empty means none.
