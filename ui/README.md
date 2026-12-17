@@ -28,7 +28,8 @@ scenarios, all with the default analysis 1 unless noted: `deny-undetermined` (a 
 `input-problem` (`/e/np-invalid/paths`, an incomplete input); `partial`, `placement`, `mixed`, `hidden-endpoint`,
 `unknown-values`, `new-analysis` and `enforcement-unknown` also answer the details recorded for them, and
 `enforcement-unknown` is the only one whose sources have a commit, so the only one that links to files on GitHub.
-Rows with no recorded detail show the generic chain error.
+The `default` scenario answers the gate chain of every path; elsewhere, rows with no recorded detail show the
+generic chain error.
 Only recorded queries are answered; any other filter fails like an unreachable server.
 
 `?role=viewer` in mock mode hides what a user who may not register cannot use (the register buttons and panel, the
