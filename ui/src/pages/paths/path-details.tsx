@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Ref } from "react";
+import { Fragment, type Ref } from "react";
 import { Link } from "react-router";
 import { problemCode } from "../../api/errors";
 import { pathDetailQuery, sourcesQuery } from "../../api/queries";
-import type { AnalysisProblem, AnalysisSummary, Endpoint, Path, PathDetail, PathKey, PathRef, RegisteredSource } from "../../api/types";
+import type { AnalysisProblem, AnalysisSummary, ClusterProfile, Endpoint, Path, PathDetail, PathKey, PathRef, RegisteredSource } from "../../api/types";
 import { LoadError } from "../../components/load-error";
+import { UnexaminedList } from "../../components/unexamined-list";
 import { VerdictMark } from "../../components/verdict-mark";
 import { endpointIndex, endpointQualifier } from "../../lib/endpoints";
 import { keyOf } from "../../lib/open-path";
@@ -14,6 +15,7 @@ import { useRetryFailed } from "../../lib/use-retry-failed";
 import { environmentPath } from "../../shell/navigation";
 import { answerOf, endNames, type Ends } from "./chain";
 import { Fold } from "./fold";
+import { GateChain } from "./gate-chain";
 import { splitEnd } from "./model";
 import { Place } from "./place";
 import type { usePathsUrl } from "./use-paths-url";
@@ -138,8 +140,18 @@ export function PathDetails(props: {
           rowVerdict={row !== undefined}
           retry={retry}
           ends={ends}
+          split={splitEnd(key, endpoints)}
+          explained={new Set(shown.reasons)}
+          summary={summary}
+          sources={sources.data?.items}
         />
       </section>
+      <Assumptions profile={summary.profile} />
+      <details className="paths-fold-section">
+        <summary>Not examined</summary>
+        <p className="ui-muted">Parts of the network Suiro did not check; they could still block this path.</p>
+        <UnexaminedList values={summary.unexamined} />
+      </details>
     </>
   );
 }
@@ -228,9 +240,15 @@ function ChainArea(props: {
   rowVerdict: boolean;
   retry: () => void;
   ends: Ends;
+  split: "source" | "destination" | undefined;
+  explained: ReadonlySet<string>;
+  summary: AnalysisSummary;
+  sources: readonly RegisteredSource[] | undefined;
 }) {
-  const { data, error, code, rowVerdict, retry } = props;
-  if (data) return null;
+  const { data, error, code, rowVerdict, retry, ends, split, explained, summary, sources } = props;
+  if (data) {
+    return <GateChain detail={data} ends={ends} split={split} explained={explained} summary={summary} sources={sources} />;
+  }
   if (error === undefined) {
     return (
       <div className="paths-chain-skeleton" aria-hidden="true">
@@ -247,4 +265,36 @@ function ChainArea(props: {
   }
   const title = code === "explain-timeout" ? "Computing the gate chain took too long." : "Could not load the gate chain.";
   return <LoadError title={title} error={error} onRetry={retry} />;
+}
+
+const SETTINGS: { field: "cni" | "networkPolicyEnforcement" | "ipBlockAppliesToPods" | "podCIDRs"; label: string }[] = [
+  { field: "cni", label: "CNI" },
+  { field: "networkPolicyEnforcement", label: "NetworkPolicy enforcement" },
+  { field: "ipBlockAppliesToPods", label: "ipBlock applies to pods" },
+  { field: "podCIDRs", label: "Pod CIDRs" },
+];
+
+function Assumptions({ profile }: { profile: ClusterProfile }) {
+  return (
+    <details className="paths-fold-section">
+      <summary>Assumptions</summary>
+      <p className="ui-muted">What Suiro assumed about the cluster for this path.</p>
+      <dl className="paths-assumptions">
+        {SETTINGS.map(({ field, label }) => {
+          const value = profile[field];
+          const text = Array.isArray(value) ? value.join(", ") : value;
+          const from = profile.sources?.[field];
+          return (
+            <Fragment key={field}>
+              <dt className="ui-muted">{label}</dt>
+              <dd>
+                {text || "Unknown"}
+                {from && <span className="ui-muted">{from === "admin" ? " · set by admin" : ` · from ${from}`}</span>}
+              </dd>
+            </Fragment>
+          );
+        })}
+      </dl>
+    </details>
+  );
 }

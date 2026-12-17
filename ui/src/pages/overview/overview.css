@@ -171,12 +171,6 @@
   overflow-wrap: anywhere;
 }
 
-.ov-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 /* Too narrow for the column minimums: the columns share what there is. */
 @container ov-table (width < 680px) {
   .ov-sources-row {
