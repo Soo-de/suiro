@@ -19,7 +19,7 @@
     "inputs": [
       {
         "key": {
-          "source": "shop/app"
+          "source": "np-invalid/shop/app"
         },
         "digest": "sha256:40a00a6ab1242f926278b6b63c25641ce491a5bfd51e0bff5b2689a9bb889acb"
       }
@@ -229,7 +229,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "np-invalid/shop/app",
         "object": "k8s:apps/Deployment/other/one"
       },
       {
@@ -248,7 +248,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "np-invalid/shop/app",
         "object": "k8s:apps/Deployment/other/two"
       },
       {
@@ -267,7 +267,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "np-invalid/shop/app",
         "object": "k8s:apps/Deployment/shop/client"
       },
       {
@@ -286,7 +286,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "np-invalid/shop/app",
         "object": "k8s:apps/Deployment/shop/web"
       },
       {
@@ -508,7 +508,7 @@
         "subject": "k8s:core/Service/shop/zero-port",
         "message": "the API server would reject this field",
         "origin": {
-          "source": "shop/app",
+          "source": "np-invalid/shop/app",
           "file": "manifests.yaml",
           "line": 52,
           "locator": "spec.ports[0].port"
@@ -519,7 +519,7 @@
         "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/bad-operator",
         "message": "the API server would reject this field",
         "origin": {
-          "source": "shop/app",
+          "source": "np-invalid/shop/app",
           "file": "manifests.yaml",
           "line": 45,
           "locator": "spec.podSelector.matchExpressions[0].operator"
@@ -530,7 +530,7 @@
         "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/end-below-port",
         "message": "the API server would reject this field",
         "origin": {
-          "source": "shop/app",
+          "source": "np-invalid/shop/app",
           "file": "manifests.yaml",
           "line": 29,
           "locator": "spec.ingress[0].ports[0].endPort"
@@ -541,7 +541,7 @@
         "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/except-outside",
         "message": "the API server would reject this field",
         "origin": {
-          "source": "shop/app",
+          "source": "np-invalid/shop/app",
           "file": "manifests.yaml",
           "line": 37,
           "locator": "spec.ingress[0].from[0].ipBlock.except[0]"
@@ -552,7 +552,7 @@
         "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/typo",
         "message": "the body does not parse as an object of this kind",
         "origin": {
-          "source": "shop/app",
+          "source": "np-invalid/shop/app",
           "file": "manifests.yaml",
           "line": 1
         }
@@ -560,5 +560,5 @@
     ]
   },
   "derived_from": "014-summary-np-invalid.json",
-  "changes": "None; the recorded response as it is."
+  "changes": "None; the recorded response as it is. Source IDs carry the environment."
 }

@@ -60,7 +60,7 @@
               {
                 "gate": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only#ingress",
                 "origin": {
-                  "source": "data/store",
+                  "source": "cluster-namespaces/data/store",
                   "file": "manifests.yaml",
                   "line": 1,
                   "locator": "spec.ingress[0]"
@@ -77,7 +77,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 1
         }
@@ -85,5 +85,5 @@
     ]
   },
   "derived_from": "detail-1-unknown.json",
-  "changes": "URL for analysis 29, scratch to db; the reason of the path and of the ingress step is the unknown code future-code."
+  "changes": "URL for analysis 29, scratch to db; the reason of the path and of the ingress step is the unknown code future-code. Source IDs carry the environment."
 }

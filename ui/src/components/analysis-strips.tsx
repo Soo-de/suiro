@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { AnalysisProblem, AnalysisSummary, RegisteredSource } from "../api/types";
 import { commitOf } from "../lib/commit";
 import { advice, explainNoWorkloads, explainProblem, isPartialCause, type Explanation, type Levels } from "../lib/reasons";
+import { sourceName } from "../lib/source-name";
 import { formatCount, type Classified } from "../lib/status";
 import { formatWhen } from "../lib/time";
 import { FailedIcon, PartialIcon, VerdictIcon } from "./icons";
@@ -80,18 +81,19 @@ export function PartialCauses(props: {
   levels: Levels | undefined;
   sources?: readonly RegisteredSource[] | undefined;
   where: "overview" | "elsewhere";
+  environment: string;
 }) {
-  const { problems, levels, sources, where } = props;
+  const { problems, levels, sources, where, environment } = props;
   const causes = problems.filter((p) => isPartialCause(levels, p.reason));
   const more = causes.length - MAX_CAUSES;
   return (
     <>
       {causes.slice(0, MAX_CAUSES).map((p, i) => {
-        const e = explainProblem(p, sources?.find((s) => s.id === p.subject), where);
+        const e = explainProblem(p, sources?.find((s) => s.id === p.subject), where, environment);
         return (
           <div key={i} className="ui-stack">
             <span>
-              <span className="ui-medium">{p.subject}</span>
+              <span className="ui-medium">{sourceName(p.subject, environment)}</span>
               {" · "}
               {e.what}
             </span>

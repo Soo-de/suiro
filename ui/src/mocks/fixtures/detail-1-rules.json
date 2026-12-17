@@ -57,7 +57,7 @@
               {
                 "gate": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only#ingress",
                 "origin": {
-                  "source": "data/store",
+                  "source": "cluster-namespaces/data/store",
                   "file": "manifests.yaml",
                   "line": 1,
                   "locator": "spec.ingress[0]"
@@ -73,7 +73,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 1
         }

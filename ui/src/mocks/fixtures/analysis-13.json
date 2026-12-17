@@ -19,7 +19,7 @@
     "inputs": [
       {
         "key": {
-          "source": "shop/app"
+          "source": "np-ipblock-masked/shop/app"
         },
         "digest": "sha256:c6ab188b6f37df3faf04c0a439042bdd4246876e34103f9bbbea0f7b96857de6"
       }
@@ -288,7 +288,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "np-ipblock-masked/shop/app",
         "object": "k8s:apps/Deployment/default/web"
       },
       {
@@ -381,5 +381,5 @@
     "problems": []
   },
   "derived_from": "015-summary-np-ipblock-masked.json",
-  "changes": "Unchanged."
+  "changes": "Source IDs carry the environment."
 }

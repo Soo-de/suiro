@@ -108,6 +108,7 @@ export function PathsPage() {
             levels={reasons.data}
             sources={sources.data?.items}
             where="elsewhere"
+            environment={data.environment}
           />
         );
       }

@@ -19,21 +19,21 @@
     "inputs": [
       {
         "key": {
-          "source": "fulfillment/orders"
+          "source": "demo/fulfillment/orders"
         },
         "revision": "d387614362c2fafd7399ee68937369da76c2b0a6",
         "digest": "sha256:aba845db68a8d4d943ad77b324cc2a90ba298292423d72afef7929825aad9271"
       },
       {
         "key": {
-          "source": "payments/payments-api"
+          "source": "demo/payments/payments-api"
         },
         "revision": "d387614362c2fafd7399ee68937369da76c2b0a6",
         "digest": "sha256:b504c2aa3eca0a2073825917a2c34b8f1158f25f4de32f5ed8179e3b0aee0372"
       },
       {
         "key": {
-          "source": "storefront/web"
+          "source": "demo/storefront/web"
         },
         "revision": "d387614362c2fafd7399ee68937369da76c2b0a6",
         "digest": "sha256:7ecad114c3ed24f3c8839cf92adc64f19a3d56a8eb7a6522c56b76e9c1b1db7c"
@@ -238,7 +238,7 @@
             "addresses": []
           }
         ],
-        "source": "fulfillment/orders",
+        "source": "demo/fulfillment/orders",
         "object": "k8s:apps/Deployment/orders/orders"
       },
       {
@@ -269,7 +269,7 @@
             "addresses": []
           }
         ],
-        "source": "payments/payments-api",
+        "source": "demo/payments/payments-api",
         "object": "k8s:apps/Deployment/payments/payments-api"
       },
       {
@@ -300,7 +300,7 @@
             "addresses": []
           }
         ],
-        "source": "storefront/web",
+        "source": "demo/storefront/web",
         "object": "k8s:apps/Deployment/web/web"
       },
       {
@@ -617,5 +617,5 @@
     "problems": []
   },
   "derived_from": "live/A2-noprofile/02-analysis-1.json",
-  "changes": "id 1 to 30, host dropped from the URL."
+  "changes": "id 1 to 30, host dropped from the URL. Source IDs carry the environment."
 }

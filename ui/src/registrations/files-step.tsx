@@ -113,7 +113,7 @@ export function FilesStep(props: {
           {isNew
             ? "Add both files under the registrations folder of the Suiro configuration repository and open a pull request. After the merge, the environment appears in the list within about 10 seconds."
             : `Add the file under the registrations folder of the Suiro configuration repository and open a pull request. After the merge, the application appears in ${environment} within about 10 seconds.`}{" "}
-          An application whose team and name are already registered is left out.
+          An application whose team and name are already registered in this environment is left out.
         </p>
         {registrationFiles(values).map((file) => (
           <FileBlock key={file.path} file={file} copied={copied.has(file.path)} onCopied={onCopied} />

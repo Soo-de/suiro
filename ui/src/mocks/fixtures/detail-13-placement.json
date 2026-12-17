@@ -49,7 +49,7 @@
               {
                 "gate": "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress",
                 "origin": {
-                  "source": "shop/app",
+                  "source": "np-ipblock-masked/shop/app",
                   "file": "manifests.yaml",
                   "line": 1,
                   "locator": "spec.ingress[0]"
@@ -253,7 +253,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/default/host-bits#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/default/host-bits",
         "origin": {
-          "source": "shop/app",
+          "source": "np-ipblock-masked/shop/app",
           "file": "manifests.yaml",
           "line": 1
         }
@@ -261,5 +261,5 @@
     ]
   },
   "derived_from": "078-detail-np-ipblock-masked-placement.json",
-  "changes": "None; the recorded response as it is."
+  "changes": "None; the recorded response as it is. Source IDs carry the environment."
 }

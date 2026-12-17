@@ -19,7 +19,7 @@
     "inputs": [
       {
         "key": {
-          "source": "payments/api"
+          "source": "expectations/payments/api"
         },
         "digest": "sha256:67fef1ea478762a2d0163cd05aa2967e782f3daf9695d6e823846c3868a2bf1f"
       }
@@ -242,7 +242,7 @@
             ]
           }
         ],
-        "source": "payments/api",
+        "source": "expectations/payments/api",
         "object": "k8s:apps/Deployment/payments/api"
       },
       {
@@ -261,7 +261,7 @@
             ]
           }
         ],
-        "source": "payments/api",
+        "source": "expectations/payments/api",
         "object": "k8s:apps/Deployment/payments/web"
       },
       {
@@ -367,13 +367,13 @@
     "findings": [
       {
         "kind": "unmatched",
-        "rule": "payments/api#api-reaches-db",
-        "subject": "payments/api#api-reaches-db",
+        "rule": "expectations/payments/api#api-reaches-db",
+        "subject": "expectations/payments/api#api-reaches-db",
         "status": "unverifiable",
         "new": true,
         "mode": "warn",
         "origin": {
-          "source": "payments/api",
+          "source": "expectations/payments/api",
           "file": "suiro-expectations.yaml",
           "line": 4,
           "locator": "destinations.rds"
@@ -381,8 +381,8 @@
       },
       {
         "kind": "required",
-        "rule": "payments/api#web-misses-port",
-        "subject": "payments/api#web-misses-port",
+        "rule": "expectations/payments/api#web-misses-port",
+        "subject": "expectations/payments/api#web-misses-port",
         "status": "unverifiable",
         "new": true,
         "mode": "warn",
@@ -390,15 +390,15 @@
           "service-port-unresolved"
         ],
         "origin": {
-          "source": "payments/api",
+          "source": "expectations/payments/api",
           "file": "suiro-expectations.yaml",
           "line": 28
         }
       },
       {
         "kind": "required",
-        "rule": "payments/api#web-reaches-metrics",
-        "subject": "payments/api#web-reaches-metrics",
+        "rule": "expectations/payments/api#web-reaches-metrics",
+        "subject": "expectations/payments/api#web-reaches-metrics",
         "status": "violated",
         "new": true,
         "mode": "warn",
@@ -414,7 +414,7 @@
           }
         ],
         "origin": {
-          "source": "payments/api",
+          "source": "expectations/payments/api",
           "file": "suiro-expectations.yaml",
           "line": 16
         }
@@ -423,10 +423,10 @@
     "problems": [
       {
         "reason": "expectations-invalid",
-        "subject": "suiro:core/Expectation/payments/api#every-protocol",
+        "subject": "suiro:core/Expectation/expectations/payments/api#every-protocol",
         "message": "the entry breaks a rule and is not checked",
         "origin": {
-          "source": "payments/api",
+          "source": "expectations/payments/api",
           "file": "suiro-expectations.yaml",
           "line": 34,
           "locator": "ports[0]"
@@ -434,10 +434,10 @@
       },
       {
         "reason": "expectations-invalid",
-        "subject": "suiro:core/Expectation/payments/api#from-a-service",
+        "subject": "suiro:core/Expectation/expectations/payments/api#from-a-service",
         "message": "the entry breaks a rule and is not checked",
         "origin": {
-          "source": "payments/api",
+          "source": "expectations/payments/api",
           "file": "suiro-expectations.yaml",
           "line": 40,
           "locator": "sources.service"
@@ -445,20 +445,20 @@
       },
       {
         "reason": "expectations-invalid",
-        "subject": "suiro:core/Expectation/payments/api#not-ours",
+        "subject": "suiro:core/Expectation/expectations/payments/api#not-ours",
         "message": "the entry breaks a rule and is not checked",
         "origin": {
-          "source": "payments/api",
+          "source": "expectations/payments/api",
           "file": "suiro-expectations.yaml",
           "line": 46
         }
       },
       {
         "reason": "service-port-unresolved",
-        "subject": "payments/api#web-misses-port",
+        "subject": "expectations/payments/api#web-misses-port",
         "message": "service payments/payments has no tcp port 81",
         "origin": {
-          "source": "payments/api",
+          "source": "expectations/payments/api",
           "file": "suiro-expectations.yaml",
           "line": 28
         }

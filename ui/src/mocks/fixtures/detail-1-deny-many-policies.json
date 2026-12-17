@@ -74,7 +74,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-01#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-01",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 10
         }
@@ -83,7 +83,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-02#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-02",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 20
         }
@@ -92,7 +92,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-03#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-03",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 30
         }
@@ -101,7 +101,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-04#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-04",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 40
         }
@@ -110,7 +110,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-05#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-05",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 50
         }
@@ -119,7 +119,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-06#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-06",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 60
         }
@@ -128,7 +128,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-07#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-07",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 70
         }
@@ -137,7 +137,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-08#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-08",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 80
         }
@@ -146,7 +146,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-09#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-09",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 90
         }
@@ -155,7 +155,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-10#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-10",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 100
         }
@@ -164,7 +164,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-11#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-11",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 110
         }
@@ -173,7 +173,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/policy-12#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/policy-12",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 120
         }
@@ -181,5 +181,5 @@
     ]
   },
   "derived_from": "detail-1-deny.json",
-  "changes": "The ingress step selects 12 policies instead of one, each with an origin."
+  "changes": "The ingress step selects 12 policies instead of one, each with an origin. Source IDs carry the environment."
 }

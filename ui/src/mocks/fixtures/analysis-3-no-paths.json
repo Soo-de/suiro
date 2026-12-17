@@ -19,7 +19,7 @@
     "inputs": [
       {
         "key": {
-          "source": "shop/app"
+          "source": "kinds/shop/app"
         },
         "digest": "sha256:c572173ac463b8ac45998ba2bbaab5cd3e686963b9455d693c1659052208a16e"
       }
@@ -229,7 +229,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "kinds/shop/app",
         "object": "k8s:apps/Deployment/app/a"
       },
       {
@@ -248,7 +248,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "kinds/shop/app",
         "object": "k8s:apps/Deployment/app/b"
       },
       {
@@ -267,7 +267,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "kinds/shop/app",
         "object": "k8s:apps/Deployment/calico/c"
       },
       {
@@ -286,7 +286,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "kinds/shop/app",
         "object": "k8s:apps/Deployment/cilium/d"
       },
       {
@@ -305,7 +305,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "kinds/shop/app",
         "object": "k8s:apps/Deployment/rollouts/e"
       },
       {
@@ -330,7 +330,7 @@
         "subject": "k8s:elbv2.k8s.aws/TargetGroupBinding/edge/web",
         "message": "this kind changes what the network allows and is outside the model",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 16
         }
@@ -340,7 +340,7 @@
         "subject": "k8s:networking.k8s.io/Ingress/edge/web",
         "message": "this kind changes what the network allows and is outside the model",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 11
         }
@@ -350,7 +350,7 @@
         "subject": "k8s:crd.k8s.amazonaws.com/ENIConfig/eu-central-1a",
         "message": "this kind changes what the network allows and is outside the model",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 26
         }
@@ -360,7 +360,7 @@
         "subject": "k8s:cert-manager.io/Certificate/app/tls",
         "message": "unrecognized kind",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 49
         }
@@ -370,7 +370,7 @@
         "subject": "k8s:vpcresources.k8s.aws/SecurityGroupPolicy/edge/pods",
         "message": "this kind changes what the network allows and is outside the model",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 21
         }
@@ -380,7 +380,7 @@
         "subject": "k8s:cilium.io/CiliumNetworkPolicy/cilium/cilium-rule",
         "message": "this kind changes what the network allows and is outside the model",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 6
         }
@@ -390,7 +390,7 @@
         "subject": "k8s:crd.projectcalico.org/NetworkPolicy/calico/calico-deny",
         "message": "this kind changes what the network allows and is outside the model",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 1
         }
@@ -400,7 +400,7 @@
         "subject": "k8s:argoproj.io/Rollout/rollouts/canary",
         "message": "this kind creates pods the model does not see",
         "origin": {
-          "source": "shop/app",
+          "source": "kinds/shop/app",
           "file": "manifests.yaml",
           "line": 41
         }
@@ -408,5 +408,5 @@
     ]
   },
   "derived_from": "analysis-3.json",
-  "changes": "edges emptied: a partial analysis with no paths, as an unreadable repository gives."
+  "changes": "edges emptied: a partial analysis with no paths, as an unreadable repository gives. Source IDs carry the environment."
 }

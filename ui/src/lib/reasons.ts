@@ -4,6 +4,7 @@
  */
 import type { AnalysisProblem, AnalysisSummary } from "../api/types";
 import { originText } from "./origin";
+import { sourceName } from "./source-name";
 
 export type Explanation = { what: string; cause?: string; next?: string; detail?: string };
 export type Levels = ReadonlyMap<string, string>;
@@ -262,7 +263,12 @@ export function explainSource(source: SourceFacts): Explanation | undefined {
   return withDetail(text, message);
 }
 
-function problemText(problem: AnalysisProblem, source: SourceFacts | undefined, where: "overview" | "elsewhere"): Text {
+function problemText(
+  problem: AnalysisProblem,
+  source: SourceFacts | undefined,
+  where: "overview" | "elsewhere",
+  environment: string,
+): Text {
   const code: string = problem.reason;
   const failed = source && sourceError(source);
   const { what = code, cause, next } = CODES.get(code) ?? {};
@@ -272,7 +278,7 @@ function problemText(problem: AnalysisProblem, source: SourceFacts | undefined, 
     return {
       what,
       cause: "Its first read has not finished, or every read so far failed.",
-      next: `See ${problem.subject} under What was read ${where === "overview" ? "below" : "on Overview"}.`,
+      next: `See ${sourceName(problem.subject, environment)} under What was read ${where === "overview" ? "below" : "on Overview"}.`,
     };
   }
   if (code === "source-stale") {
@@ -305,15 +311,19 @@ export function orderByLevel(levels: Levels | undefined, codes: readonly string[
   return codes.map((code, i) => ({ code, i })).sort((a, b) => rank(a.code) - rank(b.code) || a.i - b.i).map((x) => x.code);
 }
 
-/** An analysis problem in words; `source` is the record its subject names. An unknown code is shown as it is. */
+/**
+ * An analysis problem in words; `source` is the record its subject names, `environment` the one whose page shows
+ * it. An unknown code is shown as it is.
+ */
 export function explainProblem(
   problem: AnalysisProblem,
   source?: SourceFacts,
   where: "overview" | "elsewhere" = "elsewhere",
+  environment = "",
 ): Explanation {
   const at = originText(problem.origin);
   const detail = [problem.message, at].filter(Boolean).join(" · ");
-  return withDetail(problemText(problem, source, where), detail);
+  return withDetail(problemText(problem, source, where, environment), detail);
 }
 
 /** Why an analysis failed: its first timeout or limit problem, else where to look. */
@@ -329,7 +339,7 @@ export function noWorkloadSources(summary: AnalysisSummary, levels: Levels | und
   const ids = new Set(
     summary.inputs.map((i) => i.key.source).filter((id) => !id.startsWith("cluster/") && !id.startsWith("aws/")),
   );
-  return ids.size > 0 ? [...ids] : undefined;
+  return ids.size > 0 ? [...ids].map((id) => sourceName(id, summary.environment)) : undefined;
 }
 
 /** Names up to three sources ("a, b and c"), and counts more than that. */

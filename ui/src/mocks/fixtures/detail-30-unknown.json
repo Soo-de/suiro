@@ -81,7 +81,7 @@
         "id": "k8s:core/Service/payments/payments-api",
         "object": "k8s:core/Service/payments/payments-api",
         "origin": {
-          "source": "payments/payments-api",
+          "source": "demo/payments/payments-api",
           "file": "apps/payments/service.yaml",
           "line": 1
         }
@@ -90,7 +90,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/payments/payments-api-ingress#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/payments/payments-api-ingress",
         "origin": {
-          "source": "payments/payments-api",
+          "source": "demo/payments/payments-api",
           "file": "apps/payments/networkpolicy.yaml",
           "line": 1
         }
@@ -101,5 +101,5 @@
     ]
   },
   "derived_from": "live/A/14-explain-denied-orders-to-payments.json",
-  "changes": "URL for analysis 30; verdict unknown with policy-enforcement-unknown; the pair and the ingress step are undetermined instead of blocked (the cluster profile does not say whether policies are enforced)."
+  "changes": "URL for analysis 30; verdict unknown with policy-enforcement-unknown; the pair and the ingress step are undetermined instead of blocked (the cluster profile does not say whether policies are enforced). Source IDs carry the environment."
 }

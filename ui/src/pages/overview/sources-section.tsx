@@ -2,6 +2,7 @@ import { describeError } from "../../api/errors";
 import type { RegisteredSource, SourceList } from "../../api/types";
 import { DashedIcon, DoneIcon, FailedIcon } from "../../components/icons";
 import { shortSha } from "../../lib/commit";
+import { sourceName } from "../../lib/source-name";
 import { formatFullTime, formatWhen } from "../../lib/time";
 import { advice, explainSource } from "../../lib/reasons";
 
@@ -82,7 +83,7 @@ function SourceLine({ text }: { text: string }) {
   );
 }
 
-function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
+function Table({ items, environment, now }: { items: RegisteredSource[]; environment: string; now: Date }) {
   return (
     <div className="ui-card ov-table" role="table" aria-label="What was read">
       <div className="ov-row ov-sources-row ov-row-head" role="row">
@@ -92,8 +93,8 @@ function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
       </div>
       {items.map((s) => (
         <div key={s.id} className="ov-row ov-sources-row" role="row">
-          <span className="ov-name" role="cell" title={s.id}>
-            {s.id}
+          <span className="ov-name" role="cell" title={sourceName(s.id, environment)}>
+            {sourceName(s.id, environment)}
           </span>
           <div className="ui-stack" role="cell">
             <span className="ov-mono ui-muted" title={s.repoURL}>
@@ -115,18 +116,19 @@ function Table({ items, now }: { items: RegisteredSource[]; now: Date }) {
  * `error`, else a skeleton. `waiting`: the environment has no analysis yet.
  */
 export function SourcesSection(props: {
+  environment: string;
   data?: SourceList | undefined;
   error?: unknown;
   waiting?: boolean;
   now: Date;
   onRetry: () => void;
 }) {
-  const { data, error, waiting = false, now, onRetry } = props;
+  const { environment, data, error, waiting = false, now, onRetry } = props;
   let body;
   if (data) {
     body =
       data.items.length > 0 ? (
-        <Table items={data.items} now={now} />
+        <Table items={data.items} environment={environment} now={now} />
       ) : (
         <div className="ui-card ov-pad ui-muted">
           {waiting

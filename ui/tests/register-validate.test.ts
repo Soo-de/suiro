@@ -49,8 +49,8 @@ describe("validation", () => {
     ["environment", { newEnvironment: "a/b" }, SLASH],
     ["team", { team: "  " }, "Enter the team."],
     ["team", { team: "a/b" }, SLASH],
-    ["team", { team: "aws" }, '"aws" is reserved for environment sources; choose another team.'],
-    ["team", { team: " cluster " }, '"cluster" is reserved for environment sources; choose another team.'],
+    ["environment", { newEnvironment: "aws" }, '"aws" is reserved for environment sources; choose another environment name.'],
+    ["environment", { newEnvironment: " cluster " }, '"cluster" is reserved for environment sources; choose another environment name.'],
     ["name", { name: " " }, "Enter the application name."],
     ["name", { name: "a/b" }, SLASH],
     ["repoURL", { repoURL: " " }, "Enter the repository URL."],
@@ -60,7 +60,7 @@ describe("validation", () => {
     expect(errorsOf(patch)).toEqual({ [field]: message });
   });
 
-  it.each(["AWS", "Cluster", "aws-team", "my team", "Ünïcode"])("accepts the team %j", (team) => {
+  it.each(["aws", "cluster", "AWS", "Cluster", "aws-team", "my team", "Ünïcode"])("accepts the team %j", (team) => {
     expect(errorsOf({ team })).toEqual({});
   });
 

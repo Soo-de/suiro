@@ -8,7 +8,7 @@
   "body": {
     "items": [
       {
-        "id": "fulfillment/orders",
+        "id": "demo/fulfillment/orders",
         "team": "fulfillment",
         "application": "orders",
         "repoURL": "https://github.com/example/shop",
@@ -21,7 +21,7 @@
         "readAt": "2026-12-09T16:19:33Z"
       },
       {
-        "id": "payments/payments-api",
+        "id": "demo/payments/payments-api",
         "team": "payments",
         "application": "payments-api",
         "repoURL": "https://github.com/example/shop",
@@ -34,7 +34,7 @@
         "readAt": "2026-12-09T16:19:33Z"
       },
       {
-        "id": "storefront/web",
+        "id": "demo/storefront/web",
         "team": "storefront",
         "application": "web",
         "repoURL": "https://github.com/example/shop",
@@ -49,5 +49,5 @@
     ]
   },
   "derived_from": "159-sources-workloads.json",
-  "changes": "URL of demo; the three sources of analysis 30, connected, plain, one GitHub repository, at the revision of the analysis inputs."
+  "changes": "URL of demo; the three sources of analysis 30, connected, plain, one GitHub repository, at the revision of the analysis inputs. Source IDs carry the environment."
 }

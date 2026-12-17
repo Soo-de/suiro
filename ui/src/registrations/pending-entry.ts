@@ -12,11 +12,11 @@ export function pendingEntry(v: RegisterValues, now: Date): PendingRegistration 
 /** The form stored in an entry; only new environments are ever pending. */
 export function entryValues(e: PendingRegistration): RegisterValues | undefined {
   const values = asValues(e["values"]);
-  return values && { ...values, environmentMode: "new" };
+  return values && { ...values, environmentMode: "new", newEnvironment: e.environment };
 }
 
 /** The application these values register, as the progress list follows it. */
 export function followOf(v: RegisterValues): FollowedApplication[] {
-  const { team, name, repoURL, path, targetRevision } = normalize(v);
-  return [{ id: `${team}/${name}`, repoURL, path, targetRevision }];
+  const { environment, team, name, repoURL, path, targetRevision } = normalize(v);
+  return [{ id: `${environment}/${team}/${name}`, repoURL, path, targetRevision }];
 }

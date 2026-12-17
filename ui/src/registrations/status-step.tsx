@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describeError } from "../api/errors";
 import { DashedIcon, FailedIcon, PartialIcon } from "../components/icons";
 import { advice, explainSource } from "../lib/reasons";
+import { sourceName } from "../lib/source-name";
 import { formatWhen } from "../lib/time";
 import { SuccessIcon } from "./icons";
 import type { PanelState, UpdatePanelState } from "./panel-state";
@@ -51,14 +52,14 @@ function SourceStatus({ row, now }: { row: SourceRow; now: Date }) {
   }
 }
 
-function SourceCard({ row, now }: { row: SourceRow; now: Date }) {
+function SourceCard({ row, environment, now }: { row: SourceRow; environment: string; now: Date }) {
   const e = explainSource(row);
   const line = e && advice(e);
   const last = row.state === "connecting" && row.revision ? readLine(row, now) : [];
   return (
     <li className="reg-source">
       <div className="reg-source-head">
-        <span className="reg-source-name">{row.id}</span>
+        <span className="reg-source-name">{sourceName(row.id, environment)}</span>
         <SourceStatus row={row} now={now} />
       </div>
       <div className="reg-mono reg-muted">{`${row.repoURL} · ${row.path || "."} · ${row.targetRevision}`}</div>
@@ -153,7 +154,7 @@ export function StatusStep(props: {
             </div>
             <ul className="reg-sources" aria-labelledby="reg-sources-label">
               {progress.rows.map((row) => (
-                <SourceCard key={row.id} row={row} now={now} />
+                <SourceCard key={row.id} row={row} environment={environment} now={now} />
               ))}
             </ul>
           </div>
