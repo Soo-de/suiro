@@ -40,9 +40,8 @@ export function GateChain(props: {
   if (!result) return null;
   const note = chainNote(result);
   const enforcement = summary.profile.networkPolicyEnforcement;
-  const addresses = (split ? [result.pair[split]] : [result.pair.source, result.pair.destination]).flatMap(
-    (c) => c.addresses,
-  );
+  // Unsplit ends stay out: one unlabelled list of both would read as one end's.
+  const addresses = split ? result.pair[split].addresses : [];
 
   return (
     <div className="paths-chain">
