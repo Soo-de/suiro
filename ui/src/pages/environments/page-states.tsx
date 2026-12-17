@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router";
 import { EmptyGlyph, PartialIcon } from "../../components/icons";
 import "../../components/page.css";
+import { focusOpener } from "../../registrations/opener";
 import { registerSearch } from "../../registrations/panel-url";
 import type { NoMatchReason } from "./model";
 
@@ -68,10 +69,10 @@ export function EmptyBlock(props: { canRegister: boolean }) {
             Registrations live in your platform repository and are added by pull request.
           </p>
           <div className="env-empty-actions">
-            <Link className="env-empty-primary" to={register} data-register-opener="">
+            <Link className="env-empty-primary" to={register} data-register-opener="" onClick={focusOpener}>
               Register an application
             </Link>
-            <Link className="env-empty-how" to={register} data-register-opener="">
+            <Link className="env-empty-how" to={register} data-register-opener="" onClick={focusOpener}>
               How registration works
             </Link>
           </div>

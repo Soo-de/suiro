@@ -7,6 +7,7 @@ import type { AnalysisSummary } from "../../api/types";
 import { rememberListOrder } from "../../lib/list-order";
 import { formatSince } from "../../lib/time";
 import { useNavigate, useSearchParams } from "react-router";
+import { focusOpener } from "../../registrations/opener";
 import { registerSearch } from "../../registrations/panel-url";
 import { removePendingRegistrations, usePendingRegistrations } from "../../registrations/pending";
 import { EnvironmentRow } from "./environment-row";
@@ -68,7 +69,10 @@ function RegisterButton() {
       data-register-opener=""
       aria-label="Register an application"
       title="Register an application"
-      onClick={() => void navigate({ search: registerSearch(params, { step: "details" }) })}
+      onClick={(e) => {
+        focusOpener(e);
+        void navigate({ search: registerSearch(params, { step: "details" }) });
+      }}
     >
       <PlusIcon />
       <span className="env-register-label">Register an application</span>
