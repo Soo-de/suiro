@@ -17,7 +17,8 @@ package model
 // environment names without "/"; an environment named neither "aws" nor
 // "cluster", which begin the source IDs of environments; helm set only with render helm; paths
 // relative, without ".."; repoURL an https repository URL (see
-// GitSource.RepoURL); render one of plain, kustomize and helm. An invalid
+// GitSource.RepoURL); render one of plain, kustomize and helm; no text value
+// with leading or trailing white space (nothing is trimmed). An invalid
 // file affects only itself: its last valid version stays in force.
 //
 // Across files: environment names unique; at most one environment with
