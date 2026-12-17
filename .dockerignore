@@ -26,6 +26,7 @@ dist
 internal/gen
 ui/node_modules
 ui/dist
+ui/dist-mock
 deploy
 examples
 **/testdata
