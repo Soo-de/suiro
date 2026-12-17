@@ -222,6 +222,16 @@
   padding: 2px 0;
 }
 
+.paths-info-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.paths-info-terms dt {
+  font-weight: 600;
+}
+
 .paths-chain {
   display: flex;
   flex-direction: column;
@@ -236,8 +246,43 @@
   list-style: none;
 }
 
+/* Both ends are nodes on the line the steps draw: it starts at the source's and stops at the destination's. */
 .paths-end {
+  position: relative;
+  padding-left: 23px;
   font-weight: 600;
+}
+
+.paths-end::before,
+.paths-end::after {
+  content: "";
+  position: absolute;
+}
+
+.paths-end::before {
+  left: 7px;
+  width: 1px;
+  background: var(--line);
+}
+
+.paths-end:first-child::before {
+  top: 50%;
+  bottom: 0;
+}
+
+.paths-end:last-child::before {
+  top: 0;
+  bottom: 50%;
+}
+
+.paths-end::after {
+  top: 50%;
+  left: 4px;
+  width: 7px;
+  height: 7px;
+  background: var(--muted);
+  border-radius: 50%;
+  transform: translateY(-50%);
 }
 
 .paths-step {
