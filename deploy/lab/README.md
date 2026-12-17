@@ -22,13 +22,32 @@ kubectl -n suiro get pods -o wide
 helm -n suiro list
 ```
 
-The first install may show one or two server restarts while the bundled PostgreSQL starts.
+The first install may show a few server restarts while the bundled PostgreSQL starts.
 
 Through the ingress (add `<Traefik LB IP> suiro.lab` to `/etc/hosts` to use a browser):
 
 ```sh
 curl -H 'Host: suiro.lab' http://<Traefik LB IP>/api/v1/environments    # environment lab with a baseline
 curl -H 'Host: suiro.lab' http://<Traefik LB IP>/                        # the UI
+```
+
+### If the first analysis has no applications
+
+Seen on 17.12.2026 on a host whose DNS search domains (several `discord.com` names) also reached the lab nodes: a pod's
+lookup of `api.github.com` matched a wildcard record under one of those domains, and the git-collector logged
+`x509: certificate is not valid for any names, but wanted to match api.github.com`. Check the log and the search
+domains a pod gets:
+
+```sh
+kubectl -n suiro logs deploy/suiro-git-collector
+kubectl -n suiro exec statefulset/suiro-postgresql -- cat /etc/resolv.conf    # the Suiro images have no shell or cat
+```
+
+The fix used in the lab was a CoreDNS `template` rule that answers NXDOMAIN for `github.com` names under those search
+domains, followed by a server restart:
+
+```sh
+kubectl -n suiro rollout restart deploy/suiro-server
 ```
 
 ## 3. Demo applications
