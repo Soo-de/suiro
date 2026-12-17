@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import recorded from "../src/mocks/recorded/bundle/091-detail-np-port-range-placement.json";
+import recorded from "./recorded/np-port-range-placement.json";
 import { fixture, until } from "./environments-helpers";
 import { testOverviewSquash } from "./overview-helpers";
 import {
