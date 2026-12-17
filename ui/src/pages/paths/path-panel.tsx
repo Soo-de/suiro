@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ClearIcon } from "../../components/icons";
 import { pathRefText } from "../../lib/open-path";
 import type { usePathsUrl } from "./use-paths-url";
+import { KEEP_FOCUS } from "./use-panel-focus";
 import "./panel.css";
 
 type Url = ReturnType<typeof usePathsUrl>;
@@ -10,7 +11,7 @@ type Url = ReturnType<typeof usePathsUrl>;
 /** The frame of the side panel: its tabs when a path is open, the buttons that close it, and the body. */
 export function PathPanel({ url, tabs, children }: { url: Url; tabs: boolean; children: ReactNode }) {
   const tab = (label: string, to: ReturnType<Url["infoTo"]>, current: boolean) => (
-    <Link to={to} className="paths-tab" {...(current && { "aria-current": "true" as const })}>
+    <Link to={to} state={KEEP_FOCUS} className="paths-tab" {...(current && { "aria-current": "true" as const })}>
       {label}
     </Link>
   );

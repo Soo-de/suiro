@@ -153,7 +153,7 @@ export function PathsPage() {
   }
 
   const pathText = url.path ? pathRefText(url.path) : undefined;
-  const heading = usePanelFocus(pathText ?? (url.info ? "info" : undefined));
+  const heading = usePanelFocus(url.info ? "info" : pathText);
   const row = pathText === undefined ? undefined : rows.find((r) => pathKeyText(r.key) === pathText);
   let panel: ReactNode = null;
   if (url.info) {
