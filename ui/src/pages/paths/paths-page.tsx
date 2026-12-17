@@ -3,11 +3,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
 import { problemCode, problemDetail } from "../../api/errors";
 import { analysisQuery, pathsQuery, reasonsQuery, sourcesQuery } from "../../api/queries";
-import type { AnalysisSummary, Endpoint, PathList } from "../../api/types";
+import type { AnalysisSummary, Endpoint, Path, PathList } from "../../api/types";
 import { FailedStrip, NoWorkloadsLine, PartialCauses, PartialStrip, Strip } from "../../components/analysis-strips";
 import { LoadError } from "../../components/load-error";
 import { PageTitle } from "../../components/page-title";
 import { endpointIndex, endpointName, workloadNamespaces } from "../../lib/endpoints";
+import { pathRefText } from "../../lib/open-path";
 import { exactCounts, footerLine } from "../../lib/path-counts";
 import { ignoredNote, pathsRequest, type PathsRequest } from "../../lib/path-filter";
 import { isPartialCause, noWorkloadSources } from "../../lib/reasons";
@@ -21,7 +22,11 @@ import { environmentPath } from "../../shell/navigation";
 import type { ShellContext } from "../../shell/environment-shell";
 import { CountRow } from "./count-row";
 import { Filters } from "./filters";
+import { pathKeyText } from "./model";
+import { PathDetails } from "./path-details";
+import { PathPanel } from "./path-panel";
 import { PathsTable, TableSkeleton } from "./paths-table";
+import { usePanelFocus } from "./use-panel-focus";
 import { usePathsUrl } from "./use-paths-url";
 import { useTakingLong } from "./use-taking-long";
 import "./paths.css";
@@ -41,6 +46,7 @@ export function PathsPage() {
     ...pathsQuery(baselineRef?.id ?? 0, request?.query ?? {}),
     enabled: request !== undefined,
   });
+  const rows = paths.data?.pages.flatMap((p) => p.items) ?? [];
   const reasons = useQuery(reasonsQuery());
   // Only the causes of an analysis with no paths say anything about its sources.
   const unexplained =
@@ -111,7 +117,17 @@ export function PathsPage() {
         </div>
       );
     } else {
-      result = <Results data={data} request={request} paths={paths} error={pathsError} retry={retry} takingLong={takingLong} />;
+      result = (
+        <Results
+          data={data}
+          request={request}
+          paths={paths}
+          rows={rows}
+          error={pathsError}
+          retry={retry}
+          takingLong={takingLong}
+        />
+      );
     }
     body = (
       <>
@@ -135,14 +151,58 @@ export function PathsPage() {
     );
   }
 
+  const open = url.path ? pathRefText(url.path) : undefined;
+  const heading = usePanelFocus(open);
+  const row = open === undefined ? undefined : rows.find((r) => pathKeyText(r.key) === open);
+  let panel: ReactNode = null;
+  if (url.path && baselineRef && summaryError === undefined) {
+    panel = (
+      <PathPanel url={url} tabs>
+        {data ? (
+          <PathDetails
+            analysisId={baselineRef.id}
+            path={url.path}
+            row={row}
+            summary={data}
+            levels={reasons.data}
+            environment={name}
+            url={url}
+            heading={heading}
+          />
+        ) : (
+          <div className="paths-chain-skeleton" aria-hidden="true">
+            <span className="ui-skel" />
+            <span className="ui-skel" />
+            <span className="ui-skel" />
+          </div>
+        )}
+      </PathPanel>
+    );
+  }
+
   return (
-    <div className="paths">
+    <div
+      className={panel ? "paths paths-open" : "paths"}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented && panel) url.close();
+      }}
+    >
       <PageTitle
         title="Paths"
-        meta={baselineRef && `from ${formatWhen(baselineRef.createdAt, now)}`}
+        meta={
+          baselineRef && (
+            <>
+              {`from ${formatWhen(baselineRef.createdAt, now)} `}
+              <Link to={url.infoTo(true)} data-path="info">
+                Info
+              </Link>
+            </>
+          )
+        }
         notice={notice}
       />
-      {body}
+      <div className="paths-list">{body}</div>
+      {panel}
     </div>
   );
 }
@@ -170,16 +230,16 @@ function Results(props: {
   data: AnalysisSummary;
   request: PathsRequest;
   paths: UseInfiniteQueryResult<InfiniteData<PathList>>;
+  rows: Path[];
   error: unknown;
   retry: () => void;
   takingLong: boolean;
 }) {
-  const { data, request, paths, error, retry, takingLong } = props;
+  const { data, request, paths, rows, error, retry, takingLong } = props;
   const { name } = useOutletContext<ShellContext>();
   const url = usePathsUrl();
   const { filter } = url;
   const index: ReadonlyMap<string, Endpoint> = endpointIndex(data);
-  const rows = paths.data?.pages.flatMap((p) => p.items) ?? [];
   const more = paths.hasNextPage;
   const exact = exactCounts(data.edges, index, request.scoped);
   const code = problemCode(error);
@@ -257,7 +317,7 @@ function Results(props: {
   } else {
     table = (
       <div className="ui-card">
-        <PathsTable rows={rows} endpoints={index} />
+        <PathsTable rows={rows} endpoints={index} open={url.path} />
         {more && (
           <div className="paths-footer">
             <span className="ui-muted">{footerLine(exact, filter.verdict, rows.length)}</span>
