@@ -1,0 +1,114 @@
+{{- if not .Values.database.url }}
+{{- $fn := include "suiro.fullname" . -}}
+{{- $ctx := dict "root" . "component" "postgresql" -}}
+{{- $b := .Values.database.bundled -}}
+{{ include "suiro.serviceAccount" $ctx }}
+---
+{{- /* Reuse the generated password on upgrade; the Secret is kept on uninstall so the data volume stays usable. */}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace (printf "%s-postgresql" $fn) }}
+{{- $password := randAlphaNum 32 | b64enc }}
+{{- if and $existing $existing.data }}{{ $password = index $existing.data "password" }}{{ end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $fn }}-postgresql
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  password: {{ $password }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-postgresql
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "suiro.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fn }}-postgresql
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: {{ $fn }}-postgresql
+  selector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "suiro.labels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $fn }}-postgresql
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The official image's postgres user is uid 70.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      {{- include "suiro.nodeSelector" . | nindent 6 }}
+      containers:
+        - name: postgresql
+          image: {{ if $b.image.digest }}{{ $b.image.repository }}@{{ $b.image.digest }}{{ else }}{{ $b.image.repository }}:{{ $b.image.tag }}{{ end }}
+          imagePullPolicy: {{ $b.image.pullPolicy }}
+          env:
+            - name: POSTGRES_USER
+              value: suiro
+            - name: POSTGRES_DB
+              value: suiro
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $fn }}-postgresql
+                  key: password
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, suiro, -d, suiro]
+          livenessProbe:
+            exec:
+              command: [pg_isready, -U, suiro, -d, suiro]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $b.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with $b.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $b.size }}
+{{- end }}
