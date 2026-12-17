@@ -52,7 +52,7 @@ func runBundleServer(ctx context.Context, cfg config.Server, log *slog.Logger) e
 	if err != nil {
 		return err
 	}
-	return serve(ctx, ln, h, log)
+	return serve(ctx, ln, serverHandler(ctx, h, log), log)
 }
 
 func runLiveServer(ctx context.Context, cfg config.Server, log *slog.Logger) error {

@@ -133,7 +133,7 @@ func runLive(ctx context.Context, addr string, parts liveParts, log *slog.Logger
 			log.ErrorContext(runCtx, "inputs service stopped", "err", err)
 		}
 	}()
-	err = serve(runCtx, ln, parts.handler, log)
+	err = serve(runCtx, ln, serverHandler(runCtx, parts.handler, log), log)
 	cancel()
 	<-ran
 	return err

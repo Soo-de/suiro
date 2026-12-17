@@ -49,6 +49,8 @@
 // start and is the admin profile of every environment in force then; an
 // environment a later reload adds has none until a restart. A path's detail is computed again
 // from the rebuilt Bundle, and one that can no longer be rebuilt is gone.
+// Both modes serve the embedded UI next to the API: /api/ goes to the API
+// and other GETs fall back to index.html.
 // On shutdown the HTTP server and the Service stop together, then the store
 // closes, and the collector client closes last.
 //

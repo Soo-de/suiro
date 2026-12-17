@@ -50,6 +50,7 @@ refused.
 With `SUIRO_DATABASE_URL` (a PostgreSQL 14 or later connection URL) results and reads persist in that database,
 whose schema the server migrates at start; without it nothing persists across a restart.
 Try `curl localhost:8080/api/v1/environments`.
+The server also serves the UI when it was built first (`cd ui && npm ci && npm run build`); the image always includes it.
 
 ## CLI
 
