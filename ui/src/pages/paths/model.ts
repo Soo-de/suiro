@@ -14,11 +14,15 @@ export function reasonLines(path: Path): string[] {
   });
 }
 
+/** The end whose address classes the outcomes run over: the one with more than one, source first. */
+export function splitEnd(key: PathKey, endpoints: ReadonlyMap<string, Endpoint>): "source" | "destination" | undefined {
+  return (["source", "destination"] as const).find((end) => (endpoints.get(key[end])?.classes.length ?? 0) > 1);
+}
+
 function placementText(path: Path, outcomes: string, endpoints: ReadonlyMap<string, Endpoint>): string {
   const passing = [...outcomes].filter((o) => o === "P").length;
-  // The classes belong to the end that has more than one.
-  const split = [path.key.source, path.key.destination].find((key) => (endpoints.get(key)?.classes.length ?? 0) > 1);
-  const of = split === undefined ? "" : ` of ${endpointName(split, endpoints.get(split))}`;
+  const split = splitEnd(path.key, endpoints);
+  const of = split === undefined ? "" : ` of ${endpointName(path.key[split], endpoints.get(path.key[split]))}`;
   return `Allowed from ${formatCount(passing)} of ${formatCount(outcomes.length)} address ranges${of}`;
 }
 

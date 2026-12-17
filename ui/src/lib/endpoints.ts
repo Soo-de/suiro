@@ -20,3 +20,9 @@ export function workloadNamespaces(summary: AnalysisSummary): { name: string; wo
 }
 
 export const endpointName = (key: string, ep?: Endpoint): string => ep?.name ?? key;
+
+/** What follows an endpoint's name: a workload's namespace, a resource's kind, "external" for any network. */
+export function endpointQualifier(e: Endpoint): string | undefined {
+  if (e.kind === "workload") return e.namespace;
+  return e.kind === "aws-resource" ? e.resourceKind : "external";
+}
