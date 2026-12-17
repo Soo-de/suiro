@@ -212,16 +212,26 @@ export function fakeClock(now = new Date(2026, 11, 9, 12, 0, 0)): void {
   vi.useFakeTimers({ now, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
 }
 
+/** Moves fake time forward by `ms`, settling requests after every timer on the way, and returns settled. */
 export async function advance(ms: number): Promise<void> {
-  await settle();
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
-  await settle();
-  // An answer that arrived above reaches the screen through a zero-delay timer.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(0);
-  });
+  // A timer of our own marks the end of the window, so that stepping timer by timer cannot overshoot it.
+  let reached = false;
+  setTimeout(() => (reached = true), ms);
+  while (!reached) {
+    await settle();
+    await act(async () => {
+      await vi.advanceTimersToNextTimerAsync();
+    });
+  }
+  // What is due now can still put an answer on the screen (a zero-delay timer) or start another request.
+  let seen: number;
+  do {
+    await settle();
+    seen = requests;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  } while (requests !== seen);
 }
 
 /** Retries `fn` until it stops throwing, advancing fake time or waiting real time between tries. */
