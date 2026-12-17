@@ -8,7 +8,7 @@
   "body": {
     "items": [
       {
-        "id": "shop/app",
+        "id": "kinds/shop/app",
         "team": "shop",
         "application": "app",
         "repoURL": "https://github.com/example/app",

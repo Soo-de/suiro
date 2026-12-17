@@ -54,7 +54,7 @@ export function OverviewPage() {
     // Loading: each section shows its own skeleton.
     body = (
       <>
-        <SourcesSection now={now} onRetry={retry} />
+        <SourcesSection environment={name} now={now} onRetry={retry} />
         <ResultSection environment={name} />
       </>
     );
@@ -85,6 +85,7 @@ export function OverviewPage() {
           </>
         )}
         <SourcesSection
+          environment={name}
           data={sources.data}
           error={sourcesError}
           waiting={status.kind === "reading"}

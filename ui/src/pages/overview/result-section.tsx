@@ -3,6 +3,7 @@ import type { AnalysisSummary, Finding, Verdict } from "../../api/types";
 import { PathsBar } from "../../components/status";
 import { UnexaminedList } from "../../components/unexamined-list";
 import { withFilter } from "../../lib/path-filter";
+import { sourceName } from "../../lib/source-name";
 import { countsOf, formatCount, totalOf } from "../../lib/status";
 import { environmentPath } from "../../shell/navigation";
 import { findingLabel } from "./model";
@@ -42,7 +43,7 @@ function Kind({ finding }: { finding: Finding }) {
   );
 }
 
-function Findings({ findings }: { findings: Finding[] }) {
+function Findings({ findings, environment }: { findings: Finding[]; environment: string }) {
   const more = findings.length - MAX_FINDINGS;
   return (
     <div className="ov-part">
@@ -59,11 +60,11 @@ function Findings({ findings }: { findings: Finding[] }) {
           {findings.slice(0, MAX_FINDINGS).map((f, i) => (
             // Rule and subject need not be unique, and the list of one analysis never reorders.
             <div key={i} className="ov-row ov-findings-row" role="row">
-              <span className="ov-mono" role="cell" title={f.rule}>
-                {f.rule}
+              <span className="ov-mono" role="cell" title={sourceName(f.rule, environment)}>
+                {sourceName(f.rule, environment)}
               </span>
-              <span className="ov-mono" role="cell" title={f.subject}>
-                {f.subject}
+              <span className="ov-mono" role="cell" title={sourceName(f.subject, environment)}>
+                {sourceName(f.subject, environment)}
               </span>
               <Kind finding={f} />
             </div>
@@ -104,7 +105,7 @@ export function ResultSection(props: {
       {data ? (
         <div className="ui-card">
           <Paths data={data} environment={environment} />
-          <Findings findings={data.findings} />
+          <Findings findings={data.findings} environment={environment} />
           {data.unexamined.length > 0 && <NotExamined values={data.unexamined} />}
         </div>
       ) : (

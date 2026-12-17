@@ -25,7 +25,7 @@
       },
       {
         "key": {
-          "source": "data/store"
+          "source": "cluster-namespaces/data/store"
         },
         "digest": "sha256:6dcc13784e59e93df9d4ee0a201a228bb22096ef2bb01b27e17c42daa364584a"
       }
@@ -212,7 +212,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/analytics/reader"
       },
       {
@@ -231,7 +231,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/data/db"
       },
       {
@@ -250,7 +250,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/marketing/mailer"
       },
       {
@@ -269,7 +269,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/sandbox/scratch"
       },
       {
@@ -740,5 +740,5 @@
     "problems": []
   },
   "derived_from": "003-summary-cluster-namespaces.json",
-  "changes": "Removed external-private from endpoints."
+  "changes": "Removed external-private from endpoints. Source IDs carry the environment."
 }

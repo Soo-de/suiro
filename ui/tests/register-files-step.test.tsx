@@ -10,9 +10,10 @@ import * as h from "./register-helpers";
 const api = h.testRegSetup();
 
 const ENV_PATH = "environments/payments-dev.yaml";
-const APP_PATH = "applications/payments/api.yaml";
+const APP_PATH = "applications/payments-dev/payments/api.yaml";
+const EXISTING_APP_PATH = "applications/kinds/payments/api.yaml";
 const REFUSED = "Your browser did not allow copying. The text below is selected; copy it with the keyboard.";
-const DUPLICATE = "An application whose team and name are already registered is left out.";
+const DUPLICATE = "An application whose team and name are already registered in this environment is left out.";
 const existing = { ...h.testRegNew, environmentMode: "existing", newEnvironment: "", existingEnvironment: "kinds" };
 
 type Entry = { environment: string; createdAt: string; values: Record<string, unknown> };
@@ -69,7 +70,7 @@ describe("files step", () => {
   it("M16: an existing environment gets only the application file and its instruction", async () => {
     await open(existing);
     expect(blocks()).toHaveLength(1);
-    block(APP_PATH);
+    block(EXISTING_APP_PATH);
     expect(h.testRegText()).toContain(
       "Add the file under the registrations folder of the Suiro configuration repository and open a pull request. After the merge, the application appears in kinds within about 10 seconds.",
     );
@@ -103,9 +104,9 @@ describe("files step", () => {
 
   it("M17: copying for an existing environment records nothing", async () => {
     const { u, writeText } = await open(existing);
-    await u.click(copy(APP_PATH));
+    await u.click(copy(EXISTING_APP_PATH));
     expect(writeText).toHaveBeenCalledTimes(1);
-    await until(() => expect(copy(APP_PATH)).toHaveAccessibleName("Copied"));
+    await until(() => expect(copy(EXISTING_APP_PATH)).toHaveAccessibleName("Copied"));
     expect(pending()).toEqual([]);
   });
 
@@ -120,7 +121,7 @@ describe("files step", () => {
 
   it.each([
     ["empty values", undefined],
-    ["invalid values", { ...h.testRegNew, team: "aws" }],
+    ["invalid values", { ...h.testRegNew, newEnvironment: "aws" }],
   ])("M19: files with %s is replaced by details", async (_label, values) => {
     if (values) h.testRegSeed(values);
     renderPage({ entries: ["/environments?q=before", "/environments?register=files"] });
@@ -166,7 +167,7 @@ describe("files step", () => {
   it("a typo fixed by switching to an existing environment leaves no entry for the typed name", async () => {
     api.setList(h.testRegLabList());
     const { u } = await open({ ...h.testRegNew, newEnvironment: "labb" });
-    await u.click(copy("applications/payments/api.yaml"));
+    await u.click(copy("applications/labb/payments/api.yaml"));
     await until(() => expect(pending().map((e) => e.environment)).toEqual(["labb"]));
     await u.click(h.testRegControl("Back"));
     await until(() => h.testRegRadio("Existing environment"));

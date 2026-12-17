@@ -15,7 +15,7 @@ export type Validation = { errors: Partial<Record<FieldName, string>>; nameTaken
 
 const NO_SLASH = 'A name cannot contain "/".';
 const CLONE_ADDRESS = "Use the https clone address, e.g. https://github.com/acme/payments";
-const RESERVED_TEAMS = new Set(["aws", "cluster"]);
+const RESERVED_ENVIRONMENTS = new Set(["aws", "cluster"]);
 
 function hostProblem(hostPort: string): string | null {
   const colon = hostPort.indexOf(":");
@@ -61,6 +61,12 @@ function nameProblem(value: string, missing: string): string | null {
   return value.includes("/") ? NO_SLASH : null;
 }
 
+function reservedProblem(environment: string): string | null {
+  return RESERVED_ENVIRONMENTS.has(environment)
+    ? `"${environment}" is reserved for environment sources; choose another environment name.`
+    : null;
+}
+
 /**
  * The server's rules for one registration, plus whether a new environment's name is already listed.
  * `environments` undefined means the list is unavailable, so an existing environment is typed.
@@ -79,13 +85,9 @@ export function validate(v: RegisterValues, environments: string[] | undefined):
       ? n.environment === ""
         ? "Choose an environment."
         : null
-      : nameProblem(n.environment, "Enter the environment name."),
+      : (nameProblem(n.environment, "Enter the environment name.") ?? reservedProblem(n.environment)),
   );
-  set(
-    "team",
-    nameProblem(n.team, "Enter the team.") ??
-      (RESERVED_TEAMS.has(n.team) ? `"${n.team}" is reserved for environment sources; choose another team.` : null),
-  );
+  set("team", nameProblem(n.team, "Enter the team."));
   set("name", nameProblem(n.name, "Enter the application name."));
   set("repoURL", repoURLProblem(n.repoURL));
   set("path", pathProblem(n.path));

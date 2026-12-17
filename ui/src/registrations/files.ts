@@ -33,7 +33,7 @@ export function registrationFiles(v: RegisterValues): RegistrationFile[] {
       : [];
   const application: RegistrationFile = {
     kind: "Application",
-    path: `applications/${fileSegment(n.team)}/${fileSegment(n.name)}.yaml`,
+    path: `applications/${fileSegment(n.environment)}/${fileSegment(n.team)}/${fileSegment(n.name)}.yaml`,
     content: lines(
       "apiVersion: suiro/v1",
       "kind: Application",

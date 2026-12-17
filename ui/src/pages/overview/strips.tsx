@@ -38,7 +38,7 @@ export function Strips(props: {
   } else if (data && "baseline" in status && status.baseline.status === "partial") {
     result = (
       <PartialStrip>
-        <PartialCauses problems={data.problems} levels={levels} sources={sources} where="overview" />
+        <PartialCauses problems={data.problems} levels={levels} sources={sources} where="overview" environment={data.environment} />
       </PartialStrip>
     );
   }

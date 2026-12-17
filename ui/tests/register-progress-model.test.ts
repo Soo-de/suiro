@@ -6,7 +6,9 @@ import { EMPTY_VALUES, normalize, type RegisterValues } from "../src/registratio
 import { fixture, type Doc } from "./environments-helpers";
 
 const ENV = "cluster-namespaces";
-const APP = "data/store";
+const APP = `${ENV}/data/store`;
+/** `APP` as the notes of its environment show it. */
+const SHOWN = "data/store";
 const follow = [{ id: APP, repoURL: "https://github.com/example/store", path: ".", targetRevision: "main" }];
 const now = new Date("2026-12-09T16:00:00Z");
 const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -59,7 +61,7 @@ describe("progressOf", () => {
   it("M24: listed without the followed app: still waiting, and can be late", () => {
     const p = progressOf(listed("empty", { since: ago(600_000) }));
     expect(states(p)).toEqual(["current", "next", "next", "next"]);
-    expect(step(p, "registered").notes).toEqual([`${ENV} is listed; waiting for the server to list ${APP}.`]);
+    expect(step(p, "registered").notes).toEqual([`${ENV} is listed; waiting for the server to list ${SHOWN}.`]);
     expect(p.late).toBe(true);
   });
 
@@ -82,7 +84,7 @@ describe("progressOf", () => {
     expect(step(p, "reading").state).toBe("warning");
     const what = kind === "access-error" ? "Suiro cannot access this repository." : "The latest read failed.";
     expect(step(p, "reading").notes).toEqual([
-      `${APP} · ${what}`,
+      `${SHOWN} · ${what}`,
       sources(kind).items[0].message,
       "The analysis runs without it.",
     ]);
@@ -97,10 +99,10 @@ describe("progressOf", () => {
 
   it("M27: two unreadable sources are named together", () => {
     const body = sources("access-error");
-    body.items.push({ ...body.items[0], id: "data/other", application: "other" });
-    const p = progressOf(listed("access-error", { sources: body, follow: [...follow, { ...follow[0]!, id: "data/other" }] }));
+    body.items.push({ ...body.items[0], id: `${ENV}/data/other`, application: "other" });
+    const p = progressOf(listed("access-error", { sources: body, follow: [...follow, { ...follow[0]!, id: `${ENV}/data/other` }] }));
     const note = step(p, "reading").notes.join(" ");
-    expect(note).toContain(`${APP} · Suiro cannot access this repository.`);
+    expect(note).toContain(`${SHOWN} · Suiro cannot access this repository.`);
     expect(note).toContain("data/other · Suiro cannot access this repository.");
     expect(note).toContain("The analysis runs without them.");
   });
@@ -143,10 +145,10 @@ describe("progressOf", () => {
     expect(p.result?.id).toBe(1);
   });
 
-  const newApp = { id: "shop/new", repoURL: "https://github.com/example/new", path: ".", targetRevision: "main" };
+  const newApp = { id: "cluster-namespaces/shop/new", repoURL: "https://github.com/example/new", path: ".", targetRevision: "main" };
   const withNewApp = (summary: Doc): Input => {
     const body = sources("connected");
-    body.items.push({ ...body.items[0], id: "shop/new", team: "shop", application: "new" });
+    body.items.push({ ...body.items[0], id: "cluster-namespaces/shop/new", team: "shop", application: "new" });
     return analyzed({ sources: body, follow: [newApp], summary });
   };
 
@@ -158,19 +160,19 @@ describe("progressOf", () => {
 
   it("an input of a pull request does not cover the application", () => {
     const s = fixture("analysis-1");
-    s.inputs.push({ key: { source: "shop/new", pullRequest: 7 }, digest: s.inputs[0].digest });
+    s.inputs.push({ key: { source: "cluster-namespaces/shop/new", pullRequest: 7 }, digest: s.inputs[0].digest });
     expect(progressOf(withNewApp(s)).finished).toBe(false);
   });
 
   it("a plain input covers the application", () => {
     const s = fixture("analysis-1");
-    s.inputs.push({ key: { source: "shop/new" }, digest: s.inputs[0].digest });
+    s.inputs.push({ key: { source: "cluster-namespaces/shop/new" }, digest: s.inputs[0].digest });
     expect(progressOf(withNewApp(s)).finished).toBe(true);
   });
 
   it("a problem whose subject is the application covers it", () => {
     const s = fixture("analysis-1");
-    s.problems.push({ reason: "render-failed", subject: "shop/new", message: "could not render" });
+    s.problems.push({ reason: "render-failed", subject: "cluster-namespaces/shop/new", message: "could not render" });
     expect(progressOf(withNewApp(s)).finished).toBe(true);
   });
 
@@ -185,7 +187,7 @@ describe("progressOf", () => {
   const partial = (summary: Doc): Input => ({
     ...base,
     environment: "kinds",
-    follow: [{ ...follow[0]!, id: "shop/app" }],
+    follow: [{ ...follow[0]!, id: "kinds/shop/app" }],
     list: fixture("environments-partial"),
     sources: fixture("sources-kinds-connected"),
     sourcesStatus: "ok",
@@ -202,15 +204,15 @@ describe("progressOf", () => {
 
   it("M31: the first problem of the followed app is shown, by message or else reason", () => {
     const s = fixture("analysis-3");
-    s.problems.push({ reason: "r-one", subject: "shop/app", message: "first message" });
-    s.problems.push({ reason: "r-two", subject: "shop/app", message: "second message" });
+    s.problems.push({ reason: "r-one", subject: "kinds/shop/app", message: "first message" });
+    s.problems.push({ reason: "r-two", subject: "kinds/shop/app", message: "second message" });
     const notes = step(progressOf(partial(s)), "result").notes;
     expect(notes.slice(1)).toEqual(["shop/app · r-one", "first message"]);
     expect(notes.join("\n")).not.toContain("second message");
     expect(notes).not.toContain("Some inputs were not usable; the environment shows which.");
 
     const bare = fixture("analysis-3");
-    bare.problems.push({ reason: "r-one", subject: "shop/app" });
+    bare.problems.push({ reason: "r-one", subject: "kinds/shop/app" });
     expect(step(progressOf(partial(bare)), "result").notes).toContain("shop/app · r-one");
   });
 
@@ -226,7 +228,7 @@ describe("progressOf", () => {
   it("M32: an analyzed app without workloads says so", () => {
     const p = progressOf(analyzed({ summary: fixture("analysis-1-no-workloads") }));
     expect(step(p, "result").notes.slice(1)).toEqual([
-      `No workloads were found in ${APP}.`,
+      `No workloads were found in ${SHOWN}.`,
       "The registered paths hold no workload manifests at this commit. Check the path and the branch in the registration.",
     ]);
   });
@@ -317,7 +319,7 @@ describe("pending entry", () => {
 
   it("follows the application of the form", () => {
     expect(followOf(values)).toEqual([
-      { id: "payments/api", repoURL: "https://github.com/acme/payments", path: "deploy/chart", targetRevision: "main" },
+      { id: `${normalize(values).environment}/payments/api`, repoURL: "https://github.com/acme/payments", path: "deploy/chart", targetRevision: "main" },
     ]);
   });
 });

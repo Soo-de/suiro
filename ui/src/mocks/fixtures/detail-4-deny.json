@@ -63,7 +63,7 @@
         "id": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only#ingress",
         "object": "k8s:networking.k8s.io/NetworkPolicy/data/analytics-only",
         "origin": {
-          "source": "data/store",
+          "source": "cluster-namespaces/data/store",
           "file": "manifests.yaml",
           "line": 1
         }
@@ -71,5 +71,5 @@
     ]
   },
   "derived_from": "052-detail-cluster-namespaces-deny.json",
-  "changes": "URL for analysis 4."
+  "changes": "URL for analysis 4. Source IDs carry the environment."
 }

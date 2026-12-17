@@ -19,7 +19,7 @@
     "inputs": [
       {
         "key": {
-          "source": "shop/app"
+          "source": "svc-mapping/shop/app"
         },
         "digest": "sha256:54b20d72d5bd99b73d20a1111e1d0e11c6daf809b89d3c6d9cf9eee26e09a09e"
       }
@@ -229,7 +229,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "svc-mapping/shop/app",
         "object": "k8s:apps/Deployment/default/client"
       },
       {
@@ -277,7 +277,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "svc-mapping/shop/app",
         "object": "k8s:apps/Deployment/default/my-app"
       },
       {
@@ -318,7 +318,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "svc-mapping/shop/app",
         "object": "k8s:apps/Deployment/default/public"
       },
       {
@@ -351,7 +351,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "svc-mapping/shop/app",
         "object": "k8s:core/Pod/default/nginx"
       },
       {
@@ -461,7 +461,7 @@
         "subject": "k8s:core/Service/default/my-loadbalancer",
         "message": "the load balancer controller writes rules the model does not see",
         "origin": {
-          "source": "shop/app",
+          "source": "svc-mapping/shop/app",
           "file": "manifests.yaml",
           "line": 82,
           "locator": "spec.type"
@@ -472,7 +472,7 @@
         "subject": "k8s:core/Service/default/my-service-without-selector",
         "message": "a Service without a selector maps no pod ports",
         "origin": {
-          "source": "shop/app",
+          "source": "svc-mapping/shop/app",
           "file": "manifests.yaml",
           "line": 70,
           "locator": "spec.selector"
@@ -483,7 +483,7 @@
         "subject": "k8s:core/Service/prod/my-service",
         "message": "an ExternalName Service maps no pod ports",
         "origin": {
-          "source": "shop/app",
+          "source": "svc-mapping/shop/app",
           "file": "manifests.yaml",
           "line": 61,
           "locator": "spec.type"
@@ -494,7 +494,7 @@
         "subject": "k8s:core/Pod/default/nginx",
         "message": "a Pod without a controller",
         "origin": {
-          "source": "shop/app",
+          "source": "svc-mapping/shop/app",
           "file": "manifests.yaml",
           "line": 14
         }
@@ -502,5 +502,5 @@
     ]
   },
   "derived_from": "025-summary-svc-mapping.json",
-  "changes": "None; the recorded response as it is."
+  "changes": "None; the recorded response as it is. Source IDs carry the environment."
 }

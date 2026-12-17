@@ -9,10 +9,11 @@ import {
   levelOf,
   type Levels,
 } from "../lib/reasons";
+import { sourceName } from "../lib/source-name";
 import { formatWhen } from "../lib/time";
 import { WAITING_HINT_AFTER_MS } from "./pending";
 
-/** An application whose progress is followed; `id` is "<team>/<name>". */
+/** An application whose progress is followed; `id` is its source ID. */
 export type FollowedApplication = { id: string; repoURL: string; path: string; targetRevision: string };
 
 export type StepId = "registered" | "reading" | "analyzing" | "result";
@@ -121,8 +122,8 @@ function resultNotes(input: Input, status: AnalysisStatus, createdAt: string): s
     const causes = input.follow.flatMap((app) => {
       const p = summary.problems.find((x) => x.subject === app.id && isPartialCause(levels, x.reason));
       if (!p) return [];
-      const e = explainProblem(p, input.sources?.items.find((s) => s.id === app.id));
-      return [`${app.id} · ${e.what}`, advice(e), e.detail].filter((note) => note !== undefined);
+      const e = explainProblem(p, input.sources?.items.find((s) => s.id === app.id), "elsewhere", input.environment);
+      return [`${sourceName(app.id, input.environment)} · ${e.what}`, advice(e), e.detail].filter((note) => note !== undefined);
     });
     if (causes.length > 0) notes.push(...causes);
     else if (status === "partial") notes.push("Some inputs were not usable; the environment shows which.");
@@ -133,7 +134,7 @@ function resultNotes(input: Input, status: AnalysisStatus, createdAt: string): s
       const read = usedInput(summary, app.id) && !summary.endpoints.some((e) => e.kind === "workload" && e.source === app.id);
       // An input-level problem already says why nothing came out of this application.
       if (!read || summary.problems.some((p) => p.subject === app.id && levelOf(levels, p.reason) === "input")) continue;
-      const e = explainNoWorkloads([app.id]);
+      const e = explainNoWorkloads([sourceName(app.id, input.environment)]);
       notes.push(e.what, ...[advice(e)].filter((note) => note !== undefined));
     }
   }
@@ -187,7 +188,7 @@ export function progressOf(input: Input): Progress {
   }
   const missing = follow.filter((app) => !items?.some((s) => s.id === app.id));
   if (missing.length > 0) {
-    return unregistered(`${environment} is listed; waiting for the server to list ${missing.map((a) => a.id).join(", ")}.`);
+    return unregistered(`${environment} is listed; waiting for the server to list ${missing.map((a) => sourceName(a.id, environment)).join(", ")}.`);
   }
 
   const ref = env.latestAttempt ?? env.baseline;
@@ -208,7 +209,7 @@ export function progressOf(input: Input): Progress {
   const broken = rows.filter((r) => r.status === "access-error" || r.status === "read-error");
   if (broken.length > 0) {
     const named = broken.flatMap((r) =>
-      [`${r.id} · ${explainSource(r)?.what}`, r.message].filter((note) => note !== undefined),
+      [`${sourceName(r.id, environment)} · ${explainSource(r)?.what}`, r.message].filter((note) => note !== undefined),
     );
     const them = broken.length > 1 ? "them" : "it";
     return { ...base, steps: steps(1, "warning", ...named, `The analysis runs without ${them}.`) };

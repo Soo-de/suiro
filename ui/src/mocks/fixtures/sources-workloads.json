@@ -8,7 +8,7 @@
   "body": {
     "items": [
       {
-        "id": "shop/app",
+        "id": "workloads/shop/app",
         "team": "shop",
         "application": "app",
         "repoURL": "https://github.com/example/app",
@@ -20,5 +20,5 @@
     ]
   },
   "derived_from": "159-sources-workloads.json",
-  "changes": "Unchanged."
+  "changes": "Source IDs carry the environment."
 }

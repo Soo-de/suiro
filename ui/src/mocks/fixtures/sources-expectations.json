@@ -8,7 +8,7 @@
   "body": {
     "items": [
       {
-        "id": "payments/api",
+        "id": "expectations/payments/api",
         "team": "payments",
         "application": "api",
         "repoURL": "https://github.com/example/api",

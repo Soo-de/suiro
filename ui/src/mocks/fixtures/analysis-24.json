@@ -19,7 +19,7 @@
     "inputs": [
       {
         "key": {
-          "source": "shop/app"
+          "source": "workloads/shop/app"
         },
         "digest": "sha256:169b2708c0d45f6b5478a1bcbb3b3edf18a109a687d7557351d57399b24a95f6"
       }
@@ -229,7 +229,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:apps/DaemonSet/default/logs"
       },
       {
@@ -248,7 +248,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:apps/DaemonSet/default/node-agent"
       },
       {
@@ -267,7 +267,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:apps/Deployment/default/nginx-deployment"
       },
       {
@@ -286,7 +286,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:apps/Deployment/default/proxy"
       },
       {
@@ -305,7 +305,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:apps/ReplicaSet/default/frontend"
       },
       {
@@ -324,7 +324,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:apps/StatefulSet/default/db"
       },
       {
@@ -340,7 +340,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:batch/CronJob/default/hello"
       },
       {
@@ -360,7 +360,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:batch/Job/default/migrate"
       },
       {
@@ -379,7 +379,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:batch/Job/default/reindex"
       },
       {
@@ -395,7 +395,7 @@
             ]
           }
         ],
-        "source": "shop/app",
+        "source": "workloads/shop/app",
         "object": "k8s:core/Pod/default/nginx"
       },
       {
@@ -505,7 +505,7 @@
         "subject": "k8s:apps/DaemonSet/default/node-agent",
         "message": "the pod uses the node's network",
         "origin": {
-          "source": "shop/app",
+          "source": "workloads/shop/app",
           "file": "manifests.yaml",
           "line": 89,
           "locator": "spec.template.spec.hostNetwork"
@@ -516,7 +516,7 @@
         "subject": "k8s:apps/DaemonSet/default/node-agent",
         "message": "the port is exposed on the node's address",
         "origin": {
-          "source": "shop/app",
+          "source": "workloads/shop/app",
           "file": "manifests.yaml",
           "line": 89,
           "locator": "spec.template.spec.containers[0].ports[0]"
@@ -527,7 +527,7 @@
         "subject": "k8s:apps/Deployment/default/proxy",
         "message": "the port is exposed on the node's address",
         "origin": {
-          "source": "shop/app",
+          "source": "workloads/shop/app",
           "file": "manifests.yaml",
           "line": 99,
           "locator": "spec.template.spec.containers[0].ports[0]"
@@ -538,7 +538,7 @@
         "subject": "k8s:core/Pod/default/nginx",
         "message": "a Pod without a controller",
         "origin": {
-          "source": "shop/app",
+          "source": "workloads/shop/app",
           "file": "manifests.yaml",
           "line": 41
         }
@@ -546,5 +546,5 @@
     ]
   },
   "derived_from": "026-summary-workloads.json",
-  "changes": "Unchanged."
+  "changes": "Source IDs carry the environment."
 }

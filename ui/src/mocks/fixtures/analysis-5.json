@@ -25,7 +25,7 @@
       },
       {
         "key": {
-          "source": "data/store"
+          "source": "payments-platform-production-eu-west-1-blue-green/data/store"
         },
         "digest": "sha256:6dcc13784e59e93df9d4ee0a201a228bb22096ef2bb01b27e17c42daa364584a"
       }
@@ -235,7 +235,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "payments-platform-production-eu-west-1-blue-green/data/store",
         "object": "k8s:apps/Deployment/analytics/reader"
       },
       {
@@ -254,7 +254,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "payments-platform-production-eu-west-1-blue-green/data/store",
         "object": "k8s:apps/Deployment/data/db"
       },
       {
@@ -273,7 +273,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "payments-platform-production-eu-west-1-blue-green/data/store",
         "object": "k8s:apps/Deployment/marketing/mailer"
       },
       {
@@ -292,7 +292,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "payments-platform-production-eu-west-1-blue-green/data/store",
         "object": "k8s:apps/Deployment/sandbox/scratch"
       },
       {
@@ -763,5 +763,5 @@
     "problems": []
   },
   "derived_from": "analysis-1.json",
-  "changes": "Analysis 5 of payments-platform-production-eu-west-1-blue-green: analysis 1 with its id and environment changed, for the long-name scenario."
+  "changes": "Analysis 5 of payments-platform-production-eu-west-1-blue-green: analysis 1 with its id and environment changed, for the long-name scenario. Source IDs carry the environment."
 }

@@ -104,7 +104,7 @@ describe("sources fixtures", () => {
     const recorded = items("sources-cluster-namespaces").map(registration);
     const got = items(name).map(registration);
     if (name.endsWith("read-error")) {
-      expect(got).toEqual(recorded.map((i) => (i.id === "data/store" ? { ...i, targetRevision: "release" } : i)));
+      expect(got).toEqual(recorded.map((i) => (i.id === "cluster-namespaces/data/store" ? { ...i, targetRevision: "release" } : i)));
     } else {
       expect(got).toEqual(recorded);
     }
@@ -142,7 +142,7 @@ describe("sources fixtures", () => {
 
   it("-access-error fails data/store and leaves the others connected", () => {
     const name = "sources-cluster-namespaces-access-error";
-    const bad = item(name, "data/store");
+    const bad = item(name, "cluster-namespaces/data/store");
     expect(bad).toMatchObject({
       state: "access-error",
       reason: "access-denied",
@@ -150,15 +150,15 @@ describe("sources fixtures", () => {
     });
     expect(bad).not.toHaveProperty("revision");
     expect(bad).not.toHaveProperty("readAt");
-    for (const i of items(name).filter((x) => x.id !== "data/store")) {
+    for (const i of items(name).filter((x) => x.id !== "cluster-namespaces/data/store")) {
       expect(i).toEqual(item("sources-cluster-namespaces-connected", i.id));
     }
   });
 
   it("-read-error fails data/store, keeps its earlier read and leaves the others connected", () => {
     const name = "sources-cluster-namespaces-read-error";
-    const bad = item(name, "data/store");
-    const before = item("sources-cluster-namespaces-connected", "data/store");
+    const bad = item(name, "cluster-namespaces/data/store");
+    const before = item("sources-cluster-namespaces-connected", "cluster-namespaces/data/store");
     expect(bad).toMatchObject({
       state: "read-error",
       message: 'gitcollector: target revision not found: "release"',
@@ -167,7 +167,7 @@ describe("sources fixtures", () => {
       readAt: before.readAt,
     });
     expect(bad).not.toHaveProperty("reason");
-    for (const i of items(name).filter((x) => x.id !== "data/store")) {
+    for (const i of items(name).filter((x) => x.id !== "cluster-namespaces/data/store")) {
       expect(i).toEqual(item("sources-cluster-namespaces-connected", i.id));
     }
   });
@@ -192,7 +192,8 @@ describe("sources fixtures", () => {
     const f = fx("sources-long-name");
     expect(f.request.url).toBe(sourcesUrl(LONG));
     expect(f.status).toBe(200);
-    expect(f.body).toEqual(fx("sources-cluster-namespaces-connected").body);
+    const connected = items("sources-cluster-namespaces-connected");
+    expect(f.body).toEqual({ items: connected.map((i) => ({ ...i, id: i.id.replace("cluster-namespaces/", `${LONG}/`) })) });
   });
 
   it("analysis-1-no-workloads is analysis-1 without workloads and edges", () => {

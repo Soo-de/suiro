@@ -25,7 +25,7 @@
       },
       {
         "key": {
-          "source": "data/store"
+          "source": "cluster-namespaces/data/store"
         },
         "digest": "sha256:b4da9d85b30bdccf7302ac68585c39f68b4bb93c755b778d95110e6a467fc980"
       }
@@ -235,7 +235,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/analytics/reader"
       },
       {
@@ -254,7 +254,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/data/db"
       },
       {
@@ -273,7 +273,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/marketing/mailer"
       },
       {
@@ -292,7 +292,7 @@
             ]
           }
         ],
-        "source": "data/store",
+        "source": "cluster-namespaces/data/store",
         "object": "k8s:apps/Deployment/sandbox/scratch"
       },
       {
@@ -763,5 +763,5 @@
     "problems": []
   },
   "derived_from": "analysis-1.json",
-  "changes": "Analysis 4 of cluster-namespaces, later than analysis 1: id, createdAt, the data/store digest and the fingerprint changed; a change to data/store that leaves the paths as they were."
+  "changes": "Analysis 4 of cluster-namespaces, later than analysis 1: id, createdAt, the data/store digest and the fingerprint changed; a change to data/store that leaves the paths as they were. Source IDs carry the environment."
 }

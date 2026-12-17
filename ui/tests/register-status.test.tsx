@@ -14,7 +14,7 @@ const APP = "data/store";
 const PATH = `/environments?register=status&environment=${ENV}`;
 const MIN = 60_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const follow = [{ id: APP, repoURL: "https://github.com/example/store", path: ".", targetRevision: "main" }];
+const follow = [{ id: `${ENV}/${APP}`, repoURL: "https://github.com/example/store", path: ".", targetRevision: "main" }];
 const LATE = "Taking longer than expected. The file may have been rejected; check the pull request and the server log.";
 const CLOSE_NEW = "You can close this panel; the environment list keeps showing its progress.";
 const CLOSE_EXISTING = "You can close this panel; the environment's Overview shows its sources.";

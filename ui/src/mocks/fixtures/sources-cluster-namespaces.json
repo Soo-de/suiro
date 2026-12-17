@@ -8,7 +8,7 @@
   "body": {
     "items": [
       {
-        "id": "data/store",
+        "id": "cluster-namespaces/data/store",
         "team": "data",
         "application": "store",
         "repoURL": "https://github.com/example/store",

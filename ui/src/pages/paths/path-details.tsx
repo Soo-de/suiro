@@ -9,6 +9,7 @@ import { UnexaminedList } from "../../components/unexamined-list";
 import { VerdictMark } from "../../components/verdict-mark";
 import { endpointIndex, endpointQualifier } from "../../lib/endpoints";
 import { keyOf } from "../../lib/open-path";
+import { sourceName } from "../../lib/source-name";
 import { advice, explainProblem, orderByLevel, reasonLabel, type Levels } from "../../lib/reasons";
 import { useLoadError } from "../../lib/use-load-error";
 import { useRetryFailed } from "../../lib/use-retry-failed";
@@ -97,7 +98,7 @@ export function PathDetails(props: {
   return (
     <>
       {title}
-      <EndsBlock pathKey={key} ends={ends} endpoints={endpoints} url={url} />
+      <EndsBlock pathKey={key} ends={ends} endpoints={endpoints} url={url} environment={environment} />
       <details className="paths-keys">
         <summary>Keys</summary>
         <dl className="paths-terms paths-mono">
@@ -156,13 +157,19 @@ export function PathDetails(props: {
   );
 }
 
-function EndsBlock(props: { pathKey: PathKey; ends: Ends; endpoints: ReadonlyMap<string, Endpoint>; url: Url }) {
-  const { pathKey: key, ends, endpoints, url } = props;
+function EndsBlock(props: {
+  pathKey: PathKey;
+  ends: Ends;
+  endpoints: ReadonlyMap<string, Endpoint>;
+  url: Url;
+  environment: string;
+}) {
+  const { pathKey: key, ends, endpoints, url, environment } = props;
   const describe = (endKey: string) => {
     const e = endpoints.get(endKey);
     if (!e) return "hidden endpoint";
     const qualifier = endpointQualifier(e);
-    return [qualifier, e.kind === "workload" && e.source ? `declared in ${e.source}` : undefined].filter(Boolean).join(" · ");
+    return [qualifier, e.kind === "workload" && e.source ? `declared in ${sourceName(e.source, environment)}` : undefined].filter(Boolean).join(" · ");
   };
   return (
     <div className="paths-ends">
@@ -205,7 +212,7 @@ function Reasons(props: {
         const info = reasonLabel(code);
         const problems = problemsOf(code);
         const [only] = problems;
-        const text = problems.length === 1 && only ? advice(explainProblem(only, sources?.find((s) => s.id === only.subject))) : advice(info);
+        const text = problems.length === 1 && only ? advice(explainProblem(only, sources?.find((s) => s.id === only.subject), "elsewhere", environment)) : advice(info);
         return (
           <div key={code} className="paths-reason">
             <strong>{info.label}</strong>
@@ -217,7 +224,7 @@ function Reasons(props: {
                 <Fold max={MAX_PROBLEMS}>
                   {problems.map((p, i) => (
                     <div key={i} className="paths-problem-line">
-                      <span className="paths-mono">{p.subject}</span>
+                      <span className="paths-mono">{sourceName(p.subject, environment)}</span>
                       <Place origin={p.origin} summary={summary} sources={sources} />
                       {p.message && <span className="ui-muted">{p.message}</span>}
                     </div>

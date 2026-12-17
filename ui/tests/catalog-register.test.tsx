@@ -10,6 +10,7 @@ import * as h from "./register-helpers";
 const api = h.testRegSetup();
 const ENV = "cluster-namespaces";
 const APP = "data/store";
+const APP_ID = `${ENV}/${APP}`;
 
 const APP_CAUSE =
   "The Suiro GitHub App is not installed on it, its installation does not cover this repository, or the installation is suspended.";
@@ -106,7 +107,7 @@ describe("step-1 note", () => {
     const body = fixture("sources-cluster-namespaces-access-error");
     body.items.push({
       ...body.items[0],
-      id: "data/queue",
+      id: `${ENV}/data/queue`,
       application: "queue",
       state: "read-error",
       reason: undefined,
@@ -128,15 +129,15 @@ describe("step-1 note", () => {
 
 describe("result notes", () => {
   it("an unknown code shows the code and its message", async () => {
-    analyzed([{ reason: "future-code", subject: APP, message: "a new reason" }]);
+    analyzed([{ reason: "future-code", subject: APP_ID, message: "a new reason" }]);
     await open();
     await progressHas(`${APP} · future-code a new reason`);
   });
 
   it("a warning beside an input problem is not listed", async () => {
     analyzed([
-      { reason: "source-stale", subject: APP, message: "stale text here" },
-      { reason: "future-code", subject: APP, message: "a new reason" },
+      { reason: "source-stale", subject: APP_ID, message: "stale text here" },
+      { reason: "future-code", subject: APP_ID, message: "a new reason" },
     ]);
     await open();
     await progressHas(`${APP} · future-code a new reason`);
@@ -147,7 +148,7 @@ describe("result notes", () => {
   it("a done result with only a warning lists nothing", async () => {
     sources("connected", "environments");
     const a = fixture("analysis-1");
-    a.problems = [{ reason: "source-stale", subject: APP, message: "stale text here" }];
+    a.problems = [{ reason: "source-stale", subject: APP_ID, message: "stale text here" }];
     api.setAnalysisReply(1, { body: a });
     await open();
     await progressHas("Done · ");
@@ -159,7 +160,7 @@ describe("result notes", () => {
 
   it("source-unread takes cause and next step from the record", async () => {
     analyzed(
-      [{ reason: "source-unread", subject: APP, message: "unread detail" }],
+      [{ reason: "source-unread", subject: APP_ID, message: "unread detail" }],
       "analysis-1-no-workloads",
       "access-error",
     );
@@ -170,7 +171,7 @@ describe("result notes", () => {
   });
 
   it("source-unread with a connected record points at Overview", async () => {
-    analyzed([{ reason: "source-unread", subject: APP, message: "unread detail" }]);
+    analyzed([{ reason: "source-unread", subject: APP_ID, message: "unread detail" }]);
     await open();
     await progressHas(
       `${APP} · ${UNREAD} Its first read has not finished, or every read so far failed. ` +
@@ -186,7 +187,7 @@ describe("result notes", () => {
 
   it("an app with an input problem and no workloads gets the problem, not No workloads", async () => {
     analyzed(
-      [{ reason: "render-failed", subject: APP, message: "bad yaml", origin: { source: APP, file: "d.yaml", line: 3 } }],
+      [{ reason: "render-failed", subject: APP_ID, message: "bad yaml", origin: { source: APP_ID, file: "d.yaml", line: 3 } }],
       "analysis-1-no-workloads",
     );
     await open();

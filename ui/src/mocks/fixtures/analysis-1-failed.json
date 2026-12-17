@@ -25,7 +25,7 @@
       },
       {
         "key": {
-          "source": "data/store"
+          "source": "cluster-namespaces/data/store"
         },
         "digest": "sha256:6dcc13784e59e93df9d4ee0a201a228bb22096ef2bb01b27e17c42daa364584a"
       }
@@ -69,5 +69,5 @@
     ]
   },
   "derived_from": "003-summary-cluster-namespaces.json",
-  "changes": "status set to failed; endpoints, edges and findings emptied; problems replaced by an analysis-timeout problem (the shape in openapi.yaml FailedAnalysis)."
+  "changes": "status set to failed; endpoints, edges and findings emptied; problems replaced by an analysis-timeout problem (the shape in openapi.yaml FailedAnalysis). Source IDs carry the environment."
 }

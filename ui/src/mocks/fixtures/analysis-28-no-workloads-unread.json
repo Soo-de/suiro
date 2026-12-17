@@ -232,11 +232,11 @@
     "problems": [
       {
         "reason": "source-unread",
-        "subject": "data/store",
+        "subject": "cluster-namespaces/data/store",
         "message": "collector reports access-error (access-denied): gitcollector: GitHub denied access to the repository"
       }
     ]
   },
   "derived_from": "analysis-1-no-workloads.json",
-  "changes": "id 28 in the url and body; status partial; removed data/store from inputs; problems holds one source-unread for data/store."
+  "changes": "id 28 in the url and body; status partial; removed data/store from inputs; problems holds one source-unread for data/store. Source IDs carry the environment."
 }
