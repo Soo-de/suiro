@@ -6,6 +6,7 @@ GOLANGCI_LINT := $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lin
 # The product version lives in VERSION; `make VERSION=...` or the environment overrides it.
 VERSION  ?= v$(shell cat VERSION 2>/dev/null || echo 0.0.0-dev)
 LDFLAGS  := -s -w -X github.com/Soo-de/suiro/internal/version.Version=$(VERSION)
+IMAGE    ?= suiro
 PROGRAMS := server git-collector renderer cloud-collector suiro
 
 .DEFAULT_GOAL := help
@@ -20,6 +21,10 @@ build: generate ## Build every program into bin/
 	@for p in $(PROGRAMS); do \
 		CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/$$p ./cmd/$$p || exit 1; \
 	done
+
+.PHONY: image
+image: ## Build the container image $(IMAGE):$(VERSION) for this machine's platform (needs Docker)
+	docker build -t $(IMAGE):$(VERSION) .
 
 .PHONY: test
 test: generate ## Run all tests
