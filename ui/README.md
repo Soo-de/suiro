@@ -21,6 +21,14 @@ Scenarios for mock mode: `default`, `empty`, `no-analysis`, `first-failed`, `fai
 12 s), `paths-many` (`/e/workloads/paths`, 280 paths in two pages), `paths-next-error`, `paths-error`,
 `paths-bad-request` (`?ports=tcp/5432`), `environment-removed` (after 8 s), `placement`
 (`/e/np-ipblock-masked/paths`), `hidden-endpoint` and `enforcement-unknown` (`/e/demo/paths?namespace=payments`).
+The path panel (a row of the list, or `?path.source=…&path.destination=…&path.ports=…`, and `panel=info`) has its own
+scenarios, all with the default analysis 1 unless noted: `deny-undetermined` (a block beside an undetermined step),
+`many-policies` (twelve policies in one step), `explain-unavailable` (410), `explain-timeout` (503) and `detail-error`
+(500) for the external-private → db path; `svc-mapping` (`/e/svc-mapping/paths`, Service port mappings) and
+`input-problem` (`/e/np-invalid/paths`, an incomplete input); `partial`, `placement`, `mixed`, `hidden-endpoint`,
+`unknown-values`, `new-analysis` and `enforcement-unknown` also answer the details recorded for them, and
+`enforcement-unknown` is the only one whose sources have a commit, so the only one that links to files on GitHub.
+Rows with no recorded detail show the generic chain error.
 Only recorded queries are answered; any other filter fails like an unreachable server.
 
 `?role=viewer` in mock mode hides what a user who may not register cannot use (the register buttons and panel, the
