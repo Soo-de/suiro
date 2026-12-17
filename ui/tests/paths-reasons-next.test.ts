@@ -74,6 +74,18 @@ describe("orderByLevel", () => {
     ]);
   });
 
+  it("puts a code missing from the level table with the input-level codes", () => {
+    expect(testPathsLevels.has("future-code")).toBe(false);
+    const codes = ["standalone-pod", "workload-kind-unsupported", "render-failed", "future-code", "object-invalid"];
+    expect(orderByLevel(testPathsLevels, codes)).toEqual([
+      "render-failed",
+      "future-code",
+      "object-invalid",
+      "workload-kind-unsupported",
+      "standalone-pod",
+    ]);
+  });
+
   it("keeps an empty list", () => {
     expect(orderByLevel(testPathsLevels, [])).toEqual([]);
   });
