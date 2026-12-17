@@ -1,0 +1,83 @@
+{{- $fn := include "suiro.fullname" . -}}
+{{- $ctx := dict "root" . "component" "renderer" -}}
+{{- $r := .Values.renderer -}}
+{{- /* Every worker may use its memory limit plus 64 MiB of data headroom, so the pod limit covers all workers. */ -}}
+{{- $limit := printf "%dMi" (add (mul (int $r.workers) (add (int $r.memoryMiB) 64)) (int $r.memoryHeadroomMiB)) -}}
+{{- $resources := mergeOverwrite (deepCopy $r.resources) (dict "limits" (dict "memory" $limit)) -}}
+{{ include "suiro.serviceAccount" $ctx }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-renderer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "suiro.labels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $fn }}-renderer
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "suiro.podSecurityContext" . | nindent 8 }}
+      {{- include "suiro.nodeSelector" . | nindent 6 }}
+      containers:
+        - name: renderer
+          image: {{ include "suiro.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # The renderer re-executes its own binary for every job.
+          command: ["/usr/local/bin/renderer"]
+          env:
+            - name: SUIRO_GRPC_ADDR
+              value: ":9090"
+            - name: SUIRO_RENDER_TIMEOUT
+              value: {{ $r.timeout | quote }}
+            - name: SUIRO_RENDER_MEMORY_MIB
+              value: {{ $r.memoryMiB | quote }}
+            - name: SUIRO_RENDER_WORKERS
+              value: {{ $r.workers | quote }}
+            {{- include "suiro.sharedEnv" (dict "root" .) | nindent 12 }}
+            {{- include "suiro.extraEnv" $r.env | nindent 12 }}
+          ports:
+            - name: grpc
+              containerPort: 9090
+          readinessProbe:
+            grpc:
+              port: 9090
+          livenessProbe:
+            grpc:
+              port: 9090
+          securityContext:
+            {{- include "suiro.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml $resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ $r.tmpSizeLimit }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-renderer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "suiro.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 9090
+      targetPort: grpc

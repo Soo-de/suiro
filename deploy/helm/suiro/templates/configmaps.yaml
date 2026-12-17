@@ -1,0 +1,45 @@
+{{- $fn := include "suiro.fullname" . -}}
+{{- $ctx := dict "root" . "component" "config" -}}
+{{- $files := dict -}}
+{{- range .Values.registrations.environments }}
+{{- $name := required "registrations.environments: every entry needs a name" .name }}
+{{- if contains "/" $name }}{{ fail (printf "registrations.environments: name %q must not contain /" $name) }}{{ end }}
+{{- $key := printf "environment.%s.yaml" $name }}
+{{- if hasKey $files $key }}{{ fail (printf "registrations: duplicate %s" $key) }}{{ end }}
+{{- $_ := set $files $key (printf "apiVersion: suiro/v1\nkind: Environment\n%s" (toYaml .)) }}
+{{- end }}
+{{- range .Values.registrations.applications }}
+{{- $name := required "registrations.applications: every entry needs a name" .name }}
+{{- $team := required "registrations.applications: every entry needs a team" .team }}
+{{- if or (contains "/" $name) (contains "/" $team) }}{{ fail (printf "registrations.applications: %s/%s must not contain /" $team $name) }}{{ end }}
+{{- $key := printf "application.%s.%s.yaml" $team $name }}
+{{- if hasKey $files $key }}{{ fail (printf "registrations: duplicate %s" $key) }}{{ end }}
+{{- $_ := set $files $key (printf "apiVersion: suiro/v1\nkind: Application\n%s" (toYaml .)) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fn }}-registrations
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+{{- with $files }}
+data:
+  {{- range $k, $v := . }}
+  {{ $k }}: |
+    {{- $v | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- if .Values.clusterProfile }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fn }}-profile
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+data:
+  profile.yaml: |
+    {{- toYaml .Values.clusterProfile | nindent 4 }}
+{{- end }}

@@ -1,0 +1,11 @@
+Suiro {{ .Chart.AppVersion }} is installed as {{ include "suiro.fullname" . }}.
+{{- if and .Values.ingress.enabled .Values.ingress.host }}
+
+Open http://{{ .Values.ingress.host }}/ (the ingress routes to the server).
+{{- else }}
+
+The server is not exposed outside the cluster. Reach it with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "suiro.fullname" . }}-server 8080:8080
+{{- end }}
+
+There is no login yet: anyone who can reach the server can read every result.

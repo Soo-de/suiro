@@ -1,0 +1,93 @@
+{{- $fn := include "suiro.fullname" . -}}
+{{- $ctx := dict "root" . "component" "git-collector" -}}
+{{ include "suiro.serviceAccount" $ctx }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-git-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "suiro.labels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $fn }}-git-collector
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "suiro.podSecurityContext" . | nindent 8 }}
+      {{- include "suiro.nodeSelector" . | nindent 6 }}
+      containers:
+        - name: git-collector
+          image: {{ include "suiro.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/git-collector"]
+          env:
+            - name: SUIRO_GRPC_ADDR
+              value: ":9090"
+            - name: SUIRO_RENDERER_ADDR
+              value: {{ $fn }}-renderer:9090
+            - name: SUIRO_GITHUB_APP_ID
+              value: {{ required "githubApp.appId is required" .Values.githubApp.appId | quote }}
+            - name: SUIRO_GITHUB_APP_KEY_FILE
+              value: /etc/suiro/github-app/private-key.pem
+            {{- with .Values.githubApp.apiURL }}
+            - name: SUIRO_GITHUB_API_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.githubApp.host }}
+            - name: SUIRO_GITHUB_HOST
+              value: {{ . | quote }}
+            {{- end }}
+            {{- include "suiro.sharedEnv" (dict "root" . "heartbeat" true) | nindent 12 }}
+            {{- include "suiro.extraEnv" .Values.gitCollector.env | nindent 12 }}
+          ports:
+            - name: grpc
+              containerPort: 9090
+          readinessProbe:
+            grpc:
+              port: 9090
+          livenessProbe:
+            grpc:
+              port: 9090
+          securityContext:
+            {{- include "suiro.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.gitCollector.resources | nindent 12 }}
+          volumeMounts:
+            - name: github-app
+              mountPath: /etc/suiro/github-app
+              readOnly: true
+      volumes:
+        - name: github-app
+          secret:
+            secretName: {{ required "githubApp.existingSecret is required" .Values.githubApp.existingSecret }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.githubApp.existingSecretKey }}
+                path: private-key.pem
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-git-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "suiro.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 9090
+      targetPort: grpc
