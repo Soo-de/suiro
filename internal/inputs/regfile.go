@@ -95,6 +95,11 @@ func checkEnvironment(e model.EnvironmentSpec) []string {
 	if e.Name == "aws" || e.Name == "cluster" {
 		c.add("name %q is reserved for environment sources", e.Name)
 	}
+	if e.AWS != nil {
+		c.trimmed("aws.region", e.AWS.Region)
+		c.trimmed("aws.vpcID", e.AWS.VPCID)
+		c.trimmed("aws.clusterName", e.AWS.ClusterName)
+	}
 	return c.broken
 }
 
@@ -104,31 +109,30 @@ func checkApplication(a model.ApplicationSpec) []string {
 	c.name("team", a.Team)
 	c.name("environment", a.Environment)
 	s := a.Source
-	if s.RepoURL == "" {
-		c.add("repoURL is missing")
-	} else if _, err := githubapp.ParseRepoURL(s.RepoURL); err != nil {
-		c.add("repoURL: %v", err)
+	if c.trimmed("repoURL", s.RepoURL) {
+		if s.RepoURL == "" {
+			c.add("repoURL is missing")
+		} else if _, err := githubapp.ParseRepoURL(s.RepoURL); err != nil {
+			c.add("repoURL: %v", err)
+		}
 	}
 	c.path("path", s.Path)
-	if s.TargetRevision == "" {
+	if c.trimmed("targetRevision", s.TargetRevision) && s.TargetRevision == "" {
 		c.add("targetRevision is missing")
 	}
-	switch s.Render {
-	case "":
-		c.add("render is missing")
-	case model.RenderPlain, model.RenderKustomize, model.RenderHelm:
-	default:
-		c.add("render %q is not plain, kustomize or helm", s.Render)
+	if c.trimmed("render", string(s.Render)) {
+		switch s.Render {
+		case "":
+			c.add("render is missing")
+		case model.RenderPlain, model.RenderKustomize, model.RenderHelm:
+		default:
+			c.add("render %q is not plain, kustomize or helm", s.Render)
+		}
 	}
 	if s.Helm != nil {
-		if s.Render != model.RenderHelm {
-			c.add("helm is set but render is not helm")
-		}
-		for i, file := range s.Helm.ValueFiles {
-			c.path(fmt.Sprintf("helm.valueFiles[%d]", i), file)
-		}
+		c.helm(s.Render, *s.Helm)
 	}
-	if a.Destination.Namespace == "" {
+	if c.trimmed("destination.namespace", a.Destination.Namespace) && a.Destination.Namespace == "" {
 		c.add("destination.namespace is missing")
 	}
 	return c.broken
@@ -141,8 +145,21 @@ func (c *fieldCheck) add(format string, args ...any) {
 	c.broken = append(c.broken, fmt.Sprintf(format, args...))
 }
 
+// trimmed reports whether value is free of surrounding white space, and notes
+// it as broken otherwise. The other rules of a field apply only when it is.
+func (c *fieldCheck) trimmed(field, value string) bool {
+	if strings.TrimSpace(value) == value {
+		return true
+	}
+	c.add("%s %q starts or ends with a space", field, value)
+	return false
+}
+
 // name checks a value that becomes a part of source IDs.
 func (c *fieldCheck) name(field, value string) {
+	if !c.trimmed(field, value) {
+		return
+	}
 	switch {
 	case value == "":
 		c.add("%s is missing", field)
@@ -153,8 +170,25 @@ func (c *fieldCheck) name(field, value string) {
 
 // path checks that value stays inside the directory it is relative to.
 func (c *fieldCheck) path(field, value string) {
+	if !c.trimmed(field, value) {
+		return
+	}
 	if strings.HasPrefix(value, "/") || strings.Contains(value, `\`) ||
 		slices.Contains(strings.Split(value, "/"), "..") {
 		c.add("%s %q is not a relative path without \"..\"", field, value)
+	}
+}
+
+func (c *fieldCheck) helm(render model.RenderKind, h model.HelmSource) {
+	if render != model.RenderHelm {
+		c.add("helm is set but render is not helm")
+	}
+	c.trimmed("helm.releaseName", h.ReleaseName)
+	for i, file := range h.ValueFiles {
+		c.path(fmt.Sprintf("helm.valueFiles[%d]", i), file)
+	}
+	for i, p := range h.Parameters {
+		c.trimmed(fmt.Sprintf("helm.parameters[%d].name", i), p.Name)
+		c.trimmed(fmt.Sprintf("helm.parameters[%d].value", i), p.Value)
 	}
 }
