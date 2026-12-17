@@ -49,7 +49,8 @@ githubApp:
 database:
   # PostgreSQL connection URL of an external database. Empty means the bundled
   # PostgreSQL. The URL must not hold a password (use passwordSecret) and its
-  # role must own the database, because the server migrates the schema.
+  # role must own the database, because the server migrates the schema. The
+  # server's NetworkPolicy opens TCP 5432 only, so the database must listen there.
   url: ""
   # Secret holding the password of an external database, exported as PGPASSWORD.
   passwordSecret:
