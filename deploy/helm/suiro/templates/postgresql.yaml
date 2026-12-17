@@ -87,6 +87,11 @@ spec:
           readinessProbe:
             exec:
               command: [pg_isready, -U, suiro, -d, suiro]
+          startupProbe:
+            exec:
+              command: [pg_isready, -U, suiro, -d, suiro]
+            periodSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             exec:
               command: [pg_isready, -U, suiro, -d, suiro]
