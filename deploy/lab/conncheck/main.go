@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Soo-de/suiro/internal/api"
+	"github.com/Soo-de/suiro/internal/model"
 )
 
 const httpTimeout = 10 * time.Second
@@ -76,6 +77,10 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 
+	if err := baselineRevisions(sources.Items, summary.Inputs); err != nil {
+		return err
+	}
+
 	podJSON, err := kubectl(ctx, "get", "pods", "-A", "-o", "json")
 	if err != nil {
 		return err
@@ -107,6 +112,25 @@ func run(args []string, out io.Writer) error {
 		Timeout:       *probeTimeout,
 		NotRunning:    notRunning,
 	}, rows)
+}
+
+// baselineRevisions sets each source's revision to the one the baseline
+// analyzed; the server's current revision may be newer.
+func baselineRevisions(sources []api.RegisteredSource, inputs []model.SnapshotRef) error {
+	analyzed := map[model.SourceID]string{}
+	for _, in := range inputs {
+		if in.Key.PullRequest == 0 && in.Revision != "" {
+			analyzed[in.Key.Source] = in.Revision
+		}
+	}
+	for i := range sources {
+		rev, ok := analyzed[sources[i].ID]
+		if !ok {
+			return fmt.Errorf("registered source %s has no input in the baseline analysis", sources[i].ID)
+		}
+		sources[i].Revision = rev
+	}
+	return nil
 }
 
 // fill sets the row's verdict from Suiro and its measurement from probes.

@@ -123,22 +123,16 @@ func parsePods(data []byte) ([]pod, error) {
 		if it.Status.Phase != "Running" || it.Status.PodIP == "" {
 			continue
 		}
-		byNumber := map[uint16]string{}
+		p := pod{Namespace: it.Metadata.Namespace, Name: it.Metadata.Name, IP: it.Status.PodIP, Labels: it.Metadata.Labels}
+		var declared []port
 		for _, c := range it.Spec.Containers {
-			for _, p := range c.Ports {
-				if p.Protocol != "" && p.Protocol != "TCP" {
-					continue
-				}
-				if byNumber[p.ContainerPort] == "" {
-					byNumber[p.ContainerPort] = p.Name
+			for _, cp := range c.Ports {
+				if cp.Protocol == "" || cp.Protocol == "TCP" {
+					declared = append(declared, port{Name: cp.Name, Number: cp.ContainerPort})
 				}
 			}
 		}
-		p := pod{Namespace: it.Metadata.Namespace, Name: it.Metadata.Name, IP: it.Status.PodIP, Labels: it.Metadata.Labels}
-		for n, name := range byNumber {
-			p.Ports = append(p.Ports, port{Name: name, Number: n})
-		}
-		sort.Slice(p.Ports, func(i, j int) bool { return p.Ports[i].Number < p.Ports[j].Number })
+		p.Ports = declaredPorts([]pod{{Ports: declared}})
 		pods = append(pods, p)
 	}
 	return pods, nil
@@ -214,8 +208,8 @@ func planRows(workloads []workload, pods []pod) []row {
 	return rows
 }
 
-// declaredPorts is the union of the pods' ports, ascending by number; a name
-// is kept from the first pod that has one.
+// declaredPorts is the union of the pods' ports: one per number, ascending,
+// with the first non-empty name.
 func declaredPorts(pods []pod) []port {
 	byNumber := map[uint16]string{}
 	for _, p := range pods {
