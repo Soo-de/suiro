@@ -1,0 +1,128 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $fn := include "suiro.fullname" . -}}
+{{- $server := dict "root" . "component" "server" -}}
+{{- $git := dict "root" . "component" "git-collector" -}}
+{{- $renderer := dict "root" . "component" "renderer" -}}
+{{- $pg := dict "root" . "component" "postgresql" -}}
+{{- $bundled := not .Values.database.url -}}
+{{- /* Each policy selects one component and lists everything it may send or receive; anything else is denied. */ -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $server | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $server | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- with .Values.networkPolicy.serverIngressFrom }}
+  ingress:
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: 8080}
+  {{- end }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $git | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 9090}
+    {{- if $bundled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $pg | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 5432}
+    {{- else }}
+    - ports:
+        - {protocol: TCP, port: 5432}
+    {{- end }}
+    - to:
+        {{- toYaml .Values.networkPolicy.dnsTo | nindent 8 }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-git-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $git | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $git | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $server | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 9090}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $renderer | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 9090}
+    - to:
+        {{- toYaml .Values.networkPolicy.dnsTo | nindent 8 }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # GitHub's API and archive hosts; a NetworkPolicy cannot name FQDNs.
+    - ports:
+        - {protocol: TCP, port: 443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-renderer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $renderer | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $renderer | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $git | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 9090}
+{{- if $bundled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-postgresql
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $pg | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $pg | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $server | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 5432}
+{{- end }}
+{{- end }}
