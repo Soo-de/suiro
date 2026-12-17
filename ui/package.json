@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "vite build",
+    "build:mock": "vite build --mode mock --outDir dist-mock && node src/mocks/check-build.mjs",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "eslint . && stylelint --allow-empty-input \"src/**/*.css\"",
     "test": "vitest run",
@@ -14,6 +15,7 @@
     "predev": "npm run generate",
     "predev:mock": "npm run generate",
     "prebuild": "npm run generate",
+    "prebuild:mock": "npm run generate",
     "pretypecheck": "npm run generate",
     "pretest": "npm run generate"
   },

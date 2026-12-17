@@ -8,6 +8,7 @@ React + TypeScript + Vite. Run everything from `ui/`.
 | `npm run dev` | Dev server; `/api` is proxied to `$SUIRO_API_URL` (default `http://localhost:8080`). |
 | `npm run dev:mock` | Dev server with mock mode (msw); pick a fixture set with `?scenario=<name>`. |
 | `npm run build` | Production build into `dist/app`. |
+| `npm run build:mock` | Mock-mode build into `dist-mock` (git-ignored); fails when a fixture is missing from the bundle. |
 | `npm run typecheck` | Type-checks `src/` and `tests/`. |
 | `npm run lint` | eslint and stylelint, including the rule that colors live only in `src/theme/tokens.css`. |
 | `npm test` | vitest (jsdom), `tests/**/*.test.{ts,tsx}`. |

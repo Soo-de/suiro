@@ -1,6 +1,7 @@
 node_modules/
 dist/*
 !dist/.gitkeep
+dist-mock/
 *.tsbuildinfo
 src/api/schema.gen.ts
 src/mocks/recorded/
