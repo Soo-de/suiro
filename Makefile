@@ -27,7 +27,7 @@ build: generate ## Build every program into bin/
 
 .PHONY: image
 image: ## Build the container image $(IMAGE):$(VERSION) for this machine's platform (needs Docker)
-	docker build -t $(IMAGE):$(VERSION) .
+	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE):$(VERSION) .
 
 .PHONY: chart-check
 chart-check: ## Lint and render the Helm chart with its default, external-database and lab values (needs helm)
