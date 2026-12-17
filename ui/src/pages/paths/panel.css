@@ -101,7 +101,8 @@
   gap: 8px;
 }
 
-.paths-ends dl {
+/* Name and value columns: the ends, the keys and the assumptions. */
+.paths-terms {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 2px 12px;
@@ -114,9 +115,6 @@
 }
 
 .paths-keys dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px 12px;
   margin: 8px 0 0;
   user-select: all;
 }
@@ -318,13 +316,6 @@
 
 .paths-place {
   display: block;
-}
-
-.paths-assumptions {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px 12px;
-  margin: 8px 0 0;
 }
 
 .paths-fold-section > p {

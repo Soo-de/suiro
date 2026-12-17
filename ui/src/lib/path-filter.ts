@@ -18,7 +18,7 @@ export type PathFilter = {
 };
 
 export const NAMESPACE_KEYS = ["namespace", "sourceNamespace", "destinationNamespace"] as const;
-const ENDPOINT_KEYS = ["endpoint", "source", "destination"] as const;
+export const ENDPOINT_KEYS = ["endpoint", "source", "destination"] as const;
 export const PATH_FILTER_KEYS: readonly (keyof PathFilter)[] = [...NAMESPACE_KEYS, ...ENDPOINT_KEYS, "ports", "verdict"];
 
 const isFilterKey = (key: string): key is keyof PathFilter => (PATH_FILTER_KEYS as readonly string[]).includes(key);

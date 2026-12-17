@@ -10,7 +10,7 @@ import { PageTitle } from "../../components/page-title";
 import { endpointIndex, endpointName, workloadNamespaces } from "../../lib/endpoints";
 import { pathRefText } from "../../lib/open-path";
 import { exactCounts, footerLine } from "../../lib/path-counts";
-import { ignoredNote, pathsRequest, type PathsRequest } from "../../lib/path-filter";
+import { ENDPOINT_KEYS, ignoredNote, pathsRequest, type PathsRequest } from "../../lib/path-filter";
 import { isPartialCause, noWorkloadSources } from "../../lib/reasons";
 import { classify } from "../../lib/status";
 import { formatWhen } from "../../lib/time";
@@ -23,7 +23,7 @@ import type { ShellContext } from "../../shell/environment-shell";
 import { CountRow } from "./count-row";
 import { Filters } from "./filters";
 import { pathKeyText } from "./model";
-import { PathDetails } from "./path-details";
+import { ChainSkeleton, PathDetails } from "./path-details";
 import { PathInfo } from "./path-info";
 import { PathPanel } from "./path-panel";
 import { PathsTable, TableSkeleton } from "./paths-table";
@@ -120,6 +120,8 @@ export function PathsPage() {
     } else {
       result = (
         <Results
+          url={url}
+          environment={name}
           data={data}
           request={request}
           paths={paths}
@@ -177,11 +179,7 @@ export function PathsPage() {
             heading={heading}
           />
         ) : (
-          <div className="paths-chain-skeleton" aria-hidden="true">
-            <span className="ui-skel" />
-            <span className="ui-skel" />
-            <span className="ui-skel" />
-          </div>
+          <ChainSkeleton />
         )}
       </PathPanel>
     );
@@ -230,10 +228,10 @@ function Unavailable() {
   return <div className="ui-card paths-card">This analysis is no longer available.</div>;
 }
 
-const ENDPOINT_KEYS = ["endpoint", "source", "destination"] as const;
-
 /** Everything below the strips once there is something to ask for: problem lines, the count and the table. */
 function Results(props: {
+  url: ReturnType<typeof usePathsUrl>;
+  environment: string;
   data: AnalysisSummary;
   request: PathsRequest;
   paths: UseInfiniteQueryResult<InfiniteData<PathList>>;
@@ -242,9 +240,7 @@ function Results(props: {
   retry: () => void;
   takingLong: boolean;
 }) {
-  const { data, request, paths, rows, error, retry, takingLong } = props;
-  const { name } = useOutletContext<ShellContext>();
-  const url = usePathsUrl();
+  const { url, environment, data, request, paths, rows, error, retry, takingLong } = props;
   const { filter } = url;
   const index: ReadonlyMap<string, Endpoint> = endpointIndex(data);
   const more = paths.hasNextPage;
@@ -324,7 +320,7 @@ function Results(props: {
   } else {
     table = (
       <div className="ui-card">
-        <PathsTable rows={rows} endpoints={index} open={url.path} />
+        <PathsTable rows={rows} endpoints={index} url={url} />
         {more && (
           <div className="paths-footer">
             <span className="ui-muted">{footerLine(exact, filter.verdict, rows.length)}</span>
@@ -346,7 +342,7 @@ function Results(props: {
     <>
       <Filters
         url={url}
-        environment={name}
+        environment={environment}
         namespaces={workloadNamespaces(data)}
         endpoints={index}
         unknown={new Set(unknownEnds.map((e) => e.key))}
@@ -371,7 +367,7 @@ function Results(props: {
             Remove filter
           </button>
           <span>
-            Not listed? <Link to={environmentPath(name)}>See what was read on Overview</Link>
+            Not listed? <Link to={environmentPath(environment)}>See what was read on Overview</Link>
           </span>
         </div>
       ))}

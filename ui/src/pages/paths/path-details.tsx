@@ -100,7 +100,7 @@ export function PathDetails(props: {
       <EndsBlock pathKey={key} ends={ends} endpoints={endpoints} url={url} />
       <details className="paths-keys">
         <summary>Keys</summary>
-        <dl className="paths-mono">
+        <dl className="paths-terms paths-mono">
           <dt className="ui-muted">Source</dt>
           <dd>{key.source}</dd>
           <dt className="ui-muted">Destination</dt>
@@ -166,7 +166,7 @@ function EndsBlock(props: { pathKey: PathKey; ends: Ends; endpoints: ReadonlyMap
   };
   return (
     <div className="paths-ends">
-      <dl>
+      <dl className="paths-terms">
         <dt className="ui-muted">Source</dt>
         <dd>{describe(key.source)}</dd>
         <dt className="ui-muted">Destination</dt>
@@ -233,6 +233,17 @@ function Reasons(props: {
   );
 }
 
+/** The gate chain's placeholder while what it is drawn from loads. */
+export function ChainSkeleton() {
+  return (
+    <div className="paths-chain-skeleton" aria-hidden="true">
+      <span className="ui-skel" />
+      <span className="ui-skel" />
+      <span className="ui-skel" />
+    </div>
+  );
+}
+
 function ChainArea(props: {
   data: PathDetail | undefined;
   error: unknown;
@@ -249,15 +260,7 @@ function ChainArea(props: {
   if (data) {
     return <GateChain detail={data} ends={ends} split={split} explained={explained} summary={summary} sources={sources} />;
   }
-  if (error === undefined) {
-    return (
-      <div className="paths-chain-skeleton" aria-hidden="true">
-        <span className="ui-skel" />
-        <span className="ui-skel" />
-        <span className="ui-skel" />
-      </div>
-    );
-  }
+  if (error === undefined) return <ChainSkeleton />;
   if (code === "explain-unavailable") {
     return (
       <p>{`The gate chain can no longer be computed for this analysis.${rowVerdict ? " The verdict still holds." : ""}`}</p>
@@ -279,7 +282,7 @@ function Assumptions({ profile }: { profile: ClusterProfile }) {
     <details className="paths-fold-section">
       <summary>Assumptions</summary>
       <p className="ui-muted">What Suiro assumed about the cluster for this path.</p>
-      <dl className="paths-assumptions">
+      <dl className="paths-terms">
         {SETTINGS.map(({ field, label }) => {
           const value = profile[field];
           const text = Array.isArray(value) ? value.join(", ") : value;

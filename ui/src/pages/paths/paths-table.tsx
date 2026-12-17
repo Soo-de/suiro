@@ -1,6 +1,5 @@
-import { useSyncExternalStore } from "react";
 import { Link } from "react-router";
-import type { Endpoint, Path, PathRef } from "../../api/types";
+import type { Endpoint, Path } from "../../api/types";
 import { EndpointLabel } from "../../components/endpoint-label";
 import { VerdictMark } from "../../components/verdict-mark";
 import { ChevronIcon } from "../../components/icons";
@@ -8,20 +7,12 @@ import { pathRef, pathRefText } from "../../lib/open-path";
 import { formatPorts, isPortsParam } from "../../lib/ports";
 import { reasonLabel } from "../../lib/reasons";
 import { pathKeyText, whyOf } from "./model";
-import { usePathsUrl } from "./use-paths-url";
+import { useMediaQuery } from "./use-media-query";
+import type { usePathsUrl } from "./use-paths-url";
 
 const SKELETON_ROWS = 8;
 // The breakpoint of the card form in paths.css.
 const CARDS_QUERY = "(width < 900px)";
-
-function watchCards(onChange: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia(CARDS_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-const cardsNow = () => typeof window.matchMedia === "function" && window.matchMedia(CARDS_QUERY).matches;
 
 export function TableSkeleton() {
   return (
@@ -50,12 +41,11 @@ function Why({ path, endpoints, cards }: { path: Path; endpoints: ReadonlyMap<st
 export function PathsTable(props: {
   rows: readonly Path[];
   endpoints: ReadonlyMap<string, Endpoint>;
-  open?: PathRef | undefined;
+  url: ReturnType<typeof usePathsUrl>;
 }) {
-  const { rows, endpoints, open } = props;
-  const { pathTo } = usePathsUrl();
-  const openText = open && pathRefText(open);
-  const cards = useSyncExternalStore(watchCards, cardsNow);
+  const { rows, endpoints, url } = props;
+  const openText = url.path && pathRefText(url.path);
+  const cards = useMediaQuery(CARDS_QUERY);
   return (
     <div className="paths-table" role="table" aria-label="Paths">
       <div className="paths-row paths-head" role="row">
@@ -77,7 +67,7 @@ export function PathsTable(props: {
           <span className="paths-source" role="cell">
             {openable ? (
               <Link
-                to={pathTo(ref)}
+                to={url.pathTo(ref)}
                 className="paths-link"
                 data-path={text}
                 {...(text === openText && { "aria-current": "true" as const })}
