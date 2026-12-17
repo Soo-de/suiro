@@ -23,18 +23,18 @@ export function PathInfo({ heading }: { heading: Ref<HTMLHeadingElement> }) {
       <p>
         Paths shows what the rules allow between two endpoints, per destination port range. Suiro does not send traffic.
       </p>
-      <ul className="ui-list paths-info-verdicts">
-        {VERDICTS.map((v) => (
-          <li key={v}>
-            <VerdictMark verdict={v} />
-            <p className="ui-muted">{VERDICT_DEFINITION[v]}</p>
-          </li>
-        ))}
-      </ul>
       <dl className="paths-info-terms">
+        {VERDICTS.map((v) => (
+          <div key={v}>
+            <dt>
+              <VerdictMark verdict={v} />
+            </dt>
+            <dd className="ui-muted">{VERDICT_DEFINITION[v]}</dd>
+          </div>
+        ))}
         {TERMS.map(([term, text]) => (
           <div key={term}>
-            <dt className="ui-medium">{term}</dt>
+            <dt>{term}</dt>
             <dd>{text}</dd>
           </div>
         ))}

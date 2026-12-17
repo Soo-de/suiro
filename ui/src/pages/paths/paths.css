@@ -65,6 +65,7 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .paths-head + .paths-row {
@@ -239,6 +240,20 @@
   color: var(--status-deny);
 }
 
+/* Wraps as one, so "More filters" never ends up on a line of its own. */
+.paths-filter-tail {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.paths-filter-tail > .ui-button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .paths-clear {
   margin-left: auto;
 }
@@ -329,7 +344,7 @@
 @media (1280px <= width < 1600px) {
   .paths-open .paths-head,
   .paths-open .paths-row {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(88px, 0.5fr) minmax(104px, 0.5fr) 16px;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(104px, 0.5fr) minmax(104px, 0.5fr) 16px;
   }
 
   .paths-open .paths-why,

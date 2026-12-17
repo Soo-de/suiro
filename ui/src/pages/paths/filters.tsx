@@ -57,25 +57,27 @@ export function Filters(props: {
         </span>
         {endpoint("destination", "Destination")}
         <PortField value={filter.ports} onCommit={(ports) => url.set({ ports })} />
-        <VerdictFilter selected={filter.verdict} onSelect={(verdict) => url.set({ verdict })} />
-        {!open && (
-          <button
-            type="button"
-            className="ui-button"
-            aria-expanded={false}
-            onClick={() => {
-              opened.current = true;
-              setOpen(true);
-            }}
-          >
-            More filters
-          </button>
-        )}
-        {url.hasFilterKeys && (
-          <button type="button" className="ui-button paths-clear" onClick={url.clear}>
-            Clear filters
-          </button>
-        )}
+        <div className="paths-filter-tail">
+          <VerdictFilter selected={filter.verdict} onSelect={(verdict) => url.set({ verdict })} />
+          {!open && (
+            <button
+              type="button"
+              className="ui-button"
+              aria-expanded={false}
+              onClick={() => {
+                opened.current = true;
+                setOpen(true);
+              }}
+            >
+              More filters
+            </button>
+          )}
+          {url.hasFilterKeys && (
+            <button type="button" className="ui-button paths-clear" onClick={url.clear}>
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
       {filter.source === undefined && filter.destination === undefined && (
         <span className="ui-muted">Pick a source and destination to check one connection.</span>
