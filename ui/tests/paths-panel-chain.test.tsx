@@ -9,8 +9,10 @@ import {
   fakePathsOn,
   fakePathsReply,
   testPathsAt,
+  testPathsDb,
   testPathsOpen,
   testPathsPanel,
+  testPathsReader,
   testPathsSetup,
 } from "./paths-helpers";
 
@@ -134,5 +136,86 @@ describe("Service mappings and endpoint steps", () => {
       "href",
       "/e/np-invalid",
     );
+  });
+});
+
+/** The "All addresses" folds of the panel. */
+const testAllAddresses = (): HTMLDetailsElement[] =>
+  Array.from(testPathsPanel().querySelectorAll("details")).filter((d) =>
+    flat(d.querySelector("summary")!).startsWith(squash("All addresses")),
+  );
+
+/** Every CIDR written inside `el`, sorted; text nodes are kept apart so neighbors do not run together. */
+function testCidrs(el: Element): string[] {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const texts: string[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode.textContent ?? "");
+  return (texts.join(" ").match(/\d+\.\d+\.\d+\.\d+\/\d+/g) ?? []).sort();
+}
+
+/** The panel's text without the Assumptions fold, whose pod CIDRs are not a range of either end. */
+function testOutsideAssumptions(): string {
+  const panel = testPathsPanel().cloneNode(true) as HTMLElement;
+  const folds = Array.from(panel.querySelectorAll("details")).filter((d) =>
+    flat(d.querySelector("summary")!).startsWith(squash("Assumptions")),
+  );
+  expect(folds).toHaveLength(1);
+  folds[0]!.remove();
+  return flat(panel);
+}
+
+describe("All addresses lists only the split end", () => {
+  type Pair = { source: { addresses: string[] }; destination: { addresses: string[] } };
+  const pairsOf = (name: string): Pair[] => fixture(name).classes.map((c: { pair: Pair }) => c.pair);
+
+  it("placement: the split end's addresses of the chosen pair, following the choice", async () => {
+    const u = userEvent.setup();
+    const pairs = pairsOf("detail-13-placement");
+    // the source is split; the destination is the same range in every pair
+    for (const p of pairs) expect(p.destination.addresses).toEqual(["10.244.0.0/16"]);
+    expect(pairs[0]!.source.addresses.length).toBeGreaterThan(1);
+    expect(pairs[1]!.source.addresses).toHaveLength(1);
+    expect(pairs[2]!.source.addresses.length).toBeGreaterThan(1);
+    await open("placement", "np-ipblock-masked", "external-private", WEB, "tcp/80");
+
+    const listed = () => {
+      const folds = testAllAddresses();
+      expect(folds).toHaveLength(1);
+      return testCidrs(folds[0]!);
+    };
+    for (const i of [0, 2, 0]) {
+      await u.click(radios()[i]!);
+      expect(radios()[i]!.checked).toBe(true);
+      expect(listed()).toEqual([...pairs[i]!.source.addresses].sort());
+    }
+    // a range of one address has nothing more to list
+    await u.click(radios()[1]!);
+    expect(radios()[1]!.checked).toBe(true);
+    expect(testAllAddresses()).toHaveLength(0);
+  });
+
+  it("default, reader to db: one pair, so there is no All addresses", async () => {
+    const pairs = pairsOf("detail-1-rules");
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]!.source.addresses).toEqual(["10.244.0.0/16"]);
+    expect(pairs[0]!.destination.addresses).toEqual(["10.244.0.0/16"]);
+    await open("default", "cluster-namespaces", testPathsReader, testPathsDb, "tcp/0-65535");
+    has("spec.ingress[0]", flat(chain()[2]!));
+    expect(testPathsPanel().querySelector("fieldset")).toBeNull();
+    expect(testAllAddresses()).toHaveLength(0);
+    expect(testOutsideAssumptions()).not.toContain("10.244.0.0/16");
+  });
+
+  it("default, external-private to db: db's address never joins external-private's ranges", async () => {
+    const pairs = pairsOf("detail-1-deny");
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]!.source.addresses.length).toBeGreaterThan(1);
+    expect(pairs[0]!.destination.addresses).toEqual(["10.244.0.0/16"]);
+    expect(pairs[0]!.source.addresses).not.toContain("10.244.0.0/16");
+    await open("default", "cluster-namespaces", "external-private", testPathsDb, "tcp/0-65535");
+    has("data/analytics-only", flat(chain()[1]!));
+    expect(testPathsPanel().querySelector("fieldset")).toBeNull();
+    expect(testAllAddresses()).toHaveLength(0);
+    expect(testOutsideAssumptions()).not.toContain("10.244.0.0/16");
   });
 });
