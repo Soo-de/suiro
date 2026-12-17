@@ -103,7 +103,7 @@ func TestListPathsScopeRequired(t *testing.T) {
 	s := newHandlerSetup(t, handlerLister{})
 	status, body := pathsGet(t, s, pathsID(s.lab), "verdict=allow&ports=tcp/80")
 	pathsWantProblem(t, status, body, 400, "scope-required",
-		"The path list needs a scope: namespace, endpoint, source or destination.")
+		"The path list needs a scope: namespace, sourceNamespace, destinationNamespace, endpoint, source or destination.")
 	status, body = pathsGet(t, s, pathsID(s.lab), "")
 	pathsWantProblem(t, status, body, 400, "scope-required", "")
 }

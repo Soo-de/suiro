@@ -1928,7 +1928,7 @@ components:
           "type": "about:blank",
           "title": "Bad Request",
           "status": 400,
-          "detail": "The path list needs a scope: namespace, endpoint, source or destination.",
+          "detail": "The path list needs a scope: namespace, sourceNamespace, destinationNamespace, endpoint, source or destination.",
           "code": "scope-required"
         }
     LimitOutOfRange:
