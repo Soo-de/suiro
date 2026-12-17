@@ -847,7 +847,7 @@ func TestChartRegistrations(t *testing.T) {
 		t.Fatal("no ConfigMap suiro-registrations")
 	}
 	wantKeys := []string{
-		"application.orders.orders.yaml", "application.payments.payments-api.yaml", "application.storefront.web.yaml",
+		"application.lab.storefront.web.yaml", "application.prod.orders.orders.yaml", "application.prod.payments.payments-api.yaml",
 		"environment.lab.yaml", "environment.prod.yaml",
 	}
 	if got := slices.Sorted(maps.Keys(cm.Data)); !slices.Equal(got, wantKeys) {
@@ -869,7 +869,7 @@ func TestChartRegistrations(t *testing.T) {
 		}
 	}
 	for _, app := range apps {
-		key := "application." + app.Team + "." + app.Name + ".yaml"
+		key := "application." + app.Environment + "." + app.Team + "." + app.Name + ".yaml"
 		var f model.ApplicationFile
 		if err := yaml.UnmarshalStrict([]byte(cm.Data[key]), &f); err != nil {
 			t.Fatalf("%s: %v", key, err)
@@ -882,7 +882,7 @@ func TestChartRegistrations(t *testing.T) {
 
 	t.Run("same name in different teams", func(t *testing.T) {
 		o := testChartMust(t, testChartRegValues(t, envs[:1], []model.ApplicationSpec{testChartApp("a", "web", "lab"), testChartApp("b", "web", "lab")}))
-		for _, k := range []string{"application.a.web.yaml", "application.b.web.yaml"} {
+		for _, k := range []string{"application.lab.a.web.yaml", "application.lab.b.web.yaml"} {
 			if _, ok := o.configMaps["suiro-registrations"].Data[k]; !ok {
 				t.Errorf("missing key %s", k)
 			}
@@ -1467,8 +1467,8 @@ func TestChartLabValues(t *testing.T) {
 		t.Fatal("no registrations ConfigMap")
 	}
 	wantKeys := []string{
-		"application.finance.ledger.yaml", "application.orders.orders.yaml", "application.payments.payments-api.yaml",
-		"application.storefront.web.yaml", "environment.lab.yaml",
+		"application.lab.finance.ledger.yaml", "application.lab.orders.orders.yaml", "application.lab.payments.payments-api.yaml",
+		"application.lab.storefront.web.yaml", "environment.lab.yaml",
 	}
 	if got := slices.Sorted(maps.Keys(cm.Data)); !slices.Equal(got, wantKeys) {
 		t.Errorf("registration keys %v, want %v", got, wantKeys)
