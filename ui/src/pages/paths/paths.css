@@ -273,11 +273,6 @@
   .paths-filter {
     position: static;
   }
-
-  .paths-filters .ui-menu {
-    right: auto;
-    left: 0;
-  }
 }
 
 /* A menu spans the filter block instead of hanging from its button. */
@@ -355,7 +350,21 @@
   .paths-open .paths-filter {
     position: static;
   }
+}
 
+/*
+ * Where the list is narrow (600-900 px, or beside the panel) every filter menu hangs from the left edge of the
+ * filter block: the placement of `.ui-menu-start` in menu.css. Only the second range depends on the panel, so one
+ * selector cannot serve both.
+ */
+@media (600px <= width < 900px) {
+  .paths-filters .ui-menu {
+    right: auto;
+    left: 0;
+  }
+}
+
+@media (1280px <= width < 1600px) {
   .paths-open .paths-filters .ui-menu {
     right: auto;
     left: 0;
