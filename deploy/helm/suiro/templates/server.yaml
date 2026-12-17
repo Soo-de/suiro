@@ -48,6 +48,28 @@ spec:
             - name: SUIRO_CLUSTER_PROFILE_FILE
               value: /etc/suiro/profile/profile.yaml
             {{- end }}
+            {{- if .Values.database.url }}
+            - name: SUIRO_DATABASE_URL
+              value: {{ .Values.database.url | quote }}
+            {{- with .Values.database.passwordSecret }}
+            {{- if .name }}
+            # libpq reads the password from here, so the URL never holds one.
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .name }}
+                  key: {{ .key }}
+            {{- end }}
+            {{- end }}
+            {{- else }}
+            - name: SUIRO_DATABASE_URL
+              value: postgres://suiro@{{ $fn }}-postgresql:5432/suiro?sslmode=disable
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $fn }}-postgresql
+                  key: password
+            {{- end }}
             {{- include "suiro.sharedEnv" (dict "root" . "heartbeat" true) | nindent 12 }}
             {{- include "suiro.extraEnv" .Values.server.env | nindent 12 }}
           ports:
