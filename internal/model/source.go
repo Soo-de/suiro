@@ -11,8 +11,10 @@ import "time"
 type SourceID string
 
 // ApplicationSourceID is the ID of the application team registers as name in
-// environment. It is unique per registration as long as no part holds "/" and
-// the environment is not named "aws" or "cluster".
+// environment. It is unique per registration as long as no part holds "/".
+// Registration also refuses environments named "aws" or "cluster": readers
+// such as the UI tell a source's kind from the ID's first part, so their
+// applications would read as AWS or cluster sources.
 func ApplicationSourceID(environment, team, name string) SourceID {
 	return SourceID(environment + "/" + team + "/" + name)
 }
