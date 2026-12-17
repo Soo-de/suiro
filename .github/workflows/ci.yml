@@ -61,6 +61,28 @@ jobs:
       - name: Lint and render the chart
         run: make chart-check
 
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          # Keep in step with the node image of the ui stage in the Dockerfile.
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Generate, type-check, lint and test
+        run: npm run check
+      - name: Build
+        run: npm run build
+      - name: Build the mock mode
+        run: npm run build:mock
+
   proto:
     runs-on: ubuntu-latest
     steps:
