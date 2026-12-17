@@ -145,6 +145,31 @@ export const testPathsBusy = (): Element | null => document.querySelector('[aria
 export const testPathsButton = (name: string | RegExp): HTMLElement => screen.getByRole("button", { name });
 export const testPathsQueryButton = (name: string | RegExp): HTMLElement | null => screen.queryByRole("button", { name });
 
+/** A row link's data-path text, also the form the contract gives for focus return. */
+export const testPathsRef = (source: string, destination: string, ports = "tcp/0-65535"): string =>
+  `${source} → ${destination} : ${ports}`;
+export const testPathsRowLink = (ref: string): HTMLElement => {
+  const a = document.querySelector<HTMLElement>(`a[data-path="${ref}"]`);
+  if (!a) throw new Error("no row link " + ref);
+  return a;
+};
+/** The list address with a path open. */
+export function testPathsAt(
+  source: string,
+  destination: string,
+  ports = "tcp/0-65535",
+  env = "cluster-namespaces",
+  more = "",
+): string {
+  const q = new URLSearchParams({ "path.source": source, "path.destination": destination, "path.ports": ports });
+  return `/e/${env}/paths?${q.toString()}${more}`;
+}
+export const testPathsPanel = (): HTMLElement => screen.getByRole("complementary", { name: "Path details" });
+export const testPathsQueryPanel = (): HTMLElement | null =>
+  screen.queryByRole("complementary", { name: "Path details" });
+export const testPathsPanelHeading = (name: string): HTMLElement =>
+  within(testPathsPanel()).getByRole("heading", { level: 2, name });
+
 /** A button or link by name: the contract names these actions, not their element. */
 export const testPathsAction = (name: string | RegExp): HTMLElement | null =>
   screen.queryByRole("button", { name }) ?? screen.queryByRole("link", { name });
