@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/3/paths/detail?source=external-private&destination=k8s%3Aapps%2FDeployment%2Fdata%2Fdb&ports=tcp%2F0-65535"
+  },
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "Analysis 3 has no endpoint k8s:apps/Deployment/data/db.",
+    "code": "endpoint-not-found"
+  },
+  "derived_from": "132-err-detail-endpoint-not-found.json",
+  "changes": "URL for analysis 3, external-private to data/db; the detail names the missing endpoint data/db."
+}

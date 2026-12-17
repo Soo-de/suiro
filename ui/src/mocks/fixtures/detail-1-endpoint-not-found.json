@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths/detail?source=k8s%3Aapps%2FDeployment%2Fdata%2Fnope&destination=internet&ports=tcp%2F80"
+  },
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "Analysis 1 has no endpoint k8s:apps/Deployment/data/nope.",
+    "code": "endpoint-not-found"
+  },
+  "derived_from": "132-err-detail-endpoint-not-found.json",
+  "changes": "None; the recorded response as it is."
+}

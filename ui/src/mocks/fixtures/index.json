@@ -305,7 +305,7 @@
   },
   {
     "file": "sources-demo-noprofile.json",
-    "state": "Sources of demo: none recorded"
+    "state": "Sources of demo: three connected sources at the commit analysis 30 read"
   },
   {
     "file": "sources-workloads.json",
@@ -330,5 +330,97 @@
   {
     "file": "paths-29-unknown-values.json",
     "state": "Paths of analysis 29 with an unknown reason code and protocol"
+  },
+  {
+    "file": "detail-1-path-not-found.json",
+    "state": "Detail request for a path analysis 1 does not have (reader to internet, tcp/1): 404 path-not-found"
+  },
+  {
+    "file": "detail-1-endpoint-not-found.json",
+    "state": "Detail request naming an endpoint analysis 1 does not have (data/nope): 404 endpoint-not-found"
+  },
+  {
+    "file": "paths-1-reader-internet.json",
+    "state": "Paths of analysis 1 from reader to internet that include tcp/1: one row, tcp/0-65535"
+  },
+  {
+    "file": "detail-1-deny-undetermined.json",
+    "state": "Detail of external-private to db where a block holds beside an undetermined step (scenario deny-undetermined)"
+  },
+  {
+    "file": "detail-1-deny-many-policies.json",
+    "state": "Detail of external-private to db where twelve policies select the destination (scenario many-policies)"
+  },
+  {
+    "file": "detail-1-deny-explain-unavailable.json",
+    "state": "Detail request of external-private to db answered 410 explain-unavailable (scenario explain-unavailable)"
+  },
+  {
+    "file": "detail-1-deny-explain-timeout.json",
+    "state": "Detail request of external-private to db answered 503 explain-timeout (scenario explain-timeout)"
+  },
+  {
+    "file": "detail-1-deny-detail-error.json",
+    "state": "Detail request of external-private to db answered 500 internal-error (scenario detail-error)"
+  },
+  {
+    "file": "detail-4-deny.json",
+    "state": "Detail of external-private to db in analysis 4"
+  },
+  {
+    "file": "detail-3-rollout.json",
+    "state": "Detail of external-private to rollouts/e in analysis 3: undetermined, workload kind unsupported"
+  },
+  {
+    "file": "detail-3-endpoint-not-found.json",
+    "state": "Detail request of external-private to db on analysis 3, which has no data/db: 404 endpoint-not-found"
+  },
+  {
+    "file": "detail-13-placement.json",
+    "state": "Detail of external-private to web on tcp/80 in analysis 13: placement over six address ranges"
+  },
+  {
+    "file": "detail-30-unknown.json",
+    "state": "Detail of orders to payments-api in analysis 30: unknown, policy enforcement unknown"
+  },
+  {
+    "file": "detail-29-unknown-values.json",
+    "state": "Detail of scratch to db in analysis 29, whose reason code the UI does not know"
+  },
+  {
+    "file": "environments-svc-mapping.json",
+    "state": "One environment, svc-mapping, with a partial baseline"
+  },
+  {
+    "file": "analysis-23.json",
+    "state": "Analysis 23: svc-mapping, partial"
+  },
+  {
+    "file": "paths-23-page.json",
+    "state": "Paths of analysis 23 in one page"
+  },
+  {
+    "file": "detail-23-nginx.json",
+    "state": "Detail of a path of analysis 23 (nginx)"
+  },
+  {
+    "file": "detail-23-my-app.json",
+    "state": "Detail of a path of analysis 23 (my-app)"
+  },
+  {
+    "file": "environments-np-invalid.json",
+    "state": "One environment, np-invalid, with a partial baseline"
+  },
+  {
+    "file": "analysis-12.json",
+    "state": "Analysis 12: np-invalid, partial"
+  },
+  {
+    "file": "paths-12-page.json",
+    "state": "Paths of analysis 12 in one page"
+  },
+  {
+    "file": "detail-12-client.json",
+    "state": "Detail of a path of analysis 12 (client)"
   }
 ]

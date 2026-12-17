@@ -1,0 +1,564 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/12"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "id": 12,
+    "kind": "baseline",
+    "environment": "np-invalid",
+    "status": "partial",
+    "createdAt": "2026-12-09T15:55:32.746475Z",
+    "fingerprint": "sha256:4e70ec8828d0b76448320272bd9225c1608a0eb9690ac10298112ec78b48b8ad",
+    "toolVersion": "dev",
+    "schemaVersion": 1,
+    "algorithmVersion": 1,
+    "ruleSetVersion": 0,
+    "inputs": [
+      {
+        "key": {
+          "source": "shop/app"
+        },
+        "digest": "sha256:40a00a6ab1242f926278b6b63c25641ce491a5bfd51e0bff5b2689a9bb889acb"
+      }
+    ],
+    "profile": {
+      "cni": "calico",
+      "networkPolicyEnforcement": "on",
+      "podCIDRs": [
+        "10.244.0.0/16"
+      ],
+      "sources": {
+        "cni": "admin",
+        "networkPolicyEnforcement": "admin",
+        "podCIDRs": "admin"
+      }
+    },
+    "limits": {
+      "endpoints": 1048576,
+      "rules": 1048576,
+      "prefixesPerEndpoint": 1048576,
+      "portRangesPerPair": 1048576,
+      "evaluations": 1073741824
+    },
+    "unexamined": [
+      "application",
+      "aws-layer",
+      "host-firewall",
+      "ipv6",
+      "tls",
+      "uncomputed-pairs"
+    ],
+    "endpoints": [
+      {
+        "key": "external-private",
+        "kind": "external-private",
+        "name": "external-private",
+        "classes": [
+          {
+            "name": "external-private",
+            "addresses": [
+              "10.0.0.0/9",
+              "10.128.0.0/10",
+              "10.192.0.0/11",
+              "10.224.0.0/12",
+              "10.240.0.0/14",
+              "10.245.0.0/16",
+              "10.246.0.0/15",
+              "10.248.0.0/13",
+              "100.64.0.0/10",
+              "172.16.0.0/12",
+              "192.168.0.0/16"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "internet",
+        "kind": "internet",
+        "name": "internet",
+        "classes": [
+          {
+            "name": "internet",
+            "addresses": [
+              "1.0.0.0/8",
+              "2.0.0.0/7",
+              "4.0.0.0/6",
+              "8.0.0.0/7",
+              "11.0.0.0/8",
+              "12.0.0.0/6",
+              "16.0.0.0/4",
+              "32.0.0.0/3",
+              "64.0.0.0/3",
+              "96.0.0.0/6",
+              "100.0.0.0/10",
+              "100.128.0.0/9",
+              "101.0.0.0/8",
+              "102.0.0.0/7",
+              "104.0.0.0/5",
+              "112.0.0.0/5",
+              "120.0.0.0/6",
+              "124.0.0.0/7",
+              "126.0.0.0/8",
+              "128.0.0.0/3",
+              "160.0.0.0/5",
+              "168.0.0.0/8",
+              "169.0.0.0/9",
+              "169.128.0.0/10",
+              "169.192.0.0/11",
+              "169.224.0.0/12",
+              "169.240.0.0/13",
+              "169.248.0.0/14",
+              "169.252.0.0/15",
+              "169.255.0.0/16",
+              "170.0.0.0/7",
+              "172.0.0.0/12",
+              "172.32.0.0/11",
+              "172.64.0.0/10",
+              "172.128.0.0/9",
+              "173.0.0.0/8",
+              "174.0.0.0/7",
+              "176.0.0.0/4",
+              "192.0.0.9/32",
+              "192.0.0.10/32",
+              "192.0.1.0/24",
+              "192.0.3.0/24",
+              "192.0.4.0/22",
+              "192.0.8.0/21",
+              "192.0.16.0/20",
+              "192.0.32.0/19",
+              "192.0.64.0/18",
+              "192.0.128.0/17",
+              "192.1.0.0/16",
+              "192.2.0.0/15",
+              "192.4.0.0/14",
+              "192.8.0.0/13",
+              "192.16.0.0/12",
+              "192.32.0.0/11",
+              "192.64.0.0/12",
+              "192.80.0.0/13",
+              "192.88.0.0/18",
+              "192.88.64.0/19",
+              "192.88.96.0/23",
+              "192.88.98.0/24",
+              "192.88.99.0/31",
+              "192.88.99.3/32",
+              "192.88.99.4/30",
+              "192.88.99.8/29",
+              "192.88.99.16/28",
+              "192.88.99.32/27",
+              "192.88.99.64/26",
+              "192.88.99.128/25",
+              "192.88.100.0/22",
+              "192.88.104.0/21",
+              "192.88.112.0/20",
+              "192.88.128.0/17",
+              "192.89.0.0/16",
+              "192.90.0.0/15",
+              "192.92.0.0/14",
+              "192.96.0.0/11",
+              "192.128.0.0/11",
+              "192.160.0.0/13",
+              "192.169.0.0/16",
+              "192.170.0.0/15",
+              "192.172.0.0/14",
+              "192.176.0.0/12",
+              "192.192.0.0/10",
+              "193.0.0.0/8",
+              "194.0.0.0/7",
+              "196.0.0.0/7",
+              "198.0.0.0/12",
+              "198.16.0.0/15",
+              "198.20.0.0/14",
+              "198.24.0.0/13",
+              "198.32.0.0/12",
+              "198.48.0.0/15",
+              "198.50.0.0/16",
+              "198.51.0.0/18",
+              "198.51.64.0/19",
+              "198.51.96.0/22",
+              "198.51.101.0/24",
+              "198.51.102.0/23",
+              "198.51.104.0/21",
+              "198.51.112.0/20",
+              "198.51.128.0/17",
+              "198.52.0.0/14",
+              "198.56.0.0/13",
+              "198.64.0.0/10",
+              "198.128.0.0/9",
+              "199.0.0.0/8",
+              "200.0.0.0/7",
+              "202.0.0.0/8",
+              "203.0.0.0/18",
+              "203.0.64.0/19",
+              "203.0.96.0/20",
+              "203.0.112.0/24",
+              "203.0.114.0/23",
+              "203.0.116.0/22",
+              "203.0.120.0/21",
+              "203.0.128.0/17",
+              "203.1.0.0/16",
+              "203.2.0.0/15",
+              "203.4.0.0/14",
+              "203.8.0.0/13",
+              "203.16.0.0/12",
+              "203.32.0.0/11",
+              "203.64.0.0/10",
+              "203.128.0.0/9",
+              "204.0.0.0/6",
+              "208.0.0.0/4"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "k8s:apps/Deployment/other/one",
+        "kind": "workload",
+        "name": "one",
+        "namespace": "other",
+        "labels": {
+          "app": "one"
+        },
+        "classes": [
+          {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        ],
+        "source": "shop/app",
+        "object": "k8s:apps/Deployment/other/one"
+      },
+      {
+        "key": "k8s:apps/Deployment/other/two",
+        "kind": "workload",
+        "name": "two",
+        "namespace": "other",
+        "labels": {
+          "app": "two"
+        },
+        "classes": [
+          {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        ],
+        "source": "shop/app",
+        "object": "k8s:apps/Deployment/other/two"
+      },
+      {
+        "key": "k8s:apps/Deployment/shop/client",
+        "kind": "workload",
+        "name": "client",
+        "namespace": "shop",
+        "labels": {
+          "app": "client"
+        },
+        "classes": [
+          {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        ],
+        "source": "shop/app",
+        "object": "k8s:apps/Deployment/shop/client"
+      },
+      {
+        "key": "k8s:apps/Deployment/shop/web",
+        "kind": "workload",
+        "name": "web",
+        "namespace": "shop",
+        "labels": {
+          "app": "web"
+        },
+        "classes": [
+          {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        ],
+        "source": "shop/app",
+        "object": "k8s:apps/Deployment/shop/web"
+      },
+      {
+        "key": "link-local",
+        "kind": "link-local",
+        "name": "link-local",
+        "classes": [
+          {
+            "name": "link-local",
+            "addresses": [
+              "169.254.0.0/16"
+            ]
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "source": {
+          "namespace": "other"
+        },
+        "destination": {
+          "namespace": "other"
+        },
+        "verdicts": {
+          "allow": 4,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 0
+        }
+      },
+      {
+        "source": {
+          "namespace": "other"
+        },
+        "destination": {
+          "namespace": "shop"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 8
+        }
+      },
+      {
+        "source": {
+          "namespace": "other"
+        },
+        "destination": {
+          "endpoint": "external-private"
+        },
+        "verdicts": {
+          "allow": 4,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 0
+        }
+      },
+      {
+        "source": {
+          "namespace": "other"
+        },
+        "destination": {
+          "endpoint": "internet"
+        },
+        "verdicts": {
+          "allow": 4,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 0
+        }
+      },
+      {
+        "source": {
+          "namespace": "other"
+        },
+        "destination": {
+          "endpoint": "link-local"
+        },
+        "verdicts": {
+          "allow": 4,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 0
+        }
+      },
+      {
+        "source": {
+          "namespace": "shop"
+        },
+        "destination": {
+          "namespace": "other"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 8
+        }
+      },
+      {
+        "source": {
+          "namespace": "shop"
+        },
+        "destination": {
+          "namespace": "shop"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 4
+        }
+      },
+      {
+        "source": {
+          "namespace": "shop"
+        },
+        "destination": {
+          "endpoint": "external-private"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 4
+        }
+      },
+      {
+        "source": {
+          "namespace": "shop"
+        },
+        "destination": {
+          "endpoint": "internet"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 4
+        }
+      },
+      {
+        "source": {
+          "namespace": "shop"
+        },
+        "destination": {
+          "endpoint": "link-local"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 4
+        }
+      },
+      {
+        "source": {
+          "endpoint": "external-private"
+        },
+        "destination": {
+          "namespace": "other"
+        },
+        "verdicts": {
+          "allow": 4,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 0
+        }
+      },
+      {
+        "source": {
+          "endpoint": "external-private"
+        },
+        "destination": {
+          "namespace": "shop"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 4
+        }
+      },
+      {
+        "source": {
+          "endpoint": "internet"
+        },
+        "destination": {
+          "namespace": "other"
+        },
+        "verdicts": {
+          "allow": 4,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 0
+        }
+      },
+      {
+        "source": {
+          "endpoint": "internet"
+        },
+        "destination": {
+          "namespace": "shop"
+        },
+        "verdicts": {
+          "allow": 0,
+          "deny": 0,
+          "placement": 0,
+          "unknown": 4
+        }
+      }
+    ],
+    "findings": [],
+    "problems": [
+      {
+        "reason": "object-invalid",
+        "subject": "k8s:core/Service/shop/zero-port",
+        "message": "the API server would reject this field",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 52,
+          "locator": "spec.ports[0].port"
+        }
+      },
+      {
+        "reason": "object-invalid",
+        "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/bad-operator",
+        "message": "the API server would reject this field",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 45,
+          "locator": "spec.podSelector.matchExpressions[0].operator"
+        }
+      },
+      {
+        "reason": "object-invalid",
+        "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/end-below-port",
+        "message": "the API server would reject this field",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 29,
+          "locator": "spec.ingress[0].ports[0].endPort"
+        }
+      },
+      {
+        "reason": "object-invalid",
+        "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/except-outside",
+        "message": "the API server would reject this field",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 37,
+          "locator": "spec.ingress[0].from[0].ipBlock.except[0]"
+        }
+      },
+      {
+        "reason": "object-invalid",
+        "subject": "k8s:networking.k8s.io/NetworkPolicy/shop/typo",
+        "message": "the body does not parse as an object of this kind",
+        "origin": {
+          "source": "shop/app",
+          "file": "manifests.yaml",
+          "line": 1
+        }
+      }
+    ]
+  },
+  "derived_from": "014-summary-np-invalid.json",
+  "changes": "None; the recorded response as it is."
+}

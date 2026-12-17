@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths/detail?source=k8s%3Aapps%2FDeployment%2Fanalytics%2Freader&destination=internet&ports=tcp%2F1"
+  },
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "Analysis 1 has no path with exactly this source, destination and port range.",
+    "code": "path-not-found"
+  },
+  "derived_from": "133-err-detail-path-not-found.json",
+  "changes": "None; the recorded response as it is."
+}

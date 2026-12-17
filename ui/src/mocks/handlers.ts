@@ -69,6 +69,8 @@ const baseline = [
   "detail-1-deny.json",
   "detail-1-rules.json",
   "detail-1-unknown.json",
+  "detail-1-path-not-found.json",
+  "detail-1-endpoint-not-found.json",
 ];
 const analysis3 = ["analysis-3.json", "paths-3.json", "paths-3-page.json", "detail-3-unknown.json"];
 
@@ -85,6 +87,7 @@ const filtered = [
   "paths-1-mailer-db.json",
   "paths-1-link-local-db.json",
   "paths-1-endpoint-db.json",
+  "paths-1-reader-internet.json",
 ];
 const defaultAnalyses = [
   "environments.json",
@@ -110,8 +113,12 @@ const mixed = [
   ...pathPages,
   "paths-1-source-db.json",
   "paths-3-source-db-not-found.json",
+  "detail-1-deny.json",
+  "detail-3-endpoint-not-found.json",
 ];
 // The workloads environment: 280 paths in two pages.
+// The default set with the detail of external-private to db answered by another fixture.
+const defaultWithDeny = (detail: string) => defaultFixtures.map((n) => (n === "detail-1-deny.json" ? detail : n));
 const manyPaths = [
   "environments-workloads.json",
   ...reasons,
@@ -143,6 +150,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
       "environments-new-analysis.json",
       "analysis-4.json",
       "paths-4-page.json",
+      "detail-4-deny.json",
     ],
     { swap: { from: "environments.json", to: "environments-new-analysis.json", afterMs: 8000 } },
   ),
@@ -175,7 +183,13 @@ export const scenarios: Record<string, RequestHandler[]> = {
     "paths-25-failed.json",
     "sources-cluster-namespaces-read-error.json",
   ]),
-  partial: handlersFor(["environments-partial.json", ...reasons, ...analysis3, "sources-kinds.json"]),
+  partial: handlersFor([
+    "environments-partial.json",
+    ...reasons,
+    ...analysis3,
+    "detail-3-rollout.json",
+    "sources-kinds.json",
+  ]),
   "no-workloads": handlersFor([
     "environments.json",
     ...reasons,
@@ -197,6 +211,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
     ...reasons,
     "analysis-29-unknown-values.json",
     "paths-29-unknown-values.json",
+    "detail-29-unknown-values.json",
     connectedSources,
   ]),
   "no-applications": handlersFor([...unanalyzed("sources-cluster-namespaces-empty.json"), ...reasons]),
@@ -232,6 +247,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
     ...reasons,
     "analysis-13.json",
     "paths-13-page.json",
+    "detail-13-placement.json",
     "sources-np-ipblock-masked.json",
   ]),
   "hidden-endpoint": handlersFor([
@@ -239,6 +255,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
     ...reasons,
     "analysis-1-hidden-endpoint.json",
     "paths-1-page.json",
+    "detail-1-deny.json",
     clusterSources,
   ]),
   "enforcement-unknown": handlersFor([
@@ -248,7 +265,30 @@ export const scenarios: Record<string, RequestHandler[]> = {
     "paths-30-payments.json",
     "paths-30-payments-unknown.json",
     "paths-30-all.json",
+    "detail-30-unknown.json",
     "sources-demo-noprofile.json",
+  ]),
+  "deny-undetermined": handlersFor(defaultWithDeny("detail-1-deny-undetermined.json")),
+  "many-policies": handlersFor(defaultWithDeny("detail-1-deny-many-policies.json")),
+  "explain-unavailable": handlersFor(defaultWithDeny("detail-1-deny-explain-unavailable.json")),
+  "explain-timeout": handlersFor(defaultWithDeny("detail-1-deny-explain-timeout.json")),
+  "detail-error": handlersFor(defaultWithDeny("detail-1-deny-detail-error.json")),
+  "svc-mapping": handlersFor([
+    "environments-svc-mapping.json",
+    ...reasons,
+    "analysis-23.json",
+    "paths-23-page.json",
+    "detail-23-nginx.json",
+    "detail-23-my-app.json",
+    "sources-svc-mapping.json",
+  ]),
+  "input-problem": handlersFor([
+    "environments-np-invalid.json",
+    ...reasons,
+    "analysis-12.json",
+    "paths-12-page.json",
+    "detail-12-client.json",
+    "sources-np-invalid.json",
   ]),
   unreachable: [http.all("/api/*", () => HttpResponse.error())],
 };

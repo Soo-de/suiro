@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths/detail?source=external-private&destination=k8s%3Aapps%2FDeployment%2Fdata%2Fdb&ports=tcp%2F0-65535"
+  },
+  "status": 503,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Service Unavailable",
+    "status": 503,
+    "detail": "Computing the path detail ran past its time budget; try again.",
+    "code": "explain-timeout"
+  },
+  "derived_from": "openapi.yaml examples",
+  "changes": "The openapi example body for explain-timeout; the request is the one of detail-1-deny.json."
+}

@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?limit=200&source=k8s%3Aapps%2FDeployment%2Fanalytics%2Freader&destination=internet&ports=tcp%2F1"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "k8s:apps/Deployment/analytics/reader",
+          "destination": "internet",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      }
+    ]
+  },
+  "derived_from": "paths-1-page.json",
+  "changes": "Kept the tcp row from reader to internet; URL with source, destination and ports=tcp/1 (the range tcp/0-65535 holds port 1)."
+}
