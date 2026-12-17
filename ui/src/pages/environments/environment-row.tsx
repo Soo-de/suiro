@@ -2,6 +2,7 @@ import { Link, useSearchParams } from "react-router";
 import { usePermissions } from "../../app/permissions";
 import { ChevronIcon } from "../../components/icons";
 import "../../components/page.css";
+import { focusOpener } from "../../registrations/opener";
 import { registerSearch } from "../../registrations/panel-url";
 import { environmentPath } from "../../shell/navigation";
 import { formatCount } from "../../lib/status";
@@ -79,6 +80,7 @@ export function EnvironmentRow(props: { row: Row; now: Date; onDismiss: (name: s
           className="env-name env-name-link"
           title={row.name}
           to={{ search: registerSearch(params, { step: "status", environment: row.name }) }}
+          onClick={focusOpener}
         >
           {row.name}
         </Link>

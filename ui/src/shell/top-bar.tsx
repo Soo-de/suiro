@@ -6,6 +6,7 @@ import { Logo, OverviewIcon, PathsIcon, PlusIcon } from "../components/icons";
 import { ModeToggle } from "../components/mode-toggle";
 import { SettingsLink } from "../components/settings-link";
 import { VersionLabel } from "../components/version-label";
+import { focusOpener } from "../registrations/opener";
 import { EnvironmentSelector } from "./environment-selector";
 import { environmentPath } from "./navigation";
 
@@ -39,7 +40,10 @@ export function TopBar({ name, list }: { name: string | undefined; list: UseQuer
           data-register-opener=""
           aria-label="Register an application"
           title="Register an application"
-          onClick={openRegister}
+          onClick={(e) => {
+            focusOpener(e);
+            openRegister();
+          }}
         >
           <PlusIcon />
           <span className="shell-register-label">Register an application</span>
