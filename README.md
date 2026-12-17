@@ -52,10 +52,16 @@ whose schema the server migrates at start; without it nothing persists across a 
 Try `curl localhost:8080/api/v1/environments`.
 The server also serves the UI when it was built first (`cd ui && npm ci && npm run build`); the image always includes it.
 
+## Deploy
+
+`make image` builds one image with every program. `deploy/helm/suiro` runs the server, git-collector and renderer from
+it, with a bundled PostgreSQL unless `database.url` is set. `deploy/lab/README.md` is the runbook for the lab cluster.
+
 ## CLI
 
 The server commands ask `http://localhost:8080` unless `--server` or `SUIRO_SERVER_URL` names another server. In a
-cluster the server is not exposed: port-forward it to 8080 first. No credentials are sent yet.
+cluster the chart exposes the server only through its Ingress, which is off by default because there is no login yet;
+without it, port-forward the server to 8080 first. No credentials are sent yet.
 
 ```sh
 bin/suiro environments

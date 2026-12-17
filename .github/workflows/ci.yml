@@ -50,6 +50,17 @@ jobs:
           # Pinned so a new linter release cannot turn CI red without a code change; keep in step with the Makefile.
           version: v2.15.0
 
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v4
+        with:
+          # Keep in step with helm.sh/helm/v4 in go.mod.
+          version: v4.3.2
+      - name: Lint and render the chart
+        run: make chart-check
+
   proto:
     runs-on: ubuntu-latest
     steps:
