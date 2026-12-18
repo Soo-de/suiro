@@ -133,6 +133,11 @@
         "scope": "endpoint"
       },
       {
+        "code": "node-port",
+        "level": "warning",
+        "scope": "none"
+      },
+      {
         "code": "node-security-groups-mixed",
         "level": "gate",
         "scope": "step"
