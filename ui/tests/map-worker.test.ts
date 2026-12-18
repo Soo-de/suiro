@@ -85,6 +85,7 @@ describe("a layout that cannot run", () => {
       testPathsOpen(MAP);
       await until(() => testOverviewHas(FAILED));
       expect(testOverviewLacks(DRAWING)).toBe(true);
+      testOverviewHas("The layout could not run in this browser. Try again, or use the list.");
       expect(document.querySelector(".react-flow")).toBeNull();
       const before = workers.made;
       expect(before).toBeGreaterThan(0);
