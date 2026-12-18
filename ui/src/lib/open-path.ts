@@ -16,6 +16,12 @@ export const pathRef = (key: PathKey): PathRef => ({
 
 export const pathRefText = (ref: PathRef): string => `${ref.source} → ${ref.destination} : ${ref.ports}`;
 
+/** A source and destination pair, whatever their ports. */
+export type Pair = { source: string; destination: string };
+
+/** A pair as text; it is how the text of each of its paths begins. */
+export const pairText = (pair: Pair): string => `${pair.source} → ${pair.destination}`;
+
 /** The open path of an address; when it is not valid, undefined and each `path.*` entry as `key=value`. */
 export function readOpenPath(params: URLSearchParams): { path?: PathRef; ignored: string[] } {
   const entries = [...params].filter(([key]) => PATH_KEYS.includes(key));
