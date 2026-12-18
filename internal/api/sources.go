@@ -19,7 +19,7 @@ func (h *handler) listSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.internalError(w, op, err)
+		h.readFailed(w, r, op, err)
 		return
 	}
 	// Cloned so the lister's slice is neither reordered nor shared, and never nil,
