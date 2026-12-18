@@ -33,6 +33,13 @@ The `default` scenario answers the gate chain of every path; elsewhere, rows wit
 generic chain error.
 Only recorded queries are answered; any other filter fails like an unreachable server.
 
+The Map (`?view=map` on the Paths page) draws namespaces, and the workloads once a namespace or endpoint is chosen.
+The `default` scenario answers every namespace, endpoint and arrow of analysis 1 and each namespace of analysis 3;
+`?view=map&sourceNamespace=marketing&destinationNamespace=data` shows a view with every path blocked.
+`paths-many` answers the map of `namespace=default` (`/e/workloads/paths`), `map-too-large` has more paths there than
+the map loads, and `map-error` answers the map paths of `namespace=data` with 500. Clicks on the map of analyses 2,
+3 and 24 that were not recorded show the load error.
+
 `?role=viewer` in mock mode hides what a user who may not register cannot use (the register buttons and panel, the
 Waiting row links, the top bar's Register button).
 

@@ -59,10 +59,15 @@ function handlersFor(
 }
 
 const reasons = ["reasons.json"];
+const recorded = (prefix: string) =>
+  Object.keys(files)
+    .map((p) => p.slice("./fixtures/".length))
+    .filter((n) => n.startsWith(prefix));
 // The recorded gate chain of every other path of analysis 1.
-const recordedDetails = Object.keys(files)
-  .map((p) => p.slice("./fixtures/".length))
-  .filter((n) => n.startsWith("detail-1-rec-"));
+const recordedDetails = recorded("detail-1-rec-");
+// The paths the Map asks for in analyses 1 and 3.
+const map1 = recorded("map-1-rec-");
+const map3 = recorded("map-3-rec-");
 // Analysis 1 with its path list and path details: the baseline several scenarios start from.
 const baseline = [
   ...reasons,
@@ -102,6 +107,8 @@ const defaultAnalyses = [
   "paths-2-page.json",
   ...analysis3,
   ...filtered,
+  ...map1,
+  ...map3,
 ];
 // The default set with the given answer for the sources of cluster-namespaces.
 const defaultWith = (sources: string) => [...defaultAnalyses, sources, ...otherSources];
@@ -194,6 +201,7 @@ export const scenarios: Record<string, RequestHandler[]> = {
     ...analysis3,
     "detail-3-rollout.json",
     "sources-kinds.json",
+    ...map3,
   ]),
   "no-workloads": handlersFor([
     "environments.json",
@@ -239,7 +247,15 @@ export const scenarios: Record<string, RequestHandler[]> = {
     ...reasons,
   ]),
   "very-slow": handlersFor(defaultFixtures, { delayMs: 12_000 }),
-  "paths-many": handlersFor([...manyPaths, "paths-24-page-2.json"]),
+  "paths-many": handlersFor([...manyPaths, "paths-24-page-2.json", "map-24-default.json"]),
+  // Analysis 24 with more paths than the map loads.
+  "map-too-large": handlersFor([
+    ...manyPaths.filter((n) => n !== "analysis-24.json"),
+    "analysis-24-large.json",
+    "paths-24-page-2.json",
+  ]),
+  // The map paths of namespace data answer 500; map-1-rec-02 is the recorded answer to the same request.
+  "map-error": handlersFor([...defaultFixtures.filter((n) => n !== "map-1-rec-02.json"), "map-1-error.json"]),
   "paths-next-error": handlersFor([...manyPaths, "paths-24-page-2-error.json"]),
   "paths-error": handlersFor([...defaultFixtures.filter((n) => n !== "paths-1-page.json"), "paths-1-page-error.json"]),
   "paths-bad-request": handlersFor([...defaultFixtures, "paths-1-ports-bad-request.json"]),

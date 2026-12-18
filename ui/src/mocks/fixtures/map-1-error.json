@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?namespace=data&limit=1000"
+  },
+  "status": 500,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "about:blank",
+    "title": "Internal Server Error",
+    "status": 500,
+    "detail": "The request failed unexpectedly.",
+    "code": "internal-error"
+  },
+  "derived_from": "paths-24-page-2-error.json",
+  "changes": "URL of the map paths of namespace data in analysis 1."
+}
