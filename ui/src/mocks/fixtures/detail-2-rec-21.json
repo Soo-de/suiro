@@ -1,0 +1,72 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/2/paths/detail?source=k8s%3Aapps%2FDeployment%2Fpayments%2Fweb&destination=k8s%3Aapps%2FDeployment%2Fpayments%2Fapi&ports=tcp%2F0-8079"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "k8s:apps/Deployment/payments/web",
+      "destination": "k8s:apps/Deployment/payments/api",
+      "ports": {
+        "protocol": "tcp",
+        "from": 0,
+        "to": 8079
+      }
+    },
+    "verdict": "deny",
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "block",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "egress",
+              "members": []
+            },
+            "outcome": "pass"
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": [
+                "k8s:networking.k8s.io/NetworkPolicy/payments/api#ingress"
+              ]
+            },
+            "outcome": "block"
+          }
+        ]
+      }
+    ],
+    "gateOrigins": [
+      {
+        "id": "k8s:networking.k8s.io/NetworkPolicy/payments/api#ingress",
+        "object": "k8s:networking.k8s.io/NetworkPolicy/payments/api",
+        "origin": {
+          "source": "expectations/payments/api",
+          "file": "manifests.yaml",
+          "line": 21
+        }
+      }
+    ]
+  }
+}
