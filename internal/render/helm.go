@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"maps"
 	"os"
@@ -76,7 +77,7 @@ func helmManifests(req rpc.RenderRequest, t *tree, dir string) ([]manifest, *fai
 	if f != nil {
 		return nil, f
 	}
-	return helmOutput(dir, outputs)
+	return helmOutput(dir, templateFiles(dir, c), outputs)
 }
 
 // shownDir is dir as a problem names it.
@@ -215,10 +216,8 @@ func checkChart(dir string, c *chart.Chart) (*common.Capabilities, *failure) {
 // the same name fail, since the library keeps the templates of only one of
 // them. O(charts + dependency entries), plus sorting.
 func checkDependencies(dir string, c *chart.Chart) *failure {
-	subs := slices.SortedStableFunc(slices.Values(c.Dependencies()), func(a, b *chart.Chart) int {
-		return strings.Compare(a.Name(), b.Name())
-	})
-	chartFile := helmFile(dir, c.ChartFullPath()+"/"+chartFileName)
+	subs := subcharts(dir, c)
+	chartFile := path.Join(dir, chartFileName)
 	loaded := map[string]bool{}
 	for _, sub := range subs {
 		if loaded[sub.Name()] {
@@ -232,8 +231,51 @@ func checkDependencies(dir string, c *chart.Chart) *failure {
 		}
 	}
 	for _, sub := range subs {
-		if f := checkDependencies(dir, sub); f != nil {
+		if f := checkDependencies(sub.dir, sub.Chart); f != nil {
 			return f
+		}
+	}
+	return nil
+}
+
+// subchart is a loaded subchart with its directory in the repository.
+type subchart struct {
+	*chart.Chart
+	dir string
+}
+
+// subcharts returns c's subcharts sorted by name, then version, each with its
+// directory under dir. The directory is found by matching the subchart's
+// Chart.yaml text with the parent's files, since an alias or a chart name
+// that differs from its directory changes neither; a packed subchart has
+// none and is named by its chart name. O(files of c + subcharts), plus sorting.
+func subcharts(dir string, c *chart.Chart) []subchart {
+	dirs := map[string]string{}
+	for _, f := range c.Raw {
+		p := strings.Split(f.Name, "/")
+		if len(p) == 3 && p[0] == "charts" && p[2] == chartFileName && strings.IndexAny(p[1], "_.") != 0 {
+			dirs[string(f.Data)] = p[1]
+		}
+	}
+	var out []subchart
+	for _, sub := range c.Dependencies() {
+		name, ok := dirs[string(rawFile(sub, chartFileName))]
+		if !ok {
+			name = sub.Name()
+		}
+		out = append(out, subchart{sub, path.Join(dir, "charts", name)})
+	}
+	slices.SortFunc(out, func(a, b subchart) int {
+		return cmp.Or(strings.Compare(a.Name(), b.Name()), strings.Compare(a.Metadata.Version, b.Metadata.Version))
+	})
+	return out
+}
+
+// rawFile returns the content of the file name of c as loaded, or nil.
+func rawFile(c *chart.Chart, name string) []byte {
+	for _, f := range c.Raw {
+		if f.Name == name {
+			return f.Data
 		}
 	}
 	return nil
