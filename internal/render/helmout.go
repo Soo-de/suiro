@@ -23,7 +23,7 @@ type outputDoc struct{ template, text string }
 // helmOutput orders the template outputs as helm template --skip-tests prints
 // them and maps each manifest back to its template and output line.
 // O(total output) plus the library's sort.
-func helmOutput(dir string, outputs map[string]string) ([]manifest, *failure) {
+func helmOutput(dir string, files, outputs map[string]string) ([]manifest, *failure) {
 	maps.DeleteFunc(outputs, func(name, text string) bool {
 		return strings.HasSuffix(name, "NOTES.txt") || strings.HasPrefix(path.Base(name), "_") ||
 			strings.TrimSpace(text) == ""
@@ -32,7 +32,7 @@ func helmOutput(dir string, outputs map[string]string) ([]manifest, *failure) {
 	docs := map[outputDoc][]manifest{}
 	var all []manifest
 	for _, name := range names {
-		for _, m := range outputDocuments(helmFile(dir, name), outputs[name]) {
+		for _, m := range outputDocuments(files[name], outputs[name]) {
 			key := outputDoc{name, m.text}
 			docs[key] = append(docs[key], m)
 			all = append(all, m)
@@ -63,13 +63,6 @@ func helmOutput(dir string, outputs map[string]string) ([]manifest, *failure) {
 		}
 	}
 	return out, nil
-}
-
-// helmFile is the repository path of a chart's file: its engine name with the root
-// chart's name replaced by the chart's directory.
-func helmFile(dir, template string) string {
-	_, rest, _ := strings.Cut(template, "/")
-	return path.Join(dir, rest)
 }
 
 // outputDocuments splits an output as the library's sorter does, in order,
@@ -157,8 +150,8 @@ var templateLocation = regexp.MustCompile(`^(.+?):(\d+)(?::\d+)?$`)
 // text a chart puts into its own error message cannot place or leak anything.
 func templateFailure(dir string, c *chart.Chart, err error) *failure {
 	name, line := errorLocation(err.Error())
-	if templateNames(c)[name] {
-		return fail(model.ReasonRenderFailed, msgTemplate, helmFile(dir, name), line)
+	if file, ok := templateFiles(dir, c)[name]; ok {
+		return fail(model.ReasonRenderFailed, msgTemplate, file, line)
 	}
 	return fail(model.ReasonRenderFailed, msgTemplate, shownDir(dir), 0)
 }
@@ -186,19 +179,19 @@ func errorLocation(text string) (name string, line int) {
 	return "", 0
 }
 
-// templateNames returns the engine's names of every template of c and its
-// subcharts.
-func templateNames(c *chart.Chart) map[string]bool {
-	names := map[string]bool{}
-	var add func(*chart.Chart)
-	add = func(c *chart.Chart) {
+// templateFiles maps the engine's name of every template of c and its
+// subcharts to its path in the repository.
+func templateFiles(dir string, c *chart.Chart) map[string]string {
+	files := map[string]string{}
+	var add func(string, *chart.Chart)
+	add = func(dir string, c *chart.Chart) {
 		for _, t := range c.Templates {
-			names[c.ChartFullPath()+"/"+t.Name] = true
+			files[c.ChartFullPath()+"/"+t.Name] = path.Join(dir, t.Name)
 		}
-		for _, sub := range c.Dependencies() {
-			add(sub)
+		for _, sub := range subcharts(dir, c) {
+			add(sub.dir, sub.Chart)
 		}
 	}
-	add(c)
-	return names
+	add(dir, c)
+	return files
 }
