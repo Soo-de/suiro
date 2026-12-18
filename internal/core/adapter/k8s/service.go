@@ -40,6 +40,9 @@ func (t *translation) service(o model.Object) {
 	case serviceExternalName:
 		t.flag(o, model.ReasonServiceSelectsNoPods, "spec.type", "an ExternalName Service maps no pod ports")
 		return
+	case serviceNodePort:
+		t.flag(o, model.ReasonNodePort, "spec.type",
+			"the Service's node ports expose its pods on every node's address")
 	case serviceLoadBalancer:
 		t.flag(o, model.ReasonAWSControllerEffect, "spec.type",
 			"the load balancer controller writes rules the model does not see")
