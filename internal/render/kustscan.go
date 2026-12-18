@@ -62,6 +62,7 @@ func scanKustomizations(t *tree, root, top string) *failure {
 		t:       t,
 		root:    root,
 		visited: map[string]bool{},
+		checked: map[string]bool{},
 		rmf:     resmap.NewFactory(provider.NewDepProvider().GetResourceFactory()),
 	}
 	topDir := path.Join(root, path.Dir(top))
@@ -75,6 +76,9 @@ type kustScan struct {
 	// visited holds each kustomization directory scanned: true for a full
 	// scan, false for a scan of remote references only.
 	visited map[string]bool
+	// checked holds each resource file already searched for content after a
+	// document end.
+	checked map[string]bool
 	rmf     *resmap.Factory // reads config documents as the build does
 }
 
@@ -152,7 +156,12 @@ func (s *kustScan) scanEntries(file, dir string, list []string, ln *lineIndex, r
 			return fail(model.ReasonRemoteResource, msgRemoteResource, file, ln.scalar(e))
 		}
 		if !dirsOnly {
-			if _, ok := s.requestFile(dir, e); ok {
+			if p, ok := s.requestFile(dir, e); ok {
+				if !remoteOnly {
+					if fl := s.checkResourceFile(p); fl != nil {
+						return fl
+					}
+				}
 				continue
 			}
 		}
@@ -386,4 +395,19 @@ func (ln *lineIndex) key(name string) int {
 		}
 	}
 	return 0
+}
+
+// checkResourceFile fails when the resource file p holds content after a
+// document end, once per file however often it is listed.
+func (s *kustScan) checkResourceFile(p string) *failure {
+	if s.checked[p] {
+		return nil
+	}
+	s.checked[p] = true
+	for _, m := range splitDocuments(p, string(s.t.files[p].Content)) {
+		if f := m.contentAfterEnd(); f != nil {
+			return f
+		}
+	}
+	return nil
 }

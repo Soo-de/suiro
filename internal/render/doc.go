@@ -35,6 +35,10 @@
 // included, fail a manifest's job and make an expectations file invalid, so the
 // conversion never picks one of them at random.
 //
+// Content after a "..." document end marker, which YAML readers stop at,
+// fails the job as "content after the end of a YAML document": in a manifest,
+// Helm output, a value file and a Kustomize resource file.
+//
 // A job's worker is this program started again (WorkerMain), with only HOME
 // and TMPDIR in its environment, both naming a 0700 directory that is removed
 // with the job, and in a process group that is killed with it. Settings and
