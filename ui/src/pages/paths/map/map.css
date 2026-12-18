@@ -163,8 +163,36 @@
   stroke-dasharray: 6 4;
 }
 
+.map-arrow-open-pair .map-line {
+  stroke-width: 2.5px;
+}
+
 .map-arrow:focus-visible .map-line {
   stroke-width: 3px;
+}
+
+.map-ranges {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-ranges a {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.map-ranges a:hover {
+  background: var(--sel);
 }
 
 /* The color-blind statuses vanish as thin lines on light themes; the dashes carry the meaning. */

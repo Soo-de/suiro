@@ -13,6 +13,7 @@ import { createContext, useContext, useState, type FocusEvent } from "react";
 import { Link, type To } from "react-router";
 import { LoadError } from "../../../components/load-error";
 import { VerdictIcon } from "../../../components/icons";
+import { pairText } from "../../../lib/open-path";
 import { formatCount } from "../../../lib/status";
 import { VERDICTS } from "../../../lib/verdict";
 import { usePathsUrl } from "../use-paths-url";
@@ -92,14 +93,17 @@ function Arrows(props: {
   rects: ReadonlyMap<string, Rect>;
   active: string | undefined;
   scoped: boolean;
+  /** The pair whose panel is open, or was open last: its arrow is drawn whatever the notes say. */
+  open: string | undefined;
+  kept: string | undefined;
 }) {
-  const { drawing, rects, active, scoped } = props;
+  const { drawing, rects, active, scoped, open, kept } = props;
   const url = usePathsUrl();
   const nodes = new Map(drawing.nodes.map((n) => [n.id, n]));
 
   /** Where an arrow leads: a workload pair to its paths, a namespace arrow to the map from one end to the other. */
   function target(from: MapNode, to: MapNode): To {
-    if (scoped) return url.listTo({ source: from.id, destination: to.id });
+    if (scoped) return url.pairTo({ source: from.id, destination: to.id });
     const source = from.group.namespace;
     const destination = to.group.namespace;
     return url.scopeTo({
@@ -112,7 +116,8 @@ function Arrows(props: {
     <svg className="map-arrows" width="1" height="1">
       {drawing.arrows.map((arrow) => {
         const touches = arrow.source === active || arrow.destination === active;
-        if (!arrow.atRest && !touches) return null;
+        // A workload arrow's id is its pair's text.
+        if (!arrow.atRest && !touches && arrow.id !== open && arrow.id !== kept) return null;
         const from = nodes.get(arrow.source);
         const to = nodes.get(arrow.destination);
         const a = rects.get(arrow.source);
@@ -125,8 +130,15 @@ function Arrows(props: {
           <Link
             key={arrow.id}
             to={target(from, to)}
-            className={`map-arrow map-arrow-${arrow.reach}${faded ? " map-arrow-faded" : ""} nopan`}
+            className={[
+              `map-arrow map-arrow-${arrow.reach} nopan`,
+              faded && "map-arrow-faded",
+              arrow.id === open && "map-arrow-open-pair",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             aria-label={text}
+            {...(scoped && { "data-path": arrow.id })}
           >
             <title>{text}</title>
             <path className="map-hit" d={line} />
@@ -151,6 +163,16 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
     networkMode: "always",
   });
   const [active, setActive] = useState<string>();
+  const url = usePathsUrl();
+  const pair = url.path ?? url.pair;
+  const open = scoped && pair ? pairText(pair) : undefined;
+  // Kept after the panel closes, so that the focus can return to an arrow the notes would hide.
+  const [kept, setKept] = useState(open);
+  if (open !== undefined && open !== kept) setKept(open);
+  const activate = (id: string) => {
+    setActive(id);
+    setKept(undefined);
+  };
 
   if (layout.error) {
     return <LoadError title="Could not draw the map." error={layout.error} onRetry={() => void layout.refetch()} />;
@@ -163,16 +185,19 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
     if (!e.currentTarget.closest(".map")?.contains(e.relatedTarget)) setActive(undefined);
   };
   return (
-    <MapContext.Provider value={{ scoped, activate: setActive }}>
+    <MapContext.Provider value={{ scoped, activate }}>
       <div className="map-canvas" onMouseLeave={() => setActive(undefined)} onBlur={leave}>
         <ReactFlow
           nodes={nodes}
           edges={[]}
           nodeTypes={NODE_TYPES}
           onNodeMouseEnter={(_, node: Node) => {
-            if (node.type === "node") setActive(node.id);
+            if (node.type === "node") activate(node.id);
           }}
-          onPaneClick={() => setActive(undefined)}
+          onPaneClick={() => {
+            setActive(undefined);
+            setKept(undefined);
+          }}
           fitView
           fitViewOptions={FIT}
           minZoom={0.2}
@@ -187,7 +212,7 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
           proOptions={{ hideAttribution: true }}
         >
           <ViewportPortal>
-            <Arrows drawing={drawing} rects={rects} active={active} scoped={scoped} />
+            <Arrows drawing={drawing} rects={rects} active={active} scoped={scoped} open={open} kept={kept} />
           </ViewportPortal>
           <Controls showInteractive={false} position="bottom-right" />
         </ReactFlow>

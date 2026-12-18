@@ -7,7 +7,7 @@ import { FailedStrip, NoWorkloadsLine, PartialCauses, PartialStrip, Strip } from
 import { LoadError } from "../../components/load-error";
 import { PageTitle } from "../../components/page-title";
 import { endpointIndex } from "../../lib/endpoints";
-import { pathRefText } from "../../lib/open-path";
+import { pairText, pathRefText } from "../../lib/open-path";
 import { exactCounts } from "../../lib/path-counts";
 import { hasScope, pathsRequest } from "../../lib/path-filter";
 import { isPartialCause, noWorkloadSources } from "../../lib/reasons";
@@ -23,6 +23,7 @@ import type { ShellContext } from "../../shell/environment-shell";
 import { FilterFrame } from "./filter-frame";
 import { ListResults } from "./list-results";
 import { MapView } from "./map/map-view";
+import { PairPanel } from "./map/pair-panel";
 import { MAX_MAP_PATHS, useMapPaths } from "./map/use-map-paths";
 import { pathKeyText } from "./model";
 import { ChainSkeleton, PathDetails } from "./path-details";
@@ -189,18 +190,20 @@ export function PathsPage() {
   }
 
   const pathText = url.path ? pathRefText(url.path) : undefined;
-  const heading = usePanelFocus(url.info ? "info" : pathText);
+  // A pair is opened on the workload map only.
+  const pair = scopedMap ? url.pair : undefined;
+  const heading = usePanelFocus(url.info ? "info" : (pathText ?? (pair && pairText(pair))));
   const row = pathText === undefined ? undefined : rows.find((r) => pathKeyText(r.key) === pathText);
   let panel: ReactNode = null;
   if (url.info) {
     panel = (
-      <PathPanel url={url} tabs={url.path !== undefined}>
+      <PathPanel url={url} tabs={url.path !== undefined} map={onMap} ports={scopedMap}>
         <PathInfo heading={heading} />
       </PathPanel>
     );
   } else if (url.path && baselineRef && summaryError === undefined) {
     panel = (
-      <PathPanel url={url} tabs>
+      <PathPanel url={url} tabs map={onMap} ports={scopedMap}>
         {data ? (
           <PathDetails
             analysisId={baselineRef.id}
@@ -215,6 +218,19 @@ export function PathsPage() {
         ) : (
           <ChainSkeleton />
         )}
+      </PathPanel>
+    );
+  } else if (pair && data) {
+    panel = (
+      <PathPanel url={url} tabs={false} map>
+        <PairPanel
+          url={url}
+          pair={pair}
+          paths={mapPaths.paths}
+          loading={mapPaths.error === undefined && !mapPaths.tooMany && (mapTotal ?? 0) <= MAX_MAP_PATHS}
+          endpoints={endpointIndex(data)}
+          heading={heading}
+        />
       </PathPanel>
     );
   }
