@@ -47,7 +47,8 @@ function NodeCard({ data, positionAbsoluteX: x, positionAbsoluteY: y, width = 0,
   return (
     <Link
       to={url.scopeTo(namespace !== undefined ? { namespace: [namespace] } : { endpoint })}
-      className={node.network ? "map-node map-node-network" : "map-node"}
+      // A press on a link is a click on it, never the start of a pan.
+      className={node.network ? "map-node map-node-network nopan" : "map-node nopan"}
       draggable={false}
       onFocus={(e) => {
         activate(node.id);
@@ -74,7 +75,7 @@ function BoxCard({ data }: NodeProps) {
   const url = usePathsUrl();
   return (
     <div className="map-box">
-      <Link to={url.scopeTo({ namespace: [name] })} className="map-box-name" title={name} draggable={false}>
+      <Link to={url.scopeTo({ namespace: [name] })} className="map-box-name nopan" title={name} draggable={false}>
         {name}
       </Link>
     </div>
