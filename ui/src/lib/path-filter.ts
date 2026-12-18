@@ -107,10 +107,10 @@ export function withFilter(params: URLSearchParams, changes: Partial<PathFilter>
   return mergeParams(params, filterChanges(changes));
 }
 
-/** The filter and open-path parameters of a query string as they are, "" when it has none. */
+/** The filter, view and open-path parameters of a query string as they are, "" when it has none. */
 export function keepPathFilters(search: string): string {
   const kept = new URLSearchParams(
-    [...new URLSearchParams(search)].filter(([key]) => isFilterKey(key) || isOpenPathKey(key)),
+    [...new URLSearchParams(search)].filter(([key]) => isFilterKey(key) || isOpenPathKey(key) || key === "view"),
   ).toString();
   return kept === "" ? "" : `?${kept}`;
 }

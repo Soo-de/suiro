@@ -1,0 +1,195 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  Controls,
+  ReactFlow,
+  useReactFlow,
+  ViewportPortal,
+  type Node,
+  type NodeProps,
+  type NodeTypes,
+} from "@xyflow/react";
+import "@xyflow/react/dist/base.css";
+import { createContext, useContext, useState, type FocusEvent } from "react";
+import { Link, type To } from "react-router";
+import { LoadError } from "../../../components/load-error";
+import { VerdictIcon } from "../../../components/icons";
+import { formatCount } from "../../../lib/status";
+import { VERDICTS } from "../../../lib/verdict";
+import { usePathsUrl } from "../use-paths-url";
+import { noteText, REACH_LABEL, REACH_VERDICT, type Drawing, type MapNode } from "./graph";
+import { arrowShape, layoutDrawing, type Rect } from "./layout";
+
+type DrawnNode = Drawing["nodes"][number];
+type DrawnArrow = Drawing["arrows"][number];
+
+const MapContext = createContext<{ scoped: boolean; activate: (id: string) => void }>({
+  scoped: false,
+  activate: () => {},
+});
+
+const FIT = { maxZoom: 1, padding: 0.1 };
+
+function focusVisible(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
+function NodeCard({ data, positionAbsoluteX: x, positionAbsoluteY: y, width = 0, height = 0 }: NodeProps) {
+  const node = data["node"] as DrawnNode;
+  const url = usePathsUrl();
+  const { scoped, activate } = useContext(MapContext);
+  const { setCenter, getZoom } = useReactFlow();
+  const { namespace, endpoint } = node.group;
+  return (
+    <Link
+      to={url.scopeTo(namespace !== undefined ? { namespace: [namespace] } : { endpoint })}
+      className={node.network ? "map-node map-node-network" : "map-node"}
+      draggable={false}
+      onFocus={(e) => {
+        activate(node.id);
+        // A node reached by keyboard may be out of view.
+        if (focusVisible(e.currentTarget)) void setCenter(x + width / 2, y + height / 2, { zoom: getZoom() });
+      }}
+    >
+      <span className="map-name" title={node.name}>
+        {node.name}
+      </span>
+      {node.detail !== undefined && <span className="map-detail">{node.detail}</span>}
+      {node.notes.map((note) => (
+        <span key={`${note.side} ${note.reach}`} className="map-note">
+          <VerdictIcon verdict={REACH_VERDICT[note.reach]} />
+          <span>{noteText(note, scoped)}</span>
+        </span>
+      ))}
+    </Link>
+  );
+}
+
+function BoxCard({ data }: NodeProps) {
+  const name = data["name"] as string;
+  const url = usePathsUrl();
+  return (
+    <div className="map-box">
+      <Link to={url.scopeTo({ namespace: [name] })} className="map-box-name" title={name} draggable={false}>
+        {name}
+      </Link>
+    </div>
+  );
+}
+
+const NODE_TYPES: NodeTypes = { node: NodeCard, box: BoxCard };
+
+function arrowText(arrow: DrawnArrow, from: MapNode, to: MapNode): string {
+  const counts = VERDICTS.filter((v) => arrow.counts[v] > 0).map((v) => `${formatCount(arrow.counts[v])} ${v}`);
+  return `${from.name} to ${to.name}: ${REACH_LABEL[arrow.reach].toLowerCase()}, ${counts.join(", ")}`;
+}
+
+function Arrows(props: { drawing: Drawing; rects: ReadonlyMap<string, Rect>; active: string | undefined }) {
+  const { drawing, rects, active } = props;
+  const url = usePathsUrl();
+  const nodes = new Map(drawing.nodes.map((n) => [n.id, n]));
+
+  /** Where a namespace arrow leads: the paths from one end to the other. */
+  function target(from: MapNode, to: MapNode): To {
+    const source = from.group.namespace;
+    const destination = to.group.namespace;
+    return url.scopeTo({
+      ...(source !== undefined ? { sourceNamespace: [source] } : { source: from.group.endpoint }),
+      ...(destination !== undefined ? { destinationNamespace: [destination] } : { destination: to.group.endpoint }),
+    });
+  }
+
+  return (
+    <svg className="map-arrows" width="1" height="1">
+      {drawing.arrows.map((arrow) => {
+        const touches = arrow.source === active || arrow.destination === active;
+        if (!arrow.atRest && !touches) return null;
+        const from = nodes.get(arrow.source);
+        const to = nodes.get(arrow.destination);
+        const a = rects.get(arrow.source);
+        const b = rects.get(arrow.destination);
+        if (!from || !to || !a || !b) return null;
+        const { line, head } = arrowShape(a, b);
+        const text = arrowText(arrow, from, to);
+        const faded = active !== undefined && !touches;
+        return (
+          <Link
+            key={arrow.id}
+            to={target(from, to)}
+            className={`map-arrow map-arrow-${arrow.reach}${faded ? " map-arrow-faded" : ""} nopan`}
+            aria-label={text}
+          >
+            <title>{text}</title>
+            <path className="map-hit" d={line} />
+            <path className="map-line" d={line} />
+            <path className="map-head" d={head} />
+          </Link>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** The drawing on a pannable canvas, once it is laid out; `layoutKey` names the request the drawing came from. */
+export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; scoped: boolean }) {
+  const { layoutKey, drawing, scoped } = props;
+  const layout = useQuery({
+    queryKey: ["map-layout", layoutKey],
+    queryFn: () => layoutDrawing(drawing),
+    staleTime: Infinity,
+    retry: false,
+    // Nothing is fetched from the server, so being offline does not hold it back.
+    networkMode: "always",
+  });
+  const [active, setActive] = useState<string>();
+
+  if (layout.error) {
+    return <LoadError title="Could not draw the map." error={layout.error} onRetry={() => void layout.refetch()} />;
+  }
+  if (!layout.data) return <Waiting />;
+
+  const { nodes, rects } = layout.data;
+  const leave = (e: FocusEvent<HTMLDivElement>) => {
+    // A clicked link hands the focus to the map's section, which is still the map.
+    if (!e.currentTarget.closest(".map")?.contains(e.relatedTarget)) setActive(undefined);
+  };
+  return (
+    <MapContext.Provider value={{ scoped, activate: setActive }}>
+      <div className="map-canvas" onMouseLeave={() => setActive(undefined)} onBlur={leave}>
+        <ReactFlow
+          nodes={nodes}
+          edges={[]}
+          nodeTypes={NODE_TYPES}
+          onNodeMouseEnter={(_, node: Node) => {
+            if (node.type === "node") setActive(node.id);
+          }}
+          onPaneClick={() => setActive(undefined)}
+          fitView
+          fitViewOptions={FIT}
+          minZoom={0.2}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          nodesFocusable={false}
+          elementsSelectable={false}
+          zoomOnScroll={false}
+          preventScrolling={false}
+          disableKeyboardA11y
+          deleteKeyCode={null}
+          proOptions={{ hideAttribution: true }}
+        >
+          <ViewportPortal>
+            <Arrows drawing={drawing} rects={rects} active={active} />
+          </ViewportPortal>
+          <Controls showInteractive={false} position="bottom-right" />
+        </ReactFlow>
+      </div>
+    </MapContext.Provider>
+  );
+}
+
+function Waiting() {
+  return <div className="ui-card map-waiting">Drawing the map…</div>;
+}

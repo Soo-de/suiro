@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Endpoint } from "../../api/types";
+import type { Endpoint, Verdict }from "../../api/types";
 import { NAMESPACE_KEYS, type PathFilter } from "../../lib/path-filter";
 import { environmentPath } from "../../shell/navigation";
 import { EndpointFilter, NamespaceFilter, VerdictFilter } from "./filter-menus";
@@ -22,6 +22,8 @@ export function Filters(props: {
   namespaces: readonly { name: string; workloads: number }[];
   endpoints: ReadonlyMap<string, Endpoint>;
   unknown: ReadonlySet<keyof PathFilter>;
+  /** The verdicts in effect, when the view has its own default for an empty filter. */
+  verdicts?: readonly Verdict[] | undefined;
 }) {
   const { url, environment, namespaces, endpoints, unknown } = props;
   const { filter } = url;
@@ -58,7 +60,7 @@ export function Filters(props: {
         {endpoint("destination", "Destination")}
         <PortField value={filter.ports} onCommit={(ports) => url.set({ ports })} />
         <div className="paths-filter-tail">
-          <VerdictFilter selected={filter.verdict} onSelect={(verdict) => url.set({ verdict })} />
+          <VerdictFilter selected={props.verdicts ?? filter.verdict} onSelect={(verdict) => url.set({ verdict })} />
           {!open && (
             <button
               type="button"

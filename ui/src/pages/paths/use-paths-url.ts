@@ -1,9 +1,18 @@
 import { useLocation, type To } from "react-router";
 import type { PathRef } from "../../api/types";
 import { openPathChanges, readOpenPath } from "../../lib/open-path";
-import { filterChanges, hasScope, PATH_FILTER_KEYS, readPathFilter, type PathFilter } from "../../lib/path-filter";
+import {
+  ENDPOINT_KEYS,
+  filterChanges,
+  hasScope,
+  NAMESPACE_KEYS,
+  PATH_FILTER_KEYS,
+  readPathFilter,
+  type PathFilter,
+} from "../../lib/path-filter";
 import { mergeParams, useUrlParams, type ParamChanges } from "../../lib/use-url-params";
 
+const NO_SCOPE: ParamChanges = Object.fromEntries([...NAMESPACE_KEYS, ...ENDPOINT_KEYS].map((key) => [key, null]));
 const NO_FILTERS: ParamChanges = Object.fromEntries(PATH_FILTER_KEYS.map((key) => [key, null]));
 
 /** The filters and the open path held by the address, and writers for them; every write is a history step. */
@@ -25,6 +34,8 @@ export function usePathsUrl() {
     scopeSet: hasScope(filter),
     path,
     info: params.get("panel") === "info",
+    /** Whether the address asks for the Map view. */
+    map: params.get("view") === "map",
     set(changes: Partial<PathFilter>) {
       write(filterChanges(changes), false);
     },
@@ -34,8 +45,12 @@ export function usePathsUrl() {
     },
     pathTo: (ref: PathRef): To => target(openPathChanges(ref)),
     infoTo: (on: boolean): To => target({ panel: on ? "info" : null }),
+    viewTo: (map: boolean): To => target({ view: map ? "map" : null }),
+    /** The same view with `changes` as its whole scope; ports and verdicts stay, an open panel closes. */
+    scopeTo: (changes: Partial<PathFilter>): To =>
+      target({ ...NO_SCOPE, ...filterChanges(changes), ...openPathChanges(undefined) }),
     listTo: (changes: Partial<PathFilter>): To =>
-      target({ ...NO_FILTERS, ...filterChanges(changes), ...openPathChanges(undefined) }),
+      target({ ...NO_FILTERS, ...filterChanges(changes), ...openPathChanges(undefined), view: null }),
     close() {
       write(openPathChanges(undefined), false);
     },
