@@ -1,6 +1,7 @@
 import { setupWorker } from "msw/browser";
 import { PENDING_REGISTRATIONS_KEY } from "../registrations/pending";
 import { scenarios } from "./handlers";
+import { scenarioName } from "./scenario-name";
 
 // Gives the waiting scenario its three pending registrations, once: an existing value is never replaced.
 function seedWaiting(): void {
@@ -20,9 +21,9 @@ function seedWaiting(): void {
   }
 }
 
-/** Starts the msw worker with the scenario named by `?scenario=` (default `default`). */
+/** Starts the msw worker with the scenario of `scenarioName`: `?scenario=`, else the one the build was made with. */
 export async function startMocking(): Promise<void> {
-  const name = new URLSearchParams(window.location.search).get("scenario") ?? "default";
+  const name = scenarioName(window.location.search, import.meta.env.VITE_MOCK_SCENARIO);
   const handlers = scenarios[name];
   if (!handlers) throw new Error(`unknown mock scenario "${name}"`);
   if (name === "waiting") seedWaiting();
