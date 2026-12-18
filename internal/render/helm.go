@@ -311,22 +311,50 @@ func rawFile(c *chart.Chart, name string) []byte {
 // document of its values.yaml.
 func checkChartFiles(dir string, chartYAML, values []byte) *failure {
 	meta := splitDocuments(path.Join(dir, chartFileName), string(chartYAML))
-	meta = meta[:min(len(meta), 1)]
-	return checkYAML(append(meta, splitDocuments(path.Join(dir, valuesFileName), string(values))...))
-}
-
-// checkYAML fails on the first of ms that does not convert or holds keys the
-// library would pick from at random.
-func checkYAML(ms []manifest) *failure {
-	for _, m := range ms {
-		if _, f := m.toJSON(); f != nil {
+	for _, m := range meta[:min(len(meta), 1)] {
+		m.text = untilDocumentEnd(m.text)
+		if f := checkDocument(m, manifest.convert); f != nil {
 			return f
 		}
-		if f := m.keyCollision(randomKeyLine); f != nil {
+	}
+	return checkYAML(splitDocuments(path.Join(dir, valuesFileName), string(values)))
+}
+
+// untilDocumentEnd cuts text before the first "..." line that follows content:
+// yaml.v3 scans past that marker and would fail on text Helm never reads.
+func untilDocumentEnd(text string) string {
+	lines := yamlLines([]byte(text))
+	first := firstContentLine(lines)
+	if first == 0 {
+		return text
+	}
+	n := 0
+	for i, l := range lines {
+		if i >= first && isMarker(l, "...") {
+			return text[:n]
+		}
+		n += len(l)
+	}
+	return text
+}
+
+// checkYAML applies checkDocument, reading by toJSON, to each of ms.
+func checkYAML(ms []manifest) *failure {
+	for _, m := range ms {
+		if f := checkDocument(m, manifest.toJSON); f != nil {
 			return f
 		}
 	}
 	return nil
+}
+
+// checkDocument fails when read refuses m or m holds keys the library would
+// pick from at random.
+func checkDocument(m manifest, read func(manifest) ([]byte, *failure)) *failure {
+	if _, f := read(m); f != nil {
+		return f
+	}
+	return m.keyCollision(randomKeyLine)
 }
 
 // checkChartYAML applies checkChartFiles to the chart at dir and, depth-first,

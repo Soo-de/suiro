@@ -139,15 +139,25 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 	return objects, warnings, nil
 }
 
-// toJSON converts m as kubectl and Helm read it. A failure names the line
-// where the YAML parser stopped, or the object line when it names none.
+// toJSON is convert, and also fails on content after a "..." line.
 func (m manifest) toJSON() ([]byte, *failure) {
+	raw, f := m.convert()
+	if f == nil {
+		f = m.contentAfterEnd()
+	}
+	if f != nil {
+		return nil, f
+	}
+	return raw, nil
+}
+
+// convert converts the first document of m as kubectl and Helm read it. A
+// failure names the line where the YAML parser stopped, or the object line
+// when it names none.
+func (m manifest) convert() ([]byte, *failure) {
 	raw, err := yaml.YAMLToJSON([]byte(m.text))
 	if err != nil {
 		return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.fileLine(yamlErrorLine(err, yamlLines([]byte(m.text)))))
-	}
-	if f := m.contentAfterEnd(); f != nil {
-		return nil, f
 	}
 	return raw, nil
 }
