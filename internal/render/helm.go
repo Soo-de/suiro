@@ -59,6 +59,9 @@ func helmManifests(req rpc.RenderRequest, t *tree, dir string) ([]manifest, *fai
 	if f != nil {
 		return nil, f
 	}
+	if f := checkChartYAML(dir, c); f != nil {
+		return nil, f
+	}
 	release := src.ReleaseName
 	if release == "" {
 		release = string(req.Source)
@@ -312,10 +315,28 @@ func checkChartFiles(dir string, chartYAML, values []byte) *failure {
 	return checkYAML(append(meta, splitDocuments(path.Join(dir, valuesFileName), string(values))...))
 }
 
-// checkYAML fails on the first of ms that does not convert.
+// checkYAML fails on the first of ms that does not convert or holds keys the
+// library would pick from at random.
 func checkYAML(ms []manifest) *failure {
 	for _, m := range ms {
 		if _, f := m.toJSON(); f != nil {
+			return f
+		}
+		if f := m.keyCollision(randomKeyLine); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// checkChartYAML applies checkChartFiles to the chart at dir and, depth-first,
+// to its subcharts.
+func checkChartYAML(dir string, c *chart.Chart) *failure {
+	if f := checkChartFiles(dir, rawFile(c, chartFileName), rawFile(c, valuesFileName)); f != nil {
+		return f
+	}
+	for _, sub := range subcharts(dir, c) {
+		if f := checkChartYAML(sub.dir, sub.Chart); f != nil {
 			return f
 		}
 	}

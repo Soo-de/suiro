@@ -18,15 +18,31 @@ import (
 // of its "<<" key. Names no key. Call it only on a document sigs.k8s.io/yaml
 // converted, so merge expansion stays within its alias limit; the cost is
 // O(nodes + keys brought in by merges), at most what that conversion expanded.
-func keyCollisionLine(n *yamlv3.Node) int {
-	c := &keyCheck{open: map[*yamlv3.Node]bool{}}
+func keyCollisionLine(n *yamlv3.Node) int { return collisionLine(n, false) }
+
+// randomKeyLine is keyCollisionLine for the keys the library would pick from
+// at random: two keys that are different values to yaml.v2 (a bool and a
+// string, 1 and "1") but one JSON key. A repeated key of one value, as `on`
+// beside `yes`, or one overridden by a merge, is not reported: the library
+// always keeps the same one. Helm's own files are checked by this rule.
+func randomKeyLine(n *yamlv3.Node) int { return collisionLine(n, true) }
+
+func collisionLine(n *yamlv3.Node, randomOnly bool) int {
+	c := &keyCheck{open: map[*yamlv3.Node]bool{}, randomOnly: randomOnly}
 	c.walk(n)
 	return c.first
 }
 
+// mapKey is a mapping key as its JSON text and the value yaml.v2 reads it as.
+type mapKey struct {
+	json  string
+	value any
+}
+
 type keyCheck struct {
-	first int
-	open  map[*yamlv3.Node]bool // mappings being expanded, against merge cycles
+	first      int
+	randomOnly bool
+	open       map[*yamlv3.Node]bool // mappings being expanded, against merge cycles
 }
 
 // walk checks every mapping under n. An alias is not followed: the text it
@@ -42,29 +58,33 @@ func (c *keyCheck) walk(n *yamlv3.Node) {
 
 // keys returns the distinct JSON keys mapping m receives, merges applied, and
 // notes the lines where one arrives a second time.
-func (c *keyCheck) keys(m *yamlv3.Node) []string {
+func (c *keyCheck) keys(m *yamlv3.Node) []mapKey {
 	if c.open[m] {
 		return nil
 	}
 	c.open[m] = true
 	defer delete(c.open, m)
-	set := map[string]bool{}
-	var out []string
+	set := map[string]any{} // JSON key to the value that first held it
+	var out []mapKey
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		k, v := m.Content[i], m.Content[i+1]
-		var ks []string
+		var ks []mapKey
 		if isMergeKey(k) {
 			ks = c.merged(v)
-		} else if s, ok := jsonKey(k); ok {
-			ks = []string{s}
+		} else if rk := resolveKey(k); rk != nil {
+			if s, ok := keyString(rk); ok {
+				ks = []mapKey{{s, rk}}
+			}
 		}
-		for _, s := range ks {
-			if set[s] {
-				c.note(k.Line)
+		for _, key := range ks {
+			if held, dup := set[key.json]; dup {
+				if !c.randomOnly || held != key.value {
+					c.note(k.Line)
+				}
 				continue
 			}
-			set[s] = true
-			out = append(out, s)
+			set[key.json] = key.value
+			out = append(out, key)
 		}
 	}
 	return out
@@ -73,9 +93,9 @@ func (c *keyCheck) keys(m *yamlv3.Node) []string {
 // merged returns the keys a merge value brings in, as yaml.v2 reads it: a
 // mapping, an alias to one, or a sequence of those. Keys of the elements of a
 // sequence are not de-duplicated here, so two elements holding one key collide.
-func (c *keyCheck) merged(v *yamlv3.Node) []string {
+func (c *keyCheck) merged(v *yamlv3.Node) []mapKey {
 	if v.Kind == yamlv3.SequenceNode {
-		var out []string
+		var out []mapKey
 		for _, e := range v.Content {
 			out = append(out, c.mergedMapping(e)...)
 		}
@@ -84,7 +104,7 @@ func (c *keyCheck) merged(v *yamlv3.Node) []string {
 	return c.mergedMapping(v)
 }
 
-func (c *keyCheck) mergedMapping(v *yamlv3.Node) []string {
+func (c *keyCheck) mergedMapping(v *yamlv3.Node) []mapKey {
 	if v.Kind == yamlv3.AliasNode {
 		v = v.Alias
 	}
@@ -107,34 +127,41 @@ func isMergeKey(k *yamlv3.Node) bool {
 
 // jsonKey returns the JSON key sigs.k8s.io/yaml writes for the mapping key k,
 // and false when it writes none (a key it refuses, which fails the conversion
-// before this runs). The type rules are those of go.yaml.in/yaml/v2.
-func jsonKey(k *yamlv3.Node) (string, bool) {
+// before this runs).
+func jsonKey(k *yamlv3.Node) (string, bool) { return keyString(resolveKey(k)) }
+
+// resolveKey returns the value go.yaml.in/yaml/v2 reads the mapping key k as,
+// by its type rules; nil for a key that is not a scalar or a bad !!binary.
+func resolveKey(k *yamlv3.Node) any {
 	if k.Kind == yamlv3.AliasNode && k.Alias != nil {
 		k = k.Alias
 	}
 	if k.Kind != yamlv3.ScalarNode {
-		return "", false
+		return nil
 	}
 	if k.Style&yamlv3.TaggedStyle != 0 {
 		switch k.Tag {
 		case "!!binary":
 			b, err := base64.StdEncoding.DecodeString(k.Value)
-			return string(b), err == nil
+			if err != nil {
+				return nil
+			}
+			return string(b)
 		case "!!bool", "!!int", "!!null":
-			return keyString(resolvePlain(k.Value))
+			return resolvePlain(k.Value)
 		case "!!float":
 			v := resolvePlain(k.Value)
 			if i, ok := v.(int64); ok {
 				v = float64(i)
 			}
-			return keyString(v)
+			return v
 		}
-		return k.Value, true
+		return k.Value
 	}
 	if k.Style != 0 {
-		return k.Value, true // quoted, literal or folded: always a string
+		return k.Value // quoted, literal or folded: always a string
 	}
-	return keyString(resolvePlain(k.Value))
+	return resolvePlain(k.Value)
 }
 
 // yaml11Words are the plain scalars yaml.v2 reads as a bool, null or float.
