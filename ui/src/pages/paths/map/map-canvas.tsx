@@ -184,7 +184,14 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
   }, []);
 
   if (layout.error) {
-    return <LoadError title="Could not draw the map." error={layout.error} onRetry={() => void layout.refetch()} />;
+    return (
+      <LoadError
+        title="Could not draw the map."
+        body="The layout could not run in this browser. Try again, or use the list."
+        error={layout.error}
+        onRetry={() => void layout.refetch()}
+      />
+    );
   }
   if (!layout.data) return <Waiting />;
 
