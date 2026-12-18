@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -143,7 +144,24 @@ func (m manifest) toJSON() ([]byte, *failure) {
 	if err != nil {
 		return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.fileLine(yamlErrorLine(err, yamlLines([]byte(m.text)))))
 	}
+	if f := m.contentAfterEnd(); f != nil {
+		return nil, f
+	}
 	return raw, nil
+}
+
+// contentAfterEnd fails when m holds content after a "..." line: the YAML
+// readers stop there and would drop it silently.
+func (m manifest) contentAfterEnd() *failure {
+	lines := yamlLines([]byte(m.text))
+	end := slices.IndexFunc(lines, func(l []byte) bool { return isMarker(l, "...") })
+	if end < 0 {
+		return nil
+	}
+	if n := firstContentLine(lines[end:]); n > 0 {
+		return fail(model.ReasonRenderFailed, msgAfterDocumentEnd, m.file, m.fileLine(end+n))
+	}
+	return nil
 }
 
 // refusedLine returns the file line of the first document of content that

@@ -14,6 +14,7 @@ const (
 	msgInvalidPath         = "invalid file path in the request"
 	msgUnsupportedKind     = "unsupported render kind"
 	msgInvalidYAML         = "invalid YAML"
+	msgAfterDocumentEnd    = "content after the end of a YAML document"
 	msgNotObject           = "document is not an object"
 	msgInvalidHead         = "object without a valid apiVersion, kind or name"
 	msgDuplicateKey        = "two objects with the same key"

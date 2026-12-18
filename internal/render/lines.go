@@ -194,13 +194,8 @@ func isContentLine(l []byte) bool {
 	if bytes.HasPrefix(l, []byte("%")) {
 		return false
 	}
-	if bytes.HasPrefix(l, []byte("---")) || bytes.HasPrefix(l, []byte("...")) {
-		rest := l[3:]
-		// "---x" is a plain scalar, not a marker.
-		if len(rest) > 0 && rest[0] != ' ' && rest[0] != '\t' && breakWidth(rest) == 0 {
-			return true
-		}
-		l = rest
+	if isMarker(l, "---") || isMarker(l, "...") {
+		l = l[3:]
 	}
 	t := bytes.TrimLeft(l, " \t")
 	return len(t) > 0 && t[0] != '#' && breakWidth(t) != len(t)
@@ -216,4 +211,11 @@ func blankBefore(lines [][]byte, n int) []byte {
 		out = append(out, l...)
 	}
 	return out
+}
+
+// isMarker reports whether the line l starts with marker as a document
+// marker: followed by the end of the line, a blank, a tab or a line break.
+func isMarker(l []byte, marker string) bool {
+	rest, ok := bytes.CutPrefix(l, []byte(marker))
+	return ok && (len(rest) == 0 || rest[0] == ' ' || rest[0] == '\t' || breakWidth(rest) > 0)
 }
