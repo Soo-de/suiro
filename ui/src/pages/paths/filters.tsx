@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Endpoint, Verdict }from "../../api/types";
+import type { Endpoint, Verdict } from "../../api/types";
 import { NAMESPACE_KEYS, type PathFilter } from "../../lib/path-filter";
 import { environmentPath } from "../../shell/navigation";
 import { EndpointFilter, NamespaceFilter, VerdictFilter } from "./filter-menus";

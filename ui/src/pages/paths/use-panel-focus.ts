@@ -30,6 +30,8 @@ export function usePanelFocus(open: string | undefined): RefObject<HTMLHeadingEl
     const opener =
       links.find((l) => l.dataset["path"] === was) ??
       links.find((l) => was.startsWith(`${l.dataset["path"]} : `)) ??
+      // An arrow the verdicts hide has no link: the focus stays in the map, not on the page's Info link.
+      (was === "info" ? undefined : document.querySelector<HTMLElement>(".map")) ??
       links.find((l) => l.dataset["path"] === "info");
     opener?.focus();
   }, [open, keep]);

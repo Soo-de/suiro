@@ -142,8 +142,12 @@ export function workloadGraph(paths: readonly Path[], endpoints: ReadonlyMap<str
  * What the chosen verdicts leave of the graph: arrows with such a path, and nodes with such an arrow. An arrow
  * with `atRest` false is one a note on a node speaks for.
  */
-export function draw(graph: MapGraph, verdicts: readonly Verdict[]): Drawing {
+export function draw(graph: MapGraph, verdicts: readonly Verdict[], keep?: string): Drawing {
   const shown = graph.arrows.filter((a) => VERDICTS.some((v) => verdicts.includes(v) && a.counts[v] > 0));
+  // The open pair is drawn whatever the verdicts say; it takes no part in the notes, so they count as before.
+  const kept =
+    keep === undefined || shown.some((a) => a.id === keep) ? undefined : graph.arrows.find((a) => a.id === keep);
+  const keptEnds = new Set(kept ? [kept.source, kept.destination] : []);
   const noted = new Set<string>();
   const unconnected: string[] = [];
   const nodes: Drawing["nodes"] = [];
@@ -171,7 +175,7 @@ export function draw(graph: MapGraph, verdicts: readonly Verdict[]): Drawing {
     for (const { side, reaches, all, shown: visible } of indexed) {
       const total = all.get(node.id)?.length ?? 0;
       const here = visible.get(node.id) ?? [];
-      if (here.length > 0) connected = true;
+      if (here.length > 0 || keptEnds.has(node.id)) connected = true;
       for (const reach of reaches) {
         const group = here.filter((a) => a.reach === reach);
         const count = group.length;
@@ -187,9 +191,9 @@ export function draw(graph: MapGraph, verdicts: readonly Verdict[]): Drawing {
 
   return {
     nodes,
-    arrows: shown.map((a) => ({ ...a, atRest: !noted.has(a.id) })),
+    arrows: [...shown.map((a) => ({ ...a, atRest: !noted.has(a.id) })), ...(kept ? [{ ...kept, atRest: true }] : [])],
     unconnected,
-    filteredOut: graph.arrows.length - shown.length,
+    filteredOut: graph.arrows.length - shown.length - (kept ? 1 : 0),
   };
 }
 

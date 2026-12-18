@@ -16,7 +16,6 @@ import { createContext, useCallback, useContext, useRef, useState, type FocusEve
 import { Link, type To } from "react-router";
 import { LoadError } from "../../../components/load-error";
 import { VerdictIcon } from "../../../components/icons";
-import { pairText } from "../../../lib/open-path";
 import { formatCount } from "../../../lib/status";
 import { VERDICTS } from "../../../lib/verdict";
 import { usePathsUrl } from "../use-paths-url";
@@ -62,13 +61,7 @@ function startView(rects: ReadonlyMap<string, Rect>, width: number, height: numb
   };
 }
 
-function focusVisible(element: Element): boolean {
-  try {
-    return element.matches(":focus-visible");
-  } catch {
-    return false;
-  }
-}
+const focusVisible = (element: Element) => element.matches(":focus-visible");
 
 function NodeCard({ data, positionAbsoluteX: x, positionAbsoluteY: y, width = 0, height = 0 }: NodeProps) {
   const node = data["node"] as DrawnNode;
@@ -188,8 +181,8 @@ function Arrows(props: {
 }
 
 /** The drawing on a pannable canvas, once it is laid out; `layoutKey` names the request the drawing came from. */
-export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; scoped: boolean }) {
-  const { layoutKey, drawing, scoped } = props;
+export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; scoped: boolean; open: string | undefined }) {
+  const { layoutKey, drawing, scoped, open } = props;
   const layout = useQuery({
     queryKey: ["map-layout", layoutKey],
     queryFn: () => layoutDrawing(drawing),
@@ -199,9 +192,6 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
     networkMode: "always",
   });
   const [active, setActive] = useState<string>();
-  const url = usePathsUrl();
-  const pair = url.path ?? url.pair;
-  const open = scoped && pair ? pairText(pair) : undefined;
   // Kept after the panel closes, so that the focus can return to an arrow the notes would hide.
   const [kept, setKept] = useState(open);
   if (open !== undefined && open !== kept) setKept(open);
@@ -276,9 +266,10 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
 
   const { nodes, rects } = layout.data;
   const leave = (e: FocusEvent<HTMLDivElement>) => {
-    // A clicked link hands the focus to the map's section, which is still the map. A blur towards nothing is
-    // left alone: it comes with a pointer press too, and would remove the arrow before its click.
-    if (e.relatedTarget && !e.currentTarget.closest(".map")?.contains(e.relatedTarget)) setActive(undefined);
+    // A blur towards nothing is left alone: it comes with a pointer press too, and would remove the arrow before
+    // its click. The section takes focus on every link click, so it is not leaving; a link above or below is.
+    const to = e.relatedTarget;
+    if (to && !e.currentTarget.contains(to) && to !== e.currentTarget.closest("section")) setActive(undefined);
   };
   return (
     <MapContext.Provider value={{ scoped, activate }}>
