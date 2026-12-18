@@ -6,28 +6,31 @@ import (
 	"testing"
 )
 
-func TestVersionPrintsBuildVersion(t *testing.T) {
-	var out bytes.Buffer
-	if err := run([]string{"version"}, &out, &bytes.Buffer{}); err != nil {
-		t.Fatalf("run version: %v", err)
+func TestRun(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantErr    bool
+		wantStdout bool
+		stderrHas  string
+	}{
+		{"version", []string{"version"}, false, true, ""},
+		{"nope", []string{"nope"}, true, false, ""},
+		{"no arguments", nil, true, false, "Usage"},
 	}
-	if strings.TrimSpace(out.String()) == "" {
-		t.Fatal("version printed nothing")
-	}
-}
-
-func TestUnknownCommandIsAnError(t *testing.T) {
-	if err := run([]string{"nope"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil {
-		t.Fatal("want an error for an unknown command")
-	}
-}
-
-func TestNoArgumentsShowsUsage(t *testing.T) {
-	var errOut bytes.Buffer
-	if err := run(nil, &bytes.Buffer{}, &errOut); err == nil {
-		t.Fatal("want a usage error without arguments")
-	}
-	if !strings.Contains(errOut.String(), "Usage") {
-		t.Fatalf("usage not shown: %q", errOut.String())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			err := run(tt.args, &out, &errOut)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("run error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got := strings.TrimSpace(out.String()) != ""; got != tt.wantStdout {
+				t.Fatalf("stdout printed = %v, want %v: %q", got, tt.wantStdout, out.String())
+			}
+			if !strings.Contains(errOut.String(), tt.stderrHas) {
+				t.Fatalf("stderr %q lacks %q", errOut.String(), tt.stderrHas)
+			}
+		})
 	}
 }
