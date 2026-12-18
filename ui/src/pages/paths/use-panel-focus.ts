@@ -26,7 +26,12 @@ export function usePanelFocus(open: string | undefined): RefObject<HTMLHeadingEl
     }
     if (was === undefined || document.activeElement !== document.body) return;
     const links = [...document.querySelectorAll<HTMLElement>("[data-path]")];
-    (links.find((l) => l.dataset["path"] === was) ?? links.find((l) => l.dataset["path"] === "info"))?.focus();
+    // On the map a path has no link of its own: the arrow of its pair carries the start of its text.
+    const opener =
+      links.find((l) => l.dataset["path"] === was) ??
+      links.find((l) => was.startsWith(`${l.dataset["path"]} : `)) ??
+      links.find((l) => l.dataset["path"] === "info");
+    opener?.focus();
   }, [open, keep]);
 
   return heading;

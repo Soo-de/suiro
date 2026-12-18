@@ -3,9 +3,10 @@ import { formatPorts, isPortsParam } from "./ports";
 import type { ParamChanges } from "./use-url-params";
 
 const PATH_KEYS = ["path.source", "path.destination", "path.ports"];
-const OPEN_PATH_KEYS = [...PATH_KEYS, "panel"];
+const PAIR_KEYS = ["pair.source", "pair.destination"];
+const OPEN_PATH_KEYS = [...PATH_KEYS, ...PAIR_KEYS, "panel"];
 
-/** Whether an address key belongs to the open path or its tab. */
+/** Whether an address key belongs to the open path or pair, or to the panel's tab. */
 export const isOpenPathKey = (key: string): boolean => OPEN_PATH_KEYS.includes(key);
 
 export const pathRef = (key: PathKey): PathRef => ({
@@ -37,9 +38,29 @@ export function readOpenPath(params: URLSearchParams): { path?: PathRef; ignored
   return { ignored: entries.map(([key, value]) => `${key}=${value}`) };
 }
 
-/** The address changes that open `path` on Details, or close the panel when it is undefined. */
+/** The open pair of an address; undefined when either end is missing or not single. */
+export function readPair(params: URLSearchParams): Pair | undefined {
+  const [source, destination] = PAIR_KEYS.map((key) => {
+    const values = params.getAll(key);
+    return values.length === 1 ? values[0] : undefined;
+  });
+  return source && destination ? { source, destination } : undefined;
+}
+
+/** The address changes that open `pair`, in place of an open path; undefined closes it. */
+export function openPairChanges(pair: Pair | undefined): ParamChanges {
+  return {
+    ...openPathChanges(undefined),
+    "pair.source": pair?.source ?? null,
+    "pair.destination": pair?.destination ?? null,
+  };
+}
+
+/** The address changes that open `path` on Details, or close the panel when it is undefined; a pair closes. */
 export function openPathChanges(path: PathRef | undefined): ParamChanges {
   return {
+    "pair.source": null,
+    "pair.destination": null,
     "path.source": path?.source ?? null,
     "path.destination": path?.destination ?? null,
     "path.ports": path?.ports ?? null,

@@ -1,6 +1,6 @@
 import { useLocation, type To } from "react-router";
 import type { PathRef } from "../../api/types";
-import { openPathChanges, readOpenPath } from "../../lib/open-path";
+import { openPairChanges, openPathChanges, readOpenPath, readPair, type Pair } from "../../lib/open-path";
 import {
   ENDPOINT_KEYS,
   filterChanges,
@@ -33,6 +33,7 @@ export function usePathsUrl() {
     hasFilterKeys: PATH_FILTER_KEYS.some((key) => params.has(key)),
     scopeSet: hasScope(filter),
     path,
+    pair: readPair(params),
     info: params.get("panel") === "info",
     /** Whether the address asks for the Map view. */
     map: params.get("view") === "map",
@@ -45,7 +46,10 @@ export function usePathsUrl() {
     },
     pathTo: (ref: PathRef): To => target(openPathChanges(ref)),
     infoTo: (on: boolean): To => target({ panel: on ? "info" : null }),
-    viewTo: (map: boolean): To => target({ view: map ? "map" : null }),
+    pairTo: (pair: Pair): To => target(openPairChanges(pair)),
+    /** The other view; an open pair belongs to the map and closes with it. */
+    viewTo: (map: boolean): To =>
+      target(map ? { view: "map" } : { view: null, "pair.source": null, "pair.destination": null }),
     /** The same view with `changes` as its whole scope; ports and verdicts stay, an open panel closes. */
     scopeTo: (changes: Partial<PathFilter>): To =>
       target({ ...NO_SCOPE, ...filterChanges(changes), ...openPathChanges(undefined) }),
