@@ -236,13 +236,12 @@ const (
 	// GitHub to list.
 	ReasonRenderLimit ReasonCode = "render-limit"
 	// ReasonRemoteResource: the render needs something outside the
-	// repository that nothing fetched for it (a chart dependency from a
-	// repository outside the allowed list or not pinned in Chart.lock, a
-	// remote kustomize base, a plugin, an exec function), which the
-	// renderer refuses.
+	// repository (a chart dependency with no copy under the chart's charts/
+	// directory, a remote kustomize base, a plugin, an exec function), which
+	// the renderer refuses; nothing is fetched.
 	ReasonRemoteResource ReasonCode = "remote-resource"
-	// ReasonChartDependencyUnavailable: git-collector could not fetch a
-	// chart dependency that Chart.lock pins from an allowed repository.
+	// ReasonChartDependencyUnavailable is reserved for fetching chart
+	// dependencies, which v1 does not do: no component produces it.
 	ReasonChartDependencyUnavailable ReasonCode = "chart-dependency-unavailable"
 	// ReasonSourcePathMissing: the registered path does not exist at the
 	// revision.
