@@ -55,5 +55,14 @@ the settings page (`/settings`, the gear) and with the mode toggle, and stored i
 a script in `index.html` applies it before the first paint (default Washi, light). A legacy `suiro.theme` value is
 migrated once.
 
+The `demo` scenario is for the demo site: for analyses 1 to 3 (cluster-namespaces, expectations, kinds) it answers
+every path list query the server would answer in one page (a scope, valid parameters, known endpoint keys, `limit`
+not exceeded, no `cursor`) by filtering the complete recorded list, and it holds the gate chain of every path.
+Any other query fails like in every scenario. `default` answers gate chains only for analysis 1 and the path lists
+that were recorded one by one.
+
+A mock build starts in the scenario named by `?scenario=`, else by the build variable `VITE_MOCK_SCENARIO`, else
+`default`: `VITE_MOCK_SCENARIO=demo npm run build:mock`.
+
 Fixtures in `src/mocks/fixtures/` are recorded responses of the real server, edited only where a state needs it
 (`derived_from` and `changes` say how). `src/mocks/recorded/` is untracked input for building them.
