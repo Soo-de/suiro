@@ -397,3 +397,37 @@ func TestHelmAmbiguousKeysOnlyWhereRandom(t *testing.T) {
 		testKeyFails(t, testKeyData("", "on: 1", "yes: 2"+testKeyMarker))
 	})
 }
+
+// Helm reads only the first document of a Chart.yaml, so text after its "..."
+// is ignored there, while a chart's values.yaml with such text is refused.
+func TestHelmContentAfterDocumentEndInChartFiles(t *testing.T) {
+	const tail = "...\nname: other\n"
+	// The object's name carries the chart name the render saw.
+	cm := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Chart.Name }}\n"
+	wantName := func(t *testing.T, res rpc.RenderResult, name string) {
+		t.Helper()
+		wantRendered(t, res, 1)
+		if len(res.Objects) != 1 {
+			return
+		}
+		_, _, got, err := res.Objects[0].Key.Parse()
+		if err != nil || got != name {
+			t.Errorf("key = %q (%v), want name %q", res.Objects[0].Key, err, name)
+		}
+	}
+	t.Run("Chart.yaml", func(t *testing.T) {
+		files := testHelmFiles("Chart.yaml", testHelmChart+tail, "templates/cm.yaml", cm)
+		wantName(t, testRender(t, nil, testHelmCase(files)), "shop")
+	})
+	t.Run("a subchart's Chart.yaml", func(t *testing.T) {
+		files := testHelmFiles("templates/cm.yaml", "",
+			"charts/sub/Chart.yaml", testSubChart("sub", "0.1.0", "")+tail,
+			"charts/sub/templates/cm.yaml", cm)
+		wantName(t, testRender(t, nil, testHelmCase(files)), "sub")
+	})
+	t.Run("values.yaml", func(t *testing.T) {
+		const file = "charts/web/values.yaml"
+		req := testHelmCase(testHelmFiles("values.yaml", "a: 1\n...\nb: 2\n"))
+		wantHelmProblem(t, testRender(t, nil, req), model.ReasonRenderFailed, testMsgAfter+file+":3", file, 3)
+	})
+}
