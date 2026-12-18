@@ -212,18 +212,25 @@ func checkChart(dir string, c *chart.Chart) (*common.Capabilities, *failure) {
 // checkDependencies fails on the first dependency that c or a loaded subchart
 // lists but does not hold, depth-first. The library checks only the root and
 // drops a missing nested one silently. Subcharts are visited by name because
-// the loader returns them in no fixed order; two subcharts of one chart with
-// the same name fail, since the library keeps the templates of only one of
-// them. O(charts + dependency entries), plus sorting.
+// the loader returns them in no fixed order; two different subcharts rendered
+// under one name fail, since the library keeps the templates of only one.
+// O(charts + dependency entries), plus sorting.
 func checkDependencies(dir string, c *chart.Chart) *failure {
-	subs := subcharts(dir, c)
 	chartFile := path.Join(dir, chartFileName)
-	loaded := map[string]bool{}
+	listed := map[string][]*chart.Dependency{}
+	for _, d := range c.Metadata.Dependencies {
+		listed[d.Name] = append(listed[d.Name], d)
+	}
+	subs := subcharts(dir, c)
+	loaded, rendered := map[string]bool{}, map[string]*chart.Chart{}
 	for _, sub := range subs {
-		if loaded[sub.Name()] {
-			return fail(model.ReasonRenderFailed, msgDuplicateSubchart, chartFile, 0)
-		}
 		loaded[sub.Name()] = true
+		for _, name := range renderedNames(sub.Chart, listed[sub.Name()]) {
+			if other := rendered[name]; other != nil && other != sub.Chart {
+				return fail(model.ReasonRenderFailed, msgDuplicateSubchart, chartFile, 0)
+			}
+			rendered[name] = sub.Chart
+		}
 	}
 	for _, d := range c.Metadata.Dependencies {
 		if !loaded[d.Name] {
@@ -236,6 +243,21 @@ func checkDependencies(dir string, c *chart.Chart) *failure {
 		}
 	}
 	return nil
+}
+
+// renderedNames returns the names sub is rendered under: the alias or name of
+// each entry of listed whose version range fits it, else its own name.
+func renderedNames(sub *chart.Chart, listed []*chart.Dependency) []string {
+	var names []string
+	for _, d := range listed {
+		if chartutil.IsCompatibleRange(d.Version, sub.Metadata.Version) {
+			names = append(names, cmp.Or(d.Alias, d.Name))
+		}
+	}
+	if len(names) == 0 {
+		return []string{sub.Name()}
+	}
+	return names
 }
 
 // subchart is a loaded subchart with its directory in the repository.
