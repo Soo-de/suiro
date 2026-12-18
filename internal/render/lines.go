@@ -6,6 +6,7 @@ import (
 	"io"
 	"regexp"
 	"strconv"
+	"strings"
 
 	yamlv3 "go.yaml.in/yaml/v3"
 )
@@ -72,7 +73,7 @@ func badKeyLine(n *yamlv3.Node) int {
 func itemLines(m *yamlv3.Node, key string) []int {
 	var out []int
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value != key {
+		if k, ok := jsonKey(m.Content[i]); !ok || !strings.EqualFold(k, key) {
 			continue
 		}
 		v := m.Content[i+1]
