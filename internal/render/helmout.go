@@ -8,10 +8,11 @@ import (
 	"strconv"
 	"strings"
 
-	"helm.sh/helm/v4/pkg/chart/common"
+	yamlv3 "go.yaml.in/yaml/v3"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	releaseutil "helm.sh/helm/v4/pkg/release/v1/util"
+	"sigs.k8s.io/yaml"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -110,37 +111,22 @@ func loadFailure(t *tree, dir string) *failure {
 }
 
 // dependencyLine returns the line of the first entry called name among the
-// dependencies in c's own Chart.yaml, or 0 when there is none.
+// dependencies in c's own Chart.yaml, or 0 when there is none. The entry is
+// found as Helm reads the file, in any spelling of its keys; 0 also when the
+// line count does not match the decoded list.
 func dependencyLine(c *chart.Chart, name string) int {
-	i := slices.IndexFunc(c.Raw, func(f *common.File) bool { return f.Name == chartFileName })
-	if i < 0 {
+	data := rawFile(c, chartFileName)
+	var meta chart.Metadata
+	var doc yamlv3.Node
+	if yaml.Unmarshal(data, &meta) != nil || yamlv3.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
 		return 0
 	}
-	docs, err := yamlv3Documents(c.Raw[i].Data)
-	if err != nil {
+	lines := itemLines(doc.Content[0], "dependencies")
+	i := slices.IndexFunc(meta.Dependencies, func(d *chart.Dependency) bool { return d != nil && d.Name == name })
+	if i < 0 || len(lines) != len(meta.Dependencies) {
 		return 0
 	}
-	for _, d := range docs {
-		if isEmptyDocument(d) {
-			continue
-		}
-		var meta struct {
-			Dependencies []struct {
-				Name string `yaml:"name"`
-			} `yaml:"dependencies"`
-		}
-		if d.Decode(&meta) != nil {
-			return 0
-		}
-		lines := itemLines(d.Content[0], "dependencies")
-		for j, dep := range meta.Dependencies {
-			if dep.Name == name && j < len(lines) {
-				return lines[j]
-			}
-		}
-		return 0
-	}
-	return 0
+	return lines[i]
 }
 
 var templateLocation = regexp.MustCompile(`^(.+?):(\d+)(?::\d+)?$`)
