@@ -204,7 +204,7 @@ func kustomizeManifests(t *tree, dir string) ([]manifest, *failure) {
 func withOriginAnnotations(file string, content []byte) ([]byte, *failure) {
 	docs, err := yamlv3Documents(content)
 	if err != nil {
-		return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, file, yamlv3LineOrNone(err))
+		return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, file, refusedLine(content))
 	}
 	if len(docs) != 1 || docs[0].Kind != yamlv3.DocumentNode || len(docs[0].Content) != 1 ||
 		docs[0].Content[0].Kind != yamlv3.MappingNode {

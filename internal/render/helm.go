@@ -28,7 +28,10 @@ import (
 // and a program.
 const helmKubeVersion = "v1.37.0"
 
-const chartFileName = "Chart.yaml"
+const (
+	chartFileName  = "Chart.yaml"
+	valuesFileName = "values.yaml"
+)
 
 // helmManifests renders the chart at dir as helm template does without test
 // hooks and values schema validation: install-ordered manifests, then hooks.
@@ -236,6 +239,25 @@ func checkDependencies(dir string, c *chart.Chart) *failure {
 	return nil
 }
 
+// checkChartFiles fails on the first YAML error in a chart's Chart.yaml,
+// where only the first document counts as Helm reads no more, or in any
+// document of its values.yaml.
+func checkChartFiles(dir string, chartYAML, values []byte) *failure {
+	meta := splitDocuments(path.Join(dir, chartFileName), string(chartYAML))
+	meta = meta[:min(len(meta), 1)]
+	return checkYAML(append(meta, splitDocuments(path.Join(dir, valuesFileName), string(values))...))
+}
+
+// checkYAML fails on the first of ms that does not convert.
+func checkYAML(ms []manifest) *failure {
+	for _, m := range ms {
+		if _, f := m.toJSON(); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
 // helmValues merges the value files in order, then applies the parameters.
 func helmValues(t *tree, dir string, src model.HelmSource) (map[string]any, *failure) {
 	values := map[string]any{}
@@ -254,9 +276,12 @@ func helmValues(t *tree, dir string, src model.HelmSource) (map[string]any, *fai
 		case file.Truncated:
 			return nil, fail(model.ReasonRenderLimit, msgFileTruncated, p, 0)
 		}
+		if f := checkYAML(splitDocuments(p, string(file.Content))); f != nil {
+			return nil, f
+		}
 		next, err := loader.LoadValues(bytes.NewReader(file.Content))
 		if err != nil {
-			return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, p, yamlLineOrFirstContent(err, yamlLines(file.Content)))
+			return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, p, firstContentLine(yamlLines(file.Content)))
 		}
 		values = loader.MergeMaps(values, next)
 	}

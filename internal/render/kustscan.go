@@ -95,7 +95,7 @@ func (s *kustScan) scan(file, dir string, remoteOnly bool) *failure {
 	}
 	docs, err := yamlv3Documents(f.Content)
 	if err != nil {
-		return fail(model.ReasonRenderFailed, msgInvalidYAML, file, yamlv3LineOrNone(err))
+		return fail(model.ReasonRenderFailed, msgInvalidYAML, file, refusedLine(f.Content))
 	}
 	// Field values come from the library's own decoding; a file it rejects
 	// is left to the build.

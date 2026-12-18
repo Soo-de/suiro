@@ -25,10 +25,7 @@ type manifest struct {
 	text  string
 }
 
-var (
-	kindPattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
-	yamlErrorLine = regexp.MustCompile(`yaml: line (\d+):`)
-)
+var kindPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
 
 // head is the part of a manifest every object needs.
 type head struct {
@@ -84,9 +81,9 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 	var warnings []model.Problem
 	seen := map[model.ObjectKey]struct{}{}
 	for _, m := range ms {
-		raw, err := yaml.YAMLToJSON([]byte(m.text))
-		if err != nil {
-			return nil, nil, fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.errorLine(err))
+		raw, f := m.toJSON()
+		if f != nil {
+			return nil, nil, f
 		}
 		if string(raw) == "null" {
 			continue
@@ -108,6 +105,7 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 			ns = ""
 		case ns == "":
 			ns = destination
+			var err error
 			if raw, err = withNamespace(raw, ns); err != nil {
 				return nil, nil, fail(model.ReasonRenderFailed, msgInvalidHead, m.file, m.line)
 			}
@@ -138,11 +136,26 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 	return objects, warnings, nil
 }
 
-// errorLine returns the file line of a YAML error: the error counts lines
-// from the document start. Without a line it falls back to the object line.
-func (m manifest) errorLine(err error) int {
-	n, _ := namedLine(err)
-	return m.fileLine(n)
+// toJSON converts m as kubectl and Helm read it. A failure names the line
+// where the YAML parser stopped, or the object line when it names none.
+func (m manifest) toJSON() ([]byte, *failure) {
+	raw, err := yaml.YAMLToJSON([]byte(m.text))
+	if err != nil {
+		return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.fileLine(yamlErrorLine(err, yamlLines([]byte(m.text)))))
+	}
+	return raw, nil
+}
+
+// refusedLine returns the file line of the first document of content that
+// toJSON refuses, or 0 when there is none. It places an error that only
+// go.yaml.in/yaml/v3 reports, which names where a construct began.
+func refusedLine(content []byte) int {
+	for _, m := range splitDocuments("", string(content)) {
+		if _, f := m.toJSON(); f != nil {
+			return f.line
+		}
+	}
+	return 0
 }
 
 // fileLine maps line n of the document text to a file line; without one
@@ -163,7 +176,7 @@ func (m manifest) keyCollision() *failure {
 	case errors.Is(err, io.EOF):
 		return nil
 	case err != nil:
-		return fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.fileLine(yamlv3LineOrNone(err)))
+		return fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.line)
 	}
 	if l := keyCollisionLine(&node); l > 0 {
 		return fail(model.ReasonRenderFailed, msgDuplicateMappingKey, m.file, m.fileLine(l))
