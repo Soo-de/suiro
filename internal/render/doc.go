@@ -44,11 +44,13 @@
 // fail, such as `on` beside "true"; `on` beside `yes`, or a key overridden by a
 // merge, always reads the same and is accepted.
 //
-// Content after a "..." document end marker, which YAML readers stop at,
-// fails the job as "content after the end of a YAML document": in a manifest,
-// Helm output, a value file, a chart's own values.yaml (a subchart's
-// included) and a Kustomize resource file. In Chart.yaml it is ignored, as
-// Helm reads only the first document.
+// Content after a "..." document end marker, or a second object that begins
+// without a "---" line, is where YAML readers stop. It fails the job as
+// "content after the end of a YAML document": in a manifest, Helm output, a
+// value file, a chart's own values.yaml (a subchart's included) and a Kustomize
+// resource file. Blank lines and comments are not content; a directive or a
+// byte order mark is refused unless a "..." line precedes it. In Chart.yaml
+// content after the first document is ignored, as Helm does.
 //
 // A job's worker is this program started again (WorkerMain), with only HOME
 // and TMPDIR in its environment, both naming a 0700 directory that is removed

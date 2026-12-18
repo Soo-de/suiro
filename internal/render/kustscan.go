@@ -405,7 +405,7 @@ func (s *kustScan) checkResourceFile(p string) *failure {
 	}
 	s.checked[p] = true
 	for _, m := range splitDocuments(p, string(s.t.files[p].Content)) {
-		if f := m.contentAfterEnd(); f != nil {
+		if f := m.contentAfterEnd(parseYAML([]byte(m.text))); f != nil {
 			return f
 		}
 	}

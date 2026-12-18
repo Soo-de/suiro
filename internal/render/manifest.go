@@ -84,15 +84,16 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 	var warnings []model.Problem
 	seen := map[model.ObjectKey]struct{}{}
 	for _, m := range ms {
-		raw, f := m.toJSON()
+		raw, parsed, f := m.read()
 		if f != nil {
+			return nil, nil, f
+		}
+		// Before the skip: a text only the first parser reads may hold an object after its null.
+		if f := m.keyCollisionIn(parsed, keyCollisionLine); f != nil {
 			return nil, nil, f
 		}
 		if string(raw) == "null" {
 			continue
-		}
-		if f := m.keyCollision(keyCollisionLine); f != nil {
-			return nil, nil, f
 		}
 		if len(raw) == 0 || raw[0] != '{' {
 			return nil, nil, fail(model.ReasonRenderFailed, msgNotObject, m.file, m.line)
@@ -139,16 +140,43 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 	return objects, warnings, nil
 }
 
-// toJSON is convert, and also fails on content after a "..." line.
+// toJSON is convert, and also fails on content after the first document.
 func (m manifest) toJSON() ([]byte, *failure) {
+	raw, _, f := m.read()
+	return raw, f
+}
+
+// read is toJSON, and also returns the parse it made of m.
+func (m manifest) read() ([]byte, parsedYAML, *failure) {
 	raw, f := m.convert()
-	if f == nil {
-		f = m.contentAfterEnd()
-	}
 	if f != nil {
-		return nil, f
+		return nil, parsedYAML{}, f
 	}
-	return raw, nil
+	p := parseYAML([]byte(m.text))
+	if f := m.contentAfterEnd(p); f != nil {
+		return nil, parsedYAML{}, f
+	}
+	return raw, p, nil
+}
+
+// parsedYAML is a text as go.yaml.in/yaml/v3 reads it: the first document and
+// the attempt to read another. err is io.EOF when the text holds no document,
+// nextErr is io.EOF when nothing follows the first; nextErr is err when the
+// first cannot be read.
+type parsedYAML struct {
+	first, next  yamlv3.Node
+	err, nextErr error
+}
+
+func parseYAML(text []byte) parsedYAML {
+	var p parsedYAML
+	dec := yamlv3.NewDecoder(bytes.NewReader(text))
+	if p.err = dec.Decode(&p.first); p.err != nil {
+		p.nextErr = p.err
+		return p
+	}
+	p.nextErr = dec.Decode(&p.next)
+	return p
 }
 
 // convert converts the first document of m as kubectl and Helm read it. A
@@ -162,13 +190,34 @@ func (m manifest) convert() ([]byte, *failure) {
 	return raw, nil
 }
 
-// contentAfterEnd fails when m holds content after a "..." line: the YAML
-// readers stop there and would drop it silently.
-func (m manifest) contentAfterEnd() *failure {
+// contentAfterEnd fails when content follows the first document of m, whose
+// parse is p: the YAML readers stop there and would drop it silently. Before
+// the first "..." line that is anything the parser does not read to its end
+// after the first document; after it, the first content line (firstContentLine).
+func (m manifest) contentAfterEnd(p parsedYAML) *failure {
+	if errors.Is(p.nextErr, io.EOF) {
+		return nil
+	}
 	lines := yamlLines([]byte(m.text))
 	end := slices.IndexFunc(lines, func(l []byte) bool { return isMarker(l, "...") })
 	if end < 0 {
-		return nil
+		end = len(lines)
+	}
+	q := parseYAML(bytes.Join(lines[:end], nil))
+	if q.err != nil && !errors.Is(q.err, io.EOF) {
+		// The cut fell inside the first document, so judge the whole text; when
+		// that cannot be read either, keyCollision or the build reports it.
+		if p.err != nil {
+			return nil
+		}
+		q = p
+	}
+	if !errors.Is(q.nextErr, io.EOF) {
+		n := q.next.Line
+		if q.nextErr != nil {
+			n = yamlErrorLine(q.nextErr, lines)
+		}
+		return fail(model.ReasonRenderFailed, msgAfterDocumentEnd, m.file, m.fileLine(n))
 	}
 	if n := firstContentLine(lines[end:]); n > 0 {
 		return fail(model.ReasonRenderFailed, msgAfterDocumentEnd, m.file, m.fileLine(end+n))
@@ -197,18 +246,22 @@ func (m manifest) fileLine(n int) int {
 	return m.line
 }
 
-// keyCollision fails, by the rule line applies, when two keys of one mapping in the first document read
-// as the same JSON key. It runs after sigs.k8s.io/yaml converted that
-// document, which bounded its merge expansion.
+// keyCollision fails, by the rule line applies, when two keys of one mapping
+// in the first document read as the same JSON key. It runs after
+// sigs.k8s.io/yaml converted that document, which bounded its merge expansion.
 func (m manifest) keyCollision(line func(*yamlv3.Node) int) *failure {
-	var node yamlv3.Node
-	switch err := yamlv3.NewDecoder(strings.NewReader(m.text)).Decode(&node); {
-	case errors.Is(err, io.EOF):
+	return m.keyCollisionIn(parseYAML([]byte(m.text)), line)
+}
+
+// keyCollisionIn is keyCollision on p, the parse of m.
+func (m manifest) keyCollisionIn(p parsedYAML, line func(*yamlv3.Node) int) *failure {
+	switch {
+	case errors.Is(p.err, io.EOF):
 		return nil
-	case err != nil:
+	case p.err != nil:
 		return fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.line)
 	}
-	if l := line(&node); l > 0 {
+	if l := line(&p.first); l > 0 {
 		return fail(model.ReasonRenderFailed, msgDuplicateMappingKey, m.file, m.fileLine(l))
 	}
 	return nil
