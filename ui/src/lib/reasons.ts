@@ -205,6 +205,7 @@ const CODES = new Map<string, Entry>(
     "ownership-conflict": { label: "Ownership conflict", about: "An ownership rule names another owner than the registration, and the registration wins." },
     "named-port-unresolved": { label: "Named port not found", about: "A NetworkPolicy names a port that no destination container declares." },
     "host-port": { label: "Host port not followed", about: "A hostPort exposes the pod on its node's address, a path the model does not follow." },
+    "node-port": { label: "Node port not followed", about: "A NodePort Service exposes its pods on every node's address, a path the model does not follow.", next: "Check what can reach the nodes on its node ports; Suiro does not follow that path." },
     "service-selects-no-pods": { label: "Service selects no pods", about: "A Service maps no pod ports." },
     "profile-conflict": { label: "Cluster profile conflict", about: "An entered cluster profile value differs from the one read from AWS, and the AWS value wins." },
     "service-port-unresolved": { label: "Service port not resolved", about: "An expectation names a Service port that cannot be translated to a container port." },

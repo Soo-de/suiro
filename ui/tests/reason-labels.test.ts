@@ -12,7 +12,7 @@ const testSharedProblem = (reason: string) =>
 
 describe("reasonLabel", () => {
   it("is checked against the whole reason table", () => {
-    expect(new Set(testSharedCodes).size).toBe(62);
+    expect(new Set(testSharedCodes).size).toBe(63);
     expect(testSharedCodes).toContain("access-denied");
   });
 
