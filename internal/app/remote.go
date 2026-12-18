@@ -112,6 +112,8 @@ of its analysis, as suiro analyze --explain prints them in local mode.
 attempt when it has no baseline yet. When a newer attempt did not succeed,
 stderr names it.
 
+When the analysis is partial, stderr says so and lists its problems that carry a reason of the path.
+
 Flags:
 ` + remoteSelectFlags + `  --path <path key>       "<source> → <destination> : <protocol>/<ports>"
                           from a row of suiro paths ("->" is accepted for "→")
@@ -473,10 +475,15 @@ func runExplain(ctx context.Context, c *serverClient, f remoteFlags, stdout, std
 	if err != nil {
 		return serverFail(stderr, err)
 	}
+	s, _, err := fetch[api.AnalysisSummary](ctx, c, nil, "analyses", analysisSegment(id))
+	if err != nil {
+		return serverFail(stderr, err)
+	}
 	err = writeAnswer(stdout, f.format, body, func(w io.Writer) error { return writeDetailTable(w, d) })
 	if err != nil {
 		return fail(stderr, err)
 	}
+	writePartialNote(stderr, s.Status, s.Problems, d.Reasons)
 	return nil
 }
 
