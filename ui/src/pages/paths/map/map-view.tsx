@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { AnalysisSummary, Verdict } from "../../../api/types";
 import { VerdictIcon } from "../../../components/icons";
 import { endpointIndex } from "../../../lib/endpoints";
+import { pairText } from "../../../lib/open-path";
 import { hasScope, type PathsRequest } from "../../../lib/path-filter";
 import { formatCount } from "../../../lib/status";
 import { VERDICTS } from "../../../lib/verdict";
@@ -57,7 +58,8 @@ export function MapView(props: {
   const tooMany = paths.tooMany || (total ?? 0) > MAX_MAP_PATHS;
   const loading = workload && !tooMany && paths.error === undefined && !paths.paths;
   const takingLong = useTakingLong(loading);
-  const layoutKey = JSON.stringify([analysisId, workload ? mapQuery(request.query) : request.query, verdicts]);
+  const pair = url.path ?? url.pair;
+  const open = workload && pair ? pairText(pair) : undefined;
   const index = endpointIndex(data);
 
   // A graph to draw, or what stands in place of one.
@@ -87,7 +89,17 @@ export function MapView(props: {
   } else {
     graph = workloadGraph(paths.paths, index);
   }
-  const drawn = graph && drawnOf({ url, graph, verdicts, layoutKey, scoped: workload });
+  const drawn =
+    graph &&
+    drawnOf({
+      url,
+      graph,
+      verdicts,
+      analysisId,
+      query: workload ? mapQuery(request.query) : request.query,
+      open,
+      scoped: workload,
+    });
 
   return (
     <section
@@ -130,11 +142,17 @@ function drawnOf(props: {
   url: Url;
   graph: MapGraph;
   verdicts: readonly Verdict[];
-  layoutKey: string;
+  analysisId: number;
+  query: unknown;
+  open: string | undefined;
   scoped: boolean;
 }): { label: string; content: ReactNode } {
-  const { url, graph, verdicts, layoutKey, scoped } = props;
-  const drawing = draw(graph, verdicts);
+  const { url, graph, verdicts, analysisId, query, open, scoped } = props;
+  const plain = draw(graph, verdicts);
+  const drawing = open === undefined ? plain : draw(graph, verdicts, open);
+  // A different layout only when the open pair adds an arrow, so opening a drawn pair does not redraw.
+  const extra = drawing.arrows.length > plain.arrows.length;
+  const layoutKey = JSON.stringify([analysisId, query, verdicts, ...(extra ? [open] : [])]);
   const chosen = url.filter.verdict.length > 0;
   const everyPair = url.to({ verdict: [...VERDICTS] });
 
@@ -188,7 +206,7 @@ function drawnOf(props: {
           </p>
         )}
         <Suspense fallback={<div className="ui-card map-waiting">Drawing the map…</div>}>
-          <MapCanvas key={layoutKey} layoutKey={layoutKey} drawing={drawing} scoped={scoped} />
+          <MapCanvas key={layoutKey} layoutKey={layoutKey} drawing={drawing} scoped={scoped} open={open} />
         </Suspense>
         <Legend />
         <p className="map-line-note map-rules ui-muted">Arrows are rules, not observed traffic.</p>
