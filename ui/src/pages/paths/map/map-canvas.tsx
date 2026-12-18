@@ -9,7 +9,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { createContext, useContext, useState, type FocusEvent } from "react";
+import { createContext, useCallback, useContext, useState, type FocusEvent } from "react";
 import { Link, type To } from "react-router";
 import { LoadError } from "../../../components/load-error";
 import { VerdictIcon } from "../../../components/icons";
@@ -174,6 +174,14 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
     setKept(undefined);
   };
 
+  // The DOM's own event: React works out a leave from where the pointer went, and takes a move onto the
+  // arrows for one when the browser does not say where.
+  const watchPointer = useCallback((canvas: HTMLDivElement | null) => {
+    const clear = () => setActive(undefined);
+    canvas?.addEventListener("mouseleave", clear);
+    return () => canvas?.removeEventListener("mouseleave", clear);
+  }, []);
+
   if (layout.error) {
     return <LoadError title="Could not draw the map." error={layout.error} onRetry={() => void layout.refetch()} />;
   }
@@ -181,12 +189,13 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
 
   const { nodes, rects } = layout.data;
   const leave = (e: FocusEvent<HTMLDivElement>) => {
-    // A clicked link hands the focus to the map's section, which is still the map.
-    if (!e.currentTarget.closest(".map")?.contains(e.relatedTarget)) setActive(undefined);
+    // A clicked link hands the focus to the map's section, which is still the map. A blur towards nothing is
+    // left alone: it comes with a pointer press too, and would remove the arrow before its click.
+    if (e.relatedTarget && !e.currentTarget.closest(".map")?.contains(e.relatedTarget)) setActive(undefined);
   };
   return (
     <MapContext.Provider value={{ scoped, activate }}>
-      <div className="map-canvas" onMouseLeave={() => setActive(undefined)} onBlur={leave}>
+      <div className="map-canvas" ref={watchPointer} onBlur={leave}>
         <ReactFlow
           nodes={nodes}
           edges={[]}
