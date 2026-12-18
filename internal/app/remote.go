@@ -366,12 +366,19 @@ func summaryExit(s api.AnalysisSummary, newer bool) (code int, why string) {
 		return code, whyBlocked
 	case s.Status == model.AnalysisPartial:
 		return code, whyPartial
+	case s.Status == model.AnalysisFailed && !slices.ContainsFunc(s.Problems, analysisLevelProblem):
+		return code, "the analysis failed and its cause is only in the server log"
 	case s.Status != model.AnalysisDone:
 		return code, fmt.Sprintf("the analysis status is %s, so it is not a clean result; see its problems", plain(string(s.Status)))
 	case newer:
 		return ExitPartial, "a newer attempt of the environment did not succeed, so its baseline is not a clean result"
 	}
 	return ExitOK, ""
+}
+
+// analysisLevelProblem reports whether p names why a whole analysis failed.
+func analysisLevelProblem(p model.Problem) bool {
+	return p.Reason == model.ReasonAnalysisTimeout || p.Reason == model.ReasonAnalysisLimit
 }
 
 // writeAnswer prints a server's answer: body itself as JSON, else the table.
