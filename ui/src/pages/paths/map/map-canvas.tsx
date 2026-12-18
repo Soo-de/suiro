@@ -12,7 +12,7 @@ import {
   type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { createContext, useCallback, useContext, useRef, useState, type FocusEvent } from "react";
+import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type FocusEvent } from "react";
 import { Link, type To } from "react-router";
 import { LoadError } from "../../../components/load-error";
 import { VerdictIcon } from "../../../components/icons";
@@ -114,6 +114,53 @@ function arrowText(arrow: DrawnArrow, from: MapNode, to: MapNode): string {
   return `${from.name} to ${to.name}: ${REACH_LABEL[arrow.reach].toLowerCase()}, ${counts.join(", ")}`;
 }
 
+/** One arrow. Memoised on primitives and stable objects, so a hover redraws only the arrows whose look changes. */
+const ArrowLink = memo(function ArrowLink(props: {
+  arrow: DrawnArrow;
+  from: MapNode;
+  to: MapNode;
+  a: Rect;
+  b: Rect;
+  /** The spread of its two ends, as numbers so that an unchanged arrow compares equal. */
+  endFrom: number;
+  endTo: number;
+  faded: boolean;
+  isOpen: boolean;
+  scoped: boolean;
+}) {
+  const { arrow, from, to, a, b, endFrom, endTo, faded, isOpen, scoped } = props;
+  const url = usePathsUrl();
+  // Where an arrow leads: a workload pair to its paths, a namespace arrow to the map from one end to the other.
+  let target: To;
+  if (scoped) {
+    target = url.pairTo({ source: from.id, destination: to.id });
+  } else {
+    const source = from.group.namespace;
+    const destination = to.group.namespace;
+    target = url.scopeTo({
+      ...(source !== undefined ? { sourceNamespace: [source] } : { source: from.group.endpoint }),
+      ...(destination !== undefined ? { destinationNamespace: [destination] } : { destination: to.group.endpoint }),
+    });
+  }
+  const { line, head } = arrowShape(a, b, { from: endFrom, to: endTo });
+  const text = arrowText(arrow, from, to);
+  return (
+    <Link
+      to={target}
+      className={[`map-arrow map-arrow-${arrow.reach} nopan`, faded && "map-arrow-faded", isOpen && "map-arrow-open-pair"]
+        .filter(Boolean)
+        .join(" ")}
+      aria-label={text}
+      {...(scoped && { "data-path": arrow.id })}
+    >
+      <title>{text}</title>
+      <path className="map-hit" d={line} />
+      <path className="map-line" d={line} />
+      <path className="map-head" d={head} />
+    </Link>
+  );
+});
+
 function Arrows(props: {
   drawing: Drawing;
   rects: ReadonlyMap<string, Rect>;
@@ -124,20 +171,7 @@ function Arrows(props: {
   kept: string | undefined;
 }) {
   const { drawing, rects, active, scoped, open, kept } = props;
-  const url = usePathsUrl();
   const nodes = new Map(drawing.nodes.map((n) => [n.id, n]));
-
-  /** Where an arrow leads: a workload pair to its paths, a namespace arrow to the map from one end to the other. */
-  function target(from: MapNode, to: MapNode): To {
-    if (scoped) return url.pairTo({ source: from.id, destination: to.id });
-    const source = from.group.namespace;
-    const destination = to.group.namespace;
-    return url.scopeTo({
-      ...(source !== undefined ? { sourceNamespace: [source] } : { source: from.group.endpoint }),
-      ...(destination !== undefined ? { destinationNamespace: [destination] } : { destination: to.group.endpoint }),
-    });
-  }
-
   const touching = (a: DrawnArrow) => a.source === active || a.destination === active;
   // A workload arrow's id is its pair's text.
   const shown = drawing.arrows.filter((a) => a.atRest || touching(a) || a.id === open || a.id === kept);
@@ -146,34 +180,26 @@ function Arrows(props: {
   return (
     <svg className="map-arrows" width="1" height="1">
       {shown.map((arrow) => {
-        const touches = touching(arrow);
         const from = nodes.get(arrow.source);
         const to = nodes.get(arrow.destination);
         const a = rects.get(arrow.source);
         const b = rects.get(arrow.destination);
         if (!from || !to || !a || !b) return null;
-        const { line, head } = arrowShape(a, b, ends.get(arrow.id));
-        const text = arrowText(arrow, from, to);
-        const faded = active !== undefined && !touches;
+        const e = ends.get(arrow.id);
         return (
-          <Link
+          <ArrowLink
             key={arrow.id}
-            to={target(from, to)}
-            className={[
-              `map-arrow map-arrow-${arrow.reach} nopan`,
-              faded && "map-arrow-faded",
-              arrow.id === open && "map-arrow-open-pair",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            aria-label={text}
-            {...(scoped && { "data-path": arrow.id })}
-          >
-            <title>{text}</title>
-            <path className="map-hit" d={line} />
-            <path className="map-line" d={line} />
-            <path className="map-head" d={head} />
-          </Link>
+            arrow={arrow}
+            from={from}
+            to={to}
+            a={a}
+            b={b}
+            endFrom={e?.from ?? 0}
+            endTo={e?.to ?? 0}
+            faded={active !== undefined && !touching(arrow)}
+            isOpen={arrow.id === open}
+            scoped={scoped}
+          />
         );
       })}
     </svg>
@@ -195,10 +221,12 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
   // Kept after the panel closes, so that the focus can return to an arrow the notes would hide.
   const [kept, setKept] = useState(open);
   if (open !== undefined && open !== kept) setKept(open);
-  const activate = (id: string) => {
+  // Stable, so that a change of the pointed-at box does not re-render every box through the context.
+  const activate = useCallback((id: string) => {
     setActive(id);
     setKept(undefined);
-  };
+  }, []);
+  const context = useMemo(() => ({ scoped, activate }), [scoped, activate]);
 
   // The DOM's own event: React works out a leave from where the pointer went, and takes a move onto the
   // arrows for one when the browser does not say where.
@@ -272,7 +300,7 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
     if (to && !e.currentTarget.contains(to) && to !== e.currentTarget.closest("section")) setActive(undefined);
   };
   return (
-    <MapContext.Provider value={{ scoped, activate }}>
+    <MapContext.Provider value={context}>
       <div className="map-canvas" ref={canvas} onBlur={leave}>
         <ReactFlow
           nodes={nodes}
