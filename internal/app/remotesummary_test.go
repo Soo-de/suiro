@@ -561,7 +561,7 @@ func TestRemoteSummaryExitDecision(t *testing.T) {
 		{"done, newer", model.AnalysisDone, nil, true, ExitPartial, trim(testRemoteNewer)},
 		{"blocked, newer", model.AnalysisDone, blocking, true, ExitBlocked, trim(testRemoteBlocked)},
 		{"partial, newer", model.AnalysisPartial, nil, true, ExitPartial, trim(testRemotePartial)},
-		{"failed", model.AnalysisFailed, nil, false, ExitPartial, trim(testRemoteFailed)},
+		{"failed", model.AnalysisFailed, nil, false, ExitPartial, "the analysis failed and its cause is only in the server log"},
 		{
 			"no preview", model.AnalysisNoPreview, nil, false, ExitPartial,
 			"the analysis status is no_preview, so it is not a clean result; see its problems",
