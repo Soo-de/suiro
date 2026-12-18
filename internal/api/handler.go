@@ -16,7 +16,8 @@ import (
 
 // AnalysisReader reads stored analyses. Analysis and Paths return an error
 // wrapping store.ErrNotFound for an unknown id, which the handlers answer
-// with 404; any other error is a 500.
+// with 404; any other error is a 500, except a cancellation of the request's
+// own context, which is answered with nothing.
 type AnalysisReader interface {
 	Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error)
 	Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error)
@@ -29,7 +30,8 @@ type EnvironmentLister interface {
 
 // SourceLister lists the registered git applications of an environment. It
 // returns an error wrapping ErrEnvironmentNotFound for an environment it does
-// not know, answered with 404; any other error is a 500.
+// not know, answered with 404; any other error is a 500, except a cancellation
+// of the request's own context, which is answered with nothing.
 type SourceLister interface {
 	Sources(ctx context.Context, environment string) ([]RegisteredSource, error)
 }
@@ -130,7 +132,7 @@ func (h *handler) listEnvironments(w http.ResponseWriter, r *http.Request) {
 	const op = "listEnvironments"
 	envs, err := h.o.Environments.Environments(r.Context())
 	if err != nil {
-		h.internalError(w, op, err)
+		h.readFailed(w, r, op, err)
 		return
 	}
 	items := slices.Clone(envs)

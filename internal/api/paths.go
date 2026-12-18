@@ -50,7 +50,7 @@ func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.internalError(w, op, err)
+		h.readFailed(w, r, op, err)
 		return
 	}
 	list := PathList{Items: page.Paths}
@@ -85,7 +85,7 @@ func (h *handler) loadAnalysis(w http.ResponseWriter, r *http.Request, op string
 		return a, false
 	}
 	if err != nil {
-		h.internalError(w, op, err)
+		h.readFailed(w, r, op, err)
 		return a, false
 	}
 	// A failed analysis has no endpoints, so this must precede endpoint checks.

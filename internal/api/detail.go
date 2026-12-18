@@ -44,7 +44,7 @@ func (h *handler) getPathDetail(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, context.DeadlineExceeded):
 		h.writeProblem(w, http.StatusServiceUnavailable, codeExplainTimeout,
 			"Computing the path detail ran past its time budget; try again.")
-	case errors.Is(err, context.Canceled) && r.Context().Err() != nil:
+	case clientGone(r, err):
 		// The client has gone; there is nobody to answer.
 	default:
 		h.internalError(w, op, err)

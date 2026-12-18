@@ -21,7 +21,7 @@ func (h *handler) getAnalysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.internalError(w, op, err)
+		h.readFailed(w, r, op, err)
 		return
 	}
 	h.writeJSON(w, op, http.StatusOK, Summarize(a))
