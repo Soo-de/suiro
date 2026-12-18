@@ -1059,25 +1059,33 @@ func TestServiceOnlySCTP(t *testing.T) {
 }
 
 func TestServiceTypes(t *testing.T) {
+	const selector = "\nselector: {app: a}"
 	for _, tt := range []struct {
-		kind         string
-		loadBalancer bool
+		name, kind, selector string
+		want                 []problem // of the Service, subject left out
 	}{
-		{"ClusterIP", false},
-		{"NodePort", false},
-		{"LoadBalancer", true},
+		{"ClusterIP", "ClusterIP", selector, nil},
+		{"NodePort", "NodePort", selector, []problem{{reason: model.ReasonNodePort, locator: "spec.type"}}},
+		{"NodePort without selector", "NodePort", "", []problem{
+			{reason: model.ReasonNodePort, locator: "spec.type"},
+			{reason: reasonSelectsNoPods, locator: "spec.selector"},
+		}},
+		{"LoadBalancer", "LoadBalancer", selector, []problem{{reason: model.ReasonAWSControllerEffect, locator: "spec.type"}}},
 	} {
-		t.Run(tt.kind, func(t *testing.T) {
-			s, f := git(t, service("type: "+tt.kind+"\nselector: {app: a}\nports: [{port: 80}]"))
+		t.Run(tt.name, func(t *testing.T) {
+			s, f := git(t, service("type: "+tt.kind+tt.selector+"\nports: [{port: 80}]"))
 			o := only(t, s)
-			want := transform(o, map[string]string{"app": "a"},
-				model.PortMapping{Protocol: model.ProtocolTCP, Port: 80, TargetPort: 80})
-			same(t, "gates", f.Gates, []model.Gate{want})
-			if tt.loadBalancer {
-				wantProblems(t, f, problem{model.ReasonAWSControllerEffect, o.Key, "spec.type"})
+			if tt.selector == "" {
+				wantEmptyModel(t, f)
 			} else {
-				wantProblems(t, f)
+				want := transform(o, map[string]string{"app": "a"},
+					model.PortMapping{Protocol: model.ProtocolTCP, Port: 80, TargetPort: 80})
+				same(t, "gates", f.Gates, []model.Gate{want})
 			}
+			for i := range tt.want {
+				tt.want[i].subject = o.Key
+			}
+			wantProblems(t, f, tt.want...)
 		})
 	}
 }

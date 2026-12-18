@@ -340,6 +340,9 @@ const (
 	// ReasonHostPort: a container hostPort exposes the pod on its node's
 	// address, a path the model does not follow.
 	ReasonHostPort ReasonCode = "host-port"
+	// ReasonNodePort: a NodePort Service exposes the pods it selects on every
+	// node's address at its node ports, a path the model does not follow.
+	ReasonNodePort ReasonCode = "node-port"
 	// ReasonServiceSelectsNoPods: a Service maps no pod ports: it has no
 	// selector, an empty one, or is ExternalName; reported only.
 	ReasonServiceSelectsNoPods ReasonCode = "service-selects-no-pods"
@@ -480,6 +483,7 @@ var reasons = map[ReasonCode]ReasonSpec{
 	ReasonOwnershipConflict:            row(LevelWarning, ScopeNone, ProducerScope),
 	ReasonNamedPortUnresolved:          row(LevelWarning, ScopeNone, ProducerCore),
 	ReasonHostPort:                     row(LevelWarning, ScopeNone, ProducerAdapter),
+	ReasonNodePort:                     row(LevelWarning, ScopeNone, ProducerAdapter),
 	ReasonServiceSelectsNoPods:         row(LevelWarning, ScopeNone, ProducerAdapter),
 	ReasonSymlinkSkipped:               row(LevelWarning, ScopeNone, ProducerGitCollector),
 	ReasonProfileConflict:              row(LevelWarning, ScopeNone, ProducerCore),
