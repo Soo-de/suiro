@@ -1,16 +1,13 @@
-import { useInfiniteQuery, useQuery, type InfiniteData, type UseInfiniteQueryResult } from "@tanstack/react-query";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
-import { problemCode, problemDetail } from "../../api/errors";
+import { problemCode } from "../../api/errors";
 import { analysisQuery, pathsQuery, reasonsQuery, sourcesQuery } from "../../api/queries";
-import type { AnalysisSummary, Endpoint, Path, PathList } from "../../api/types";
 import { FailedStrip, NoWorkloadsLine, PartialCauses, PartialStrip, Strip } from "../../components/analysis-strips";
 import { LoadError } from "../../components/load-error";
 import { PageTitle } from "../../components/page-title";
-import { endpointIndex, endpointName, workloadNamespaces } from "../../lib/endpoints";
 import { pathRefText } from "../../lib/open-path";
-import { exactCounts, footerLine } from "../../lib/path-counts";
-import { ENDPOINT_KEYS, ignoredNote, pathsRequest, type PathsRequest } from "../../lib/path-filter";
+import { pathsRequest } from "../../lib/path-filter";
 import { isPartialCause, noWorkloadSources } from "../../lib/reasons";
 import { classify } from "../../lib/status";
 import { formatWhen } from "../../lib/time";
@@ -20,13 +17,14 @@ import { usePageNotice } from "../../lib/use-page-notice";
 import { useRetryFailed } from "../../lib/use-retry-failed";
 import { environmentPath } from "../../shell/navigation";
 import type { ShellContext } from "../../shell/environment-shell";
-import { CountRow } from "./count-row";
-import { Filters } from "./filters";
+import { FilterFrame } from "./filter-frame";
+import { ListResults } from "./list-results";
 import { pathKeyText } from "./model";
 import { ChainSkeleton, PathDetails } from "./path-details";
 import { PathInfo } from "./path-info";
 import { PathPanel } from "./path-panel";
-import { PathsTable, TableSkeleton } from "./paths-table";
+import { TakingLong, Unavailable } from "./paths-error";
+import { TableSkeleton } from "./paths-table";
 import { usePanelFocus } from "./use-panel-focus";
 import { usePathsUrl } from "./use-paths-url";
 import { useTakingLong } from "./use-taking-long";
@@ -120,17 +118,18 @@ export function PathsPage() {
       );
     } else {
       result = (
-        <Results
-          url={url}
-          environment={name}
-          data={data}
-          request={request}
-          paths={paths}
-          rows={rows}
-          error={pathsError}
-          retry={retry}
-          takingLong={takingLong}
-        />
+        <FilterFrame url={url} environment={name} data={data} request={request} error={pathsError}>
+          <ListResults
+            url={url}
+            data={data}
+            request={request}
+            paths={paths}
+            rows={rows}
+            error={pathsError}
+            retry={retry}
+            takingLong={takingLong}
+          />
+        </FilterFrame>
       );
     }
     body = (
@@ -213,176 +212,6 @@ export function PathsPage() {
   );
 }
 
-function TakingLong() {
-  return (
-    <p className="paths-long ui-muted" role="status">
-      This is taking longer than usual.
-    </p>
-  );
-}
-
 function CouldNotLoad({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return <LoadError title="Could not load this analysis." error={error} onRetry={onRetry} />;
-}
-
-function Unavailable() {
-  return <div className="ui-card paths-card">This analysis is no longer available.</div>;
-}
-
-/** Everything below the strips once there is something to ask for: problem lines, the count and the table. */
-function Results(props: {
-  url: ReturnType<typeof usePathsUrl>;
-  environment: string;
-  data: AnalysisSummary;
-  request: PathsRequest;
-  paths: UseInfiniteQueryResult<InfiniteData<PathList>>;
-  rows: Path[];
-  error: unknown;
-  retry: () => void;
-  takingLong: boolean;
-}) {
-  const { url, environment, data, request, paths, rows, error, retry, takingLong } = props;
-  const { filter } = url;
-  const index: ReadonlyMap<string, Endpoint> = endpointIndex(data);
-  const more = paths.hasNextPage;
-  const exact = exactCounts(data.edges, index, request.scoped);
-  const code = problemCode(error);
-  const unknownEnds =
-    code === "endpoint-not-found"
-      ? ENDPOINT_KEYS.flatMap((key) => {
-          const value = request.scoped[key];
-          return value !== undefined && !index.has(value) ? [{ key, value }] : [];
-        })
-      : [];
-  const empty = paths.data !== undefined && rows.length === 0 && !more;
-
-  // "Load more" leaves with the last page; the focus it held goes to the count line.
-  const countRef = useRef<HTMLParagraphElement>(null);
-  const asked = JSON.stringify(request.query);
-  const loadedMore = useRef<string>(undefined);
-  useEffect(() => {
-    if (loadedMore.current !== asked || more) return;
-    loadedMore.current = undefined;
-    if (document.activeElement === document.body) countRef.current?.focus();
-  }, [asked, more]);
-
-  function loadMore() {
-    loadedMore.current = asked;
-    void paths.fetchNextPage({ cancelRefetch: false });
-  }
-
-  const clear = url.hasFilterKeys && (
-    <button type="button" className="ui-button" onClick={url.clear}>
-      Clear filters
-    </button>
-  );
-
-  let table: ReactNode;
-  if (code === NOT_AVAILABLE) table = <Unavailable />;
-  else if (error !== undefined && code === "invalid-parameter") {
-    table = (
-      <div className="ui-card paths-card">
-        <span>{`The server did not accept a filter: ${problemDetail(error) ?? ""}`}</span>
-        {clear}
-      </div>
-    );
-  } else if (unknownEnds.length > 0) table = null;
-  else if (error !== undefined) table = <LoadError title="Could not load paths." error={error} onRetry={retry} />;
-  else if (!paths.data) {
-    table = (
-      <div className="ui-card">
-        <TableSkeleton />
-        {takingLong && <TakingLong />}
-      </div>
-    );
-  } else if (empty && filter.source !== undefined && filter.destination !== undefined) {
-    const ends = `from ${endpointName(filter.source, index.get(filter.source))} to ${endpointName(filter.destination, index.get(filter.destination))}`;
-    table = (
-      <div className="ui-card paths-card">
-        {filter.verdict.length > 0 ? (
-          <>
-            <span>{`No path ${ends} matches the verdict filter.`}</span>
-            <button type="button" className="ui-button" onClick={() => url.set({ verdict: [] })}>
-              Show every verdict
-            </button>
-          </>
-        ) : (
-          <span>{`Suiro computes no paths ${ends}.`}</span>
-        )}
-      </div>
-    );
-  } else if (empty) {
-    table = (
-      <div className="ui-card paths-card">
-        <span>No paths match these filters.</span>
-        {clear}
-      </div>
-    );
-  } else {
-    table = (
-      <div className="ui-card">
-        <PathsTable rows={rows} endpoints={index} url={url} />
-        {more && (
-          <div className="paths-footer">
-            <span className="ui-muted">{footerLine(exact, filter.verdict, rows.length)}</span>
-            {paths.isFetchNextPageError && !paths.isFetchingNextPage && (
-              <span role="alert">Could not load more paths.</span>
-            )}
-            {/* One button for all three, so the focus stays on it. */}
-            <button type="button" className="ui-button" onClick={loadMore}>
-              {paths.isFetchingNextPage ? "Loading…" : paths.isFetchNextPageError ? "Retry" : "Load more"}
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const counted = code !== NOT_AVAILABLE && unknownEnds.length === 0 && !empty && (exact || rows.length > 0);
-  return (
-    <>
-      <Filters
-        url={url}
-        environment={environment}
-        namespaces={workloadNamespaces(data)}
-        endpoints={index}
-        unknown={new Set(unknownEnds.map((e) => e.key))}
-      />
-      {url.ignored.length > 0 && <p className="paths-note ui-muted">{ignoredNote(url.ignored)}</p>}
-      {request.missingNamespaces.map(({ key, value }) => (
-        <div key={`${key}=${value}`} className="paths-problem">
-          <span>{`${value} is not in this analysis.`}</span>
-          <button
-            type="button"
-            className="ui-button"
-            onClick={() => url.set({ [key]: filter[key].filter((v) => v !== value) })}
-          >
-            Remove filter
-          </button>
-        </div>
-      ))}
-      {unknownEnds.map(({ key, value }) => (
-        <div key={key} className="paths-problem">
-          <span>{`${value} is not in this analysis.`}</span>
-          <button type="button" className="ui-button" onClick={() => url.set({ [key]: undefined })}>
-            Remove filter
-          </button>
-          <span>
-            Not listed? <Link to={environmentPath(environment)}>See what was read on Overview</Link>
-          </span>
-        </div>
-      ))}
-      {counted && (
-        <CountRow
-          exact={exact}
-          verdicts={filter.verdict}
-          loaded={rows.length}
-          more={more}
-          to={url.to}
-          lineRef={countRef}
-        />
-      )}
-      {table}
-    </>
-  );
 }
