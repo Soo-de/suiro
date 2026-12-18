@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/1/paths?source=internet&destinationNamespace=marketing&limit=1000"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/marketing/mailer",
+          "ports": {
+            "protocol": "tcp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      },
+      {
+        "key": {
+          "source": "internet",
+          "destination": "k8s:apps/Deployment/marketing/mailer",
+          "ports": {
+            "protocol": "udp",
+            "from": 0,
+            "to": 65535
+          }
+        },
+        "verdict": "allow"
+      }
+    ]
+  }
+}

@@ -662,5 +662,209 @@
   {
     "file": "detail-1-rec-64.json",
     "state": "Detail of sandbox/scratch to link-local on udp/0-65535 in analysis 1: allow"
+  },
+  {
+    "file": "map-1-rec-01.json",
+    "state": "Map paths of analysis 1: namespace=analytics"
+  },
+  {
+    "file": "map-1-rec-02.json",
+    "state": "Map paths of analysis 1: namespace=data"
+  },
+  {
+    "file": "map-1-rec-03.json",
+    "state": "Map paths of analysis 1: namespace=marketing"
+  },
+  {
+    "file": "map-1-rec-04.json",
+    "state": "Map paths of analysis 1: namespace=sandbox"
+  },
+  {
+    "file": "map-1-rec-05.json",
+    "state": "Map paths of analysis 1: namespace=data, namespace=sandbox"
+  },
+  {
+    "file": "map-1-rec-06.json",
+    "state": "Map paths of analysis 1: endpoint=external-private"
+  },
+  {
+    "file": "map-1-rec-07.json",
+    "state": "Map paths of analysis 1: endpoint=internet"
+  },
+  {
+    "file": "map-1-rec-08.json",
+    "state": "Map paths of analysis 1: endpoint=k8s:apps/Deployment/analytics/reader"
+  },
+  {
+    "file": "map-1-rec-09.json",
+    "state": "Map paths of analysis 1: endpoint=k8s:apps/Deployment/data/db"
+  },
+  {
+    "file": "map-1-rec-10.json",
+    "state": "Map paths of analysis 1: endpoint=k8s:apps/Deployment/marketing/mailer"
+  },
+  {
+    "file": "map-1-rec-11.json",
+    "state": "Map paths of analysis 1: endpoint=k8s:apps/Deployment/sandbox/scratch"
+  },
+  {
+    "file": "map-1-rec-12.json",
+    "state": "Map paths of analysis 1: endpoint=link-local"
+  },
+  {
+    "file": "map-1-rec-13.json",
+    "state": "Map paths of analysis 1: sourceNamespace=analytics, destinationNamespace=data"
+  },
+  {
+    "file": "map-1-rec-14.json",
+    "state": "Map paths of analysis 1: sourceNamespace=analytics, destinationNamespace=marketing"
+  },
+  {
+    "file": "map-1-rec-15.json",
+    "state": "Map paths of analysis 1: sourceNamespace=analytics, destinationNamespace=sandbox"
+  },
+  {
+    "file": "map-1-rec-16.json",
+    "state": "Map paths of analysis 1: sourceNamespace=analytics, destination=external-private"
+  },
+  {
+    "file": "map-1-rec-17.json",
+    "state": "Map paths of analysis 1: sourceNamespace=analytics, destination=internet"
+  },
+  {
+    "file": "map-1-rec-18.json",
+    "state": "Map paths of analysis 1: sourceNamespace=analytics, destination=link-local"
+  },
+  {
+    "file": "map-1-rec-19.json",
+    "state": "Map paths of analysis 1: sourceNamespace=data, destinationNamespace=analytics"
+  },
+  {
+    "file": "map-1-rec-20.json",
+    "state": "Map paths of analysis 1: sourceNamespace=data, destinationNamespace=marketing"
+  },
+  {
+    "file": "map-1-rec-21.json",
+    "state": "Map paths of analysis 1: sourceNamespace=data, destinationNamespace=sandbox"
+  },
+  {
+    "file": "map-1-rec-22.json",
+    "state": "Map paths of analysis 1: sourceNamespace=data, destination=external-private"
+  },
+  {
+    "file": "map-1-rec-23.json",
+    "state": "Map paths of analysis 1: sourceNamespace=data, destination=internet"
+  },
+  {
+    "file": "map-1-rec-24.json",
+    "state": "Map paths of analysis 1: sourceNamespace=data, destination=link-local"
+  },
+  {
+    "file": "map-1-rec-25.json",
+    "state": "Map paths of analysis 1: sourceNamespace=marketing, destinationNamespace=analytics"
+  },
+  {
+    "file": "map-1-rec-26.json",
+    "state": "Map paths of analysis 1: sourceNamespace=marketing, destinationNamespace=data"
+  },
+  {
+    "file": "map-1-rec-27.json",
+    "state": "Map paths of analysis 1: sourceNamespace=marketing, destinationNamespace=sandbox"
+  },
+  {
+    "file": "map-1-rec-28.json",
+    "state": "Map paths of analysis 1: sourceNamespace=marketing, destination=external-private"
+  },
+  {
+    "file": "map-1-rec-29.json",
+    "state": "Map paths of analysis 1: sourceNamespace=marketing, destination=internet"
+  },
+  {
+    "file": "map-1-rec-30.json",
+    "state": "Map paths of analysis 1: sourceNamespace=marketing, destination=link-local"
+  },
+  {
+    "file": "map-1-rec-31.json",
+    "state": "Map paths of analysis 1: sourceNamespace=sandbox, destinationNamespace=analytics"
+  },
+  {
+    "file": "map-1-rec-32.json",
+    "state": "Map paths of analysis 1: sourceNamespace=sandbox, destinationNamespace=data"
+  },
+  {
+    "file": "map-1-rec-33.json",
+    "state": "Map paths of analysis 1: sourceNamespace=sandbox, destinationNamespace=marketing"
+  },
+  {
+    "file": "map-1-rec-34.json",
+    "state": "Map paths of analysis 1: sourceNamespace=sandbox, destination=external-private"
+  },
+  {
+    "file": "map-1-rec-35.json",
+    "state": "Map paths of analysis 1: sourceNamespace=sandbox, destination=internet"
+  },
+  {
+    "file": "map-1-rec-36.json",
+    "state": "Map paths of analysis 1: sourceNamespace=sandbox, destination=link-local"
+  },
+  {
+    "file": "map-1-rec-37.json",
+    "state": "Map paths of analysis 1: source=external-private, destinationNamespace=analytics"
+  },
+  {
+    "file": "map-1-rec-38.json",
+    "state": "Map paths of analysis 1: source=external-private, destinationNamespace=data"
+  },
+  {
+    "file": "map-1-rec-39.json",
+    "state": "Map paths of analysis 1: source=external-private, destinationNamespace=marketing"
+  },
+  {
+    "file": "map-1-rec-40.json",
+    "state": "Map paths of analysis 1: source=external-private, destinationNamespace=sandbox"
+  },
+  {
+    "file": "map-1-rec-41.json",
+    "state": "Map paths of analysis 1: source=internet, destinationNamespace=analytics"
+  },
+  {
+    "file": "map-1-rec-42.json",
+    "state": "Map paths of analysis 1: source=internet, destinationNamespace=data"
+  },
+  {
+    "file": "map-1-rec-43.json",
+    "state": "Map paths of analysis 1: source=internet, destinationNamespace=marketing"
+  },
+  {
+    "file": "map-1-rec-44.json",
+    "state": "Map paths of analysis 1: source=internet, destinationNamespace=sandbox"
+  },
+  {
+    "file": "map-3-rec-01.json",
+    "state": "Map paths of analysis 3: namespace=app"
+  },
+  {
+    "file": "map-3-rec-02.json",
+    "state": "Map paths of analysis 3: namespace=calico"
+  },
+  {
+    "file": "map-3-rec-03.json",
+    "state": "Map paths of analysis 3: namespace=cilium"
+  },
+  {
+    "file": "map-3-rec-04.json",
+    "state": "Map paths of analysis 3: namespace=rollouts"
+  },
+  {
+    "file": "map-24-default.json",
+    "state": "Map paths of analysis 24: namespace=default"
+  },
+  {
+    "file": "analysis-24-large.json",
+    "state": "Analysis 24 with more paths than the map loads (derived from analysis-24.json)"
+  },
+  {
+    "file": "map-1-error.json",
+    "state": "Map paths of namespace data in analysis 1 answering 500"
   }
 ]
