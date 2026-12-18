@@ -28,7 +28,13 @@
 // The library reads only a temporary copy of the chart directory and the
 // request's value files, with no cluster, DNS or network. Refused are remote
 // value files, dependencies the chart does not hold, library charts and a
-// kubeVersion that excludes that version. Helm's error text is never kept.
+// kubeVersion that excludes that version. Two subcharts rendered under one
+// name, an alias equal to another loaded chart's name included, are refused as
+// "two subcharts with the same name". Helm's error text is never kept.
+//
+// A name, namespace or apiVersion group holding a "/", a control or space
+// character, or U+FFFD, is refused as "object without a valid apiVersion, kind
+// or name": no object key can hold it.
 //
 // Mapping keys are read as sigs.k8s.io/yaml reads them (YAML 1.1). Two keys of
 // one mapping that read as the same key, one brought in by a "<<" merge
@@ -40,7 +46,9 @@
 //
 // Content after a "..." document end marker, which YAML readers stop at,
 // fails the job as "content after the end of a YAML document": in a manifest,
-// Helm output, a value file and a Kustomize resource file.
+// Helm output, a value file, a chart's own values.yaml (a subchart's
+// included) and a Kustomize resource file. In Chart.yaml it is ignored, as
+// Helm reads only the first document.
 //
 // A job's worker is this program started again (WorkerMain), with only HOME
 // and TMPDIR in its environment, both naming a 0700 directory that is removed
