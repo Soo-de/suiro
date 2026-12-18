@@ -87,13 +87,19 @@ function arrowText(arrow: DrawnArrow, from: MapNode, to: MapNode): string {
   return `${from.name} to ${to.name}: ${REACH_LABEL[arrow.reach].toLowerCase()}, ${counts.join(", ")}`;
 }
 
-function Arrows(props: { drawing: Drawing; rects: ReadonlyMap<string, Rect>; active: string | undefined }) {
-  const { drawing, rects, active } = props;
+function Arrows(props: {
+  drawing: Drawing;
+  rects: ReadonlyMap<string, Rect>;
+  active: string | undefined;
+  scoped: boolean;
+}) {
+  const { drawing, rects, active, scoped } = props;
   const url = usePathsUrl();
   const nodes = new Map(drawing.nodes.map((n) => [n.id, n]));
 
-  /** Where a namespace arrow leads: the paths from one end to the other. */
+  /** Where an arrow leads: a workload pair to its paths, a namespace arrow to the map from one end to the other. */
   function target(from: MapNode, to: MapNode): To {
+    if (scoped) return url.listTo({ source: from.id, destination: to.id });
     const source = from.group.namespace;
     const destination = to.group.namespace;
     return url.scopeTo({
@@ -181,7 +187,7 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
           proOptions={{ hideAttribution: true }}
         >
           <ViewportPortal>
-            <Arrows drawing={drawing} rects={rects} active={active} />
+            <Arrows drawing={drawing} rects={rects} active={active} scoped={scoped} />
           </ViewportPortal>
           <Controls showInteractive={false} position="bottom-right" />
         </ReactFlow>

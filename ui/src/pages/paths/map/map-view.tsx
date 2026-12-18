@@ -2,11 +2,25 @@ import { lazy, Suspense, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { AnalysisSummary, Verdict } from "../../../api/types";
 import { VerdictIcon } from "../../../components/icons";
+import { endpointIndex } from "../../../lib/endpoints";
 import { hasScope, type PathsRequest } from "../../../lib/path-filter";
 import { formatCount } from "../../../lib/status";
 import { VERDICTS } from "../../../lib/verdict";
+import { unknownEndsOf } from "../filter-frame";
+import { PathsError, TakingLong } from "../paths-error";
 import type { usePathsUrl } from "../use-paths-url";
-import { draw, namespaceGraph, REACH_LABEL, REACH_VERDICT, REACHES, type MapGraph, type Reach } from "./graph";
+import { useTakingLong } from "../use-taking-long";
+import {
+  draw,
+  namespaceGraph,
+  REACH_LABEL,
+  REACH_VERDICT,
+  REACHES,
+  workloadGraph,
+  type MapGraph,
+  type Reach,
+} from "./graph";
+import { MAX_MAP_PATHS, mapQuery, type useMapPaths } from "./use-map-paths";
 import "./map.css";
 
 const MapCanvas = lazy(() => import("./map-canvas"));
@@ -24,52 +38,90 @@ type Url = ReturnType<typeof usePathsUrl>;
 
 const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
-/** The map view below the filters. `verdicts` are the ones the map shows, chosen or default. */
+/**
+ * The map view below the filters: of namespaces without a scope, else of the workloads of `paths`. `verdicts`
+ * are the ones the map shows, chosen or default; `total` is the number of paths of the scope, when known.
+ */
 export function MapView(props: {
   url: Url;
   analysisId: number;
   data: AnalysisSummary;
   request: PathsRequest;
   verdicts: readonly Verdict[];
+  paths: ReturnType<typeof useMapPaths>;
+  total: number | undefined;
 }) {
-  const { url, analysisId, data, request, verdicts } = props;
+  const { url, analysisId, data, request, verdicts, paths, total } = props;
   const section = useRef<HTMLElement>(null);
   const workload = hasScope(request.scoped);
-  const layoutKey = JSON.stringify([analysisId, request.query, verdicts]);
+  const tooMany = paths.tooMany || (total ?? 0) > MAX_MAP_PATHS;
+  const loading = workload && !tooMany && paths.error === undefined && !paths.paths;
+  const takingLong = useTakingLong(loading);
+  const layoutKey = JSON.stringify([analysisId, workload ? mapQuery(request.query) : request.query, verdicts]);
+  const index = endpointIndex(data);
 
-  let label = "Map";
-  let content: ReactNode;
-  if (workload) {
-    content = <div className="ui-card paths-card">Open the list to see these paths.</div>;
-  } else {
-    const graph = namespaceGraph(data);
-    const shown = drawnOf({ url, graph, verdicts, layoutKey, scoped: workload });
-    label = shown.label;
+  // A graph to draw, or what stands in place of one.
+  let graph: MapGraph | undefined;
+  let content: ReactNode = null;
+  if (!workload) {
+    graph = namespaceGraph(data);
+  } else if (paths.error !== undefined) {
+    // An unknown endpoint key is said under the filters.
+    if (unknownEndsOf(paths.error, request, index).length === 0) {
+      content = (
+        <PathsError error={paths.error} title="Could not load all paths for the map." url={url} onRetry={paths.retry} />
+      );
+    }
+  } else if (tooMany) {
+    const count =
+      total === undefined ? `more than ${formatCount(MAX_MAP_PATHS)} paths` : `${formatCount(total)} paths`;
+    content = tooLarge(url, count);
+  } else if (!paths.paths) {
+    const of = total === undefined ? "" : ` of ${formatCount(total)}`;
     content = (
-      <>
-        {request.scoped.ports !== undefined && (
-          <p className="map-line-note">
-            The port filter is not applied here: arrows between namespaces carry no ports. Open a namespace to use it.
-          </p>
-        )}
-        {shown.content}
-      </>
+      <div className="ui-card paths-card">
+        <span>{`Loading paths… ${formatCount(paths.loaded)}${of}`}</span>
+        {takingLong && <TakingLong />}
+      </div>
     );
+  } else {
+    graph = workloadGraph(paths.paths, index);
   }
+  const drawn = graph && drawnOf({ url, graph, verdicts, layoutKey, scoped: workload });
 
   return (
     <section
       className="map"
       ref={section}
       tabIndex={-1}
-      aria-label={label}
+      aria-label={drawn?.label ?? "Map"}
       onClickCapture={(e) => {
         // The link may leave with the redraw it causes; the focus stays in the map.
         if ((e.target as Element).closest("a")) section.current?.focus({ preventScroll: true });
       }}
     >
+      {workload && (
+        <p className="map-line-note">
+          <Link to={url.scopeTo({})}>← All namespaces</Link>
+        </p>
+      )}
+      {!workload && request.scoped.ports !== undefined && (
+        <p className="map-line-note">
+          The port filter is not applied here: arrows between namespaces carry no ports. Open a namespace to use it.
+        </p>
+      )}
       {content}
+      {drawn?.content}
     </section>
+  );
+}
+
+function tooLarge(url: Url, what: string): ReactNode {
+  return (
+    <div className="ui-card paths-card">
+      <span>{`This view has ${what}, too many to draw. Narrow it with the filters above, or use the list.`}</span>
+      <Link to={url.viewTo(false)}>Show as list</Link>
+    </div>
   );
 }
 
@@ -112,10 +164,7 @@ function drawnOf(props: {
   }
   if (drawing.nodes.length > MAX_NODES) {
     const what = scoped ? "workloads and networks" : "namespaces and networks";
-    return card(
-      `This view has ${formatCount(drawing.nodes.length)} ${what}, too many to draw. Narrow it with the filters above, or use the list.`,
-      <Link to={url.viewTo(false)}>Show as list</Link>,
-    );
+    return { label: "Map", content: tooLarge(url, `${formatCount(drawing.nodes.length)} ${what}`) };
   }
 
   const out = drawing.filteredOut;

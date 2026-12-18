@@ -6,10 +6,12 @@ import { analysisQuery, pathsQuery, reasonsQuery, sourcesQuery } from "../../api
 import { FailedStrip, NoWorkloadsLine, PartialCauses, PartialStrip, Strip } from "../../components/analysis-strips";
 import { LoadError } from "../../components/load-error";
 import { PageTitle } from "../../components/page-title";
+import { endpointIndex } from "../../lib/endpoints";
 import { pathRefText } from "../../lib/open-path";
-import { pathsRequest } from "../../lib/path-filter";
+import { exactCounts } from "../../lib/path-counts";
+import { hasScope, pathsRequest } from "../../lib/path-filter";
 import { isPartialCause, noWorkloadSources } from "../../lib/reasons";
-import { classify } from "../../lib/status";
+import { classify, totalOf } from "../../lib/status";
 import { VERDICTS } from "../../lib/verdict";
 import { formatWhen } from "../../lib/time";
 import { useLoadError } from "../../lib/use-load-error";
@@ -21,6 +23,7 @@ import type { ShellContext } from "../../shell/environment-shell";
 import { FilterFrame } from "./filter-frame";
 import { ListResults } from "./list-results";
 import { MapView } from "./map/map-view";
+import { MAX_MAP_PATHS, useMapPaths } from "./map/use-map-paths";
 import { pathKeyText } from "./model";
 import { ChainSkeleton, PathDetails } from "./path-details";
 import { PathInfo } from "./path-info";
@@ -53,7 +56,11 @@ export function PathsPage() {
   // The map shows the chosen verdicts, and without a choice every one but Deny.
   const chosen = url.filter.verdict;
   const mapVerdicts = VERDICTS.filter((v) => (chosen.length > 0 ? chosen.includes(v) : v !== "deny"));
-  const rows = paths.data?.pages.flatMap((p) => p.items) ?? [];
+  const scopedMap = onMap && request !== undefined && hasScope(request.scoped);
+  const mapCounts = scopedMap && data ? exactCounts(data.edges, endpointIndex(data), request.scoped) : undefined;
+  const mapTotal = mapCounts && totalOf(mapCounts);
+  const mapPaths = useMapPaths(baselineRef?.id ?? 0, request, scopedMap && (mapTotal ?? 0) <= MAX_MAP_PATHS);
+  const rows = (onMap ? mapPaths.paths : paths.data?.pages.flatMap((p) => p.items)) ?? [];
   const reasons = useQuery(reasonsQuery());
   // Only the causes of an analysis with no paths say anything about its sources.
   const unexplained =
@@ -131,11 +138,19 @@ export function PathsPage() {
           environment={name}
           data={data}
           request={request}
-          error={onMap ? undefined : pathsError}
+          error={onMap ? mapPaths.error : pathsError}
           verdicts={onMap ? mapVerdicts : undefined}
         >
           {onMap ? (
-            <MapView url={url} analysisId={baselineRef?.id ?? 0} data={data} request={request} verdicts={mapVerdicts} />
+            <MapView
+              url={url}
+              analysisId={baselineRef?.id ?? 0}
+              data={data}
+              request={request}
+              verdicts={mapVerdicts}
+              paths={mapPaths}
+              total={mapTotal}
+            />
           ) : (
             <ListResults
               url={url}
