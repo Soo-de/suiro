@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Soo-de/suiro/internal/config"
@@ -287,10 +288,7 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return fail(stderr, err)
 	}
 	if flags.explain != nil {
-		if err := explain(ctx, analyzer, b, *flags.explain, flags.format, stdout); err != nil {
-			return fail(stderr, err)
-		}
-		return nil
+		return explainLocal(ctx, analyzer, b, *flags.explain, flags.format, stdout, stderr)
 	}
 	a, err := analyzer.Analyze(ctx, b)
 	if err != nil {
@@ -312,20 +310,60 @@ func parsePathKey(key string) (model.PathKey, error) {
 	return model.ParsePathKey(strings.Replace(key, " -> ", " → ", 1))
 }
 
-// explain prints the chains of the one path of b that key names.
-func explain(ctx context.Context, analyzer core.Analyzer, b model.Bundle, key, format string, stdout io.Writer) error {
+// explainLocal prints the chains of the one path of b that key names, then
+// the partial note of b's analysis on stderr. Its exit code is 0 either way.
+func explainLocal(ctx context.Context, analyzer core.Analyzer, b model.Bundle, key, format string, stdout, stderr io.Writer) error {
 	k, err := parsePathKey(key)
 	if err != nil {
-		return err
+		return fail(stderr, err)
 	}
 	d, err := analyzer.Explain(ctx, b, k)
 	if err != nil {
-		return err
+		return fail(stderr, err)
+	}
+	a, err := analyzer.Analyze(ctx, b)
+	if err != nil {
+		return fail(stderr, err)
 	}
 	if format == formatJSON {
-		return writeJSON(stdout, d)
+		err = writeJSON(stdout, d)
+	} else {
+		err = writeDetailTable(stdout, d)
 	}
-	return writeDetailTable(stdout, d)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	writePartialNote(stderr, a.Status, a.Problems, d.Reasons)
+	return nil
+}
+
+// writePartialNote says on w that a partial analysis may not hold for a path,
+// then lists the problems whose reason is one of the path's, in the problems'
+// order. A done or failed analysis gets no note; write errors are ignored.
+func writePartialNote(w io.Writer, status model.AnalysisStatus, problems []model.Problem, reasons []model.ReasonCode) {
+	if status != model.AnalysisPartial {
+		return
+	}
+	var buf strings.Builder
+	buf.WriteString("suiro: the analysis is partial: some input was unusable, so this path's verdict may not hold\n")
+	for _, p := range problems {
+		if !slices.Contains(reasons, p.Reason) {
+			continue
+		}
+		line := "suiro:   " + string(p.Reason) + " " + p.Subject
+		if p.Message != "" {
+			line += ": " + p.Message
+		}
+		if o := p.Origin; o != nil && o.File != "" {
+			line += " (" + o.File
+			if o.Line > 0 {
+				line += ":" + strconv.Itoa(o.Line)
+			}
+			line += ")"
+		}
+		buf.WriteString(plain(line) + "\n")
+	}
+	_, _ = io.WriteString(w, buf.String())
 }
 
 // loadBundle reads file as local mode analyzes it, with profile in place of

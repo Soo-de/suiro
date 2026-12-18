@@ -31,6 +31,8 @@ of its analysis, as suiro analyze --explain prints them in local mode.
 attempt when it has no baseline yet. When a newer attempt did not succeed,
 stderr names it.
 
+When the analysis is partial, stderr says so and lists its problems that carry a reason of the path.
+
 Flags:
   --environment <name>    environment to read (see suiro environments)
   --analysis <id>         analysis to read, by its id
@@ -120,8 +122,8 @@ func TestRemoteExplainEqualsLocalMode(t *testing.T) {
 					for _, given := range []string{key, strings.Replace(key, " → ", " -> ", 1)} {
 						r := testRemoteRun(t, config.CLI{}, "explain", "--environment", name, "--path", given,
 							"--server", srv.URL, "--format", format)
-						if r.code != ExitOK || r.stderr != "" {
-							t.Fatalf("%s %s: exit %d, stderr %q", format, given, r.code, r.stderr)
+						if r.code != ExitOK || r.stderr != local.stderr {
+							t.Fatalf("%s %s: exit %d, stderr %q, local mode %q", format, given, r.code, r.stderr, local.stderr)
 						}
 						if r.stdout != local.stdout {
 							t.Errorf("%s %s:\n%q\nlocal mode:\n%q", format, given, r.stdout, local.stdout)
@@ -154,7 +156,10 @@ func TestRemoteExplainRequest(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.path, func(t *testing.T) {
 			const body = `{"surprise":"<kept>","key":{"source":"s","destination":"d","ports":{"protocol":"tcp","from":1,"to":1}},"verdict":"allow"}`
-			srv, rec := fakeRemoteServe(t, fakeRemoteRoutes(map[string]string{"/api/v1/analyses/3/paths/detail": body}))
+			srv, rec := fakeRemoteServe(t, fakeRemoteRoutes(map[string]string{
+				"/api/v1/analyses/3/paths/detail": body,
+				"/api/v1/analyses/3":              `{"status":"done"}`,
+			}))
 			r := testRemoteRun(t, config.CLI{}, "explain", "--analysis", "3", "--path", c.path,
 				"--server", srv.URL, "--format", "json")
 			if r.code != ExitOK || r.stderr != "" {
@@ -162,8 +167,11 @@ func TestRemoteExplainRequest(t *testing.T) {
 			}
 			testRemoteWantJSON(t, r.stdout, []byte(body))
 			reqs := rec.all()
-			if len(reqs) != 1 {
+			if len(reqs) != 2 {
 				t.Fatalf("%d requests", len(reqs))
+			}
+			if reqs[1].URL.Path != "/api/v1/analyses/3" {
+				t.Errorf("second request %s", reqs[1].URL.Path)
 			}
 			req := reqs[0]
 			if req.Method != http.MethodGet || req.URL.Path != "/api/v1/analyses/3/paths/detail" {
@@ -229,7 +237,7 @@ func TestRemoteExplainByEnvironment(t *testing.T) {
 	if !strings.Contains(r.stdout, testRemoteLabKey().String()) {
 		t.Errorf("stdout %q lacks the key", r.stdout)
 	}
-	want := []string{"/api/v1/environments", "/api/v1/analyses/1/paths/detail"}
+	want := []string{"/api/v1/environments", "/api/v1/analyses/1/paths/detail", "/api/v1/analyses/1"}
 	if got := rec.paths(); !slices.Equal(got, want) {
 		t.Errorf("requests %q, want %q", got, want)
 	}
