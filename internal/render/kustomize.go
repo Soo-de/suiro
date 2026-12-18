@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 
@@ -206,35 +207,20 @@ func withOriginAnnotations(file string, content []byte) ([]byte, *failure) {
 	if err != nil {
 		return nil, fail(model.ReasonRenderFailed, msgInvalidYAML, file, refusedLine(content))
 	}
-	if len(docs) != 1 || docs[0].Kind != yamlv3.DocumentNode || len(docs[0].Content) != 1 ||
-		docs[0].Content[0].Kind != yamlv3.MappingNode {
+	var k types.Kustomization
+	if len(docs) != 1 || len(docs[0].Content) != 1 || docs[0].Content[0].Kind != yamlv3.MappingNode ||
+		k.Unmarshal(content) != nil || slices.Contains(k.BuildMetadata, types.OriginAnnotations) {
 		return content, nil
 	}
+	scalar := func(v string) *yamlv3.Node { return &yamlv3.Node{Kind: yamlv3.ScalarNode, Tag: "!!str", Value: v} }
+	list := &yamlv3.Node{Kind: yamlv3.SequenceNode, Tag: "!!seq"}
+	for _, v := range append(k.BuildMetadata, types.OriginAnnotations) {
+		list.Content = append(list.Content, scalar(v))
+	}
+	// encoding/json folds key case and the last key in byte order wins, which
+	// is the all-lowercase one, so this entry overrides any spelling present.
 	m := docs[0].Content[0]
-	origin := &yamlv3.Node{Kind: yamlv3.ScalarNode, Tag: "!!str", Value: string(types.OriginAnnotations)}
-	var list *yamlv3.Node
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == "buildMetadata" {
-			list = m.Content[i+1]
-		}
-	}
-	switch {
-	case list == nil:
-		m.Content = append(m.Content,
-			&yamlv3.Node{Kind: yamlv3.ScalarNode, Tag: "!!str", Value: "buildMetadata"},
-			&yamlv3.Node{Kind: yamlv3.SequenceNode, Tag: "!!seq", Content: []*yamlv3.Node{origin}})
-	case list.Kind == yamlv3.SequenceNode:
-		for _, n := range list.Content {
-			if n.Kind == yamlv3.ScalarNode && n.Value == origin.Value {
-				return content, nil
-			}
-		}
-		list.Content = append(list.Content, origin)
-	case list.Kind == yamlv3.ScalarNode && list.Tag == "!!null":
-		*list = yamlv3.Node{Kind: yamlv3.SequenceNode, Tag: "!!seq", Content: []*yamlv3.Node{origin}}
-	default:
-		return content, nil
-	}
+	m.Content = append(m.Content, scalar("buildmetadata"), list)
 	var buf bytes.Buffer
 	enc := yamlv3.NewEncoder(&buf)
 	enc.SetIndent(2)
