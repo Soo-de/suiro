@@ -353,18 +353,20 @@ func TestListPathsReaderErrors(t *testing.T) {
 	tests := []struct {
 		name       string
 		reader     *pathsReader
+		query      string
 		wantStatus int
 		wantCode   string
 	}{
-		{"paths not found", &pathsReader{pathsErr: fmt.Errorf("read: %w", store.ErrNotFound)}, 404, "analysis-not-found"},
-		{"paths plain error", &pathsReader{pathsErr: handlerBackendFailure()}, 500, ""},
-		{"analysis plain error", &pathsReader{analysisErr: handlerBackendFailure()}, 500, ""},
+		{"paths not found", &pathsReader{pathsErr: fmt.Errorf("read: %w", store.ErrNotFound)}, "data", 404, "analysis-not-found"},
+		{"paths plain error", &pathsReader{pathsErr: handlerBackendFailure()}, "data", 500, ""},
+		// The analysis is read only for an empty page.
+		{"analysis plain error", &pathsReader{analysisErr: handlerBackendFailure()}, "empty-namespace", 500, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newHandlerSetup(t, handlerLister{})
 			h := pathsWrapped(t, s, tt.reader, nil)
-			status, body, _ := handlerGet(t, h, "listPaths", "/api/v1/analyses/"+pathsID(s.lab)+"/paths?namespace=data")
+			status, body, _ := handlerGet(t, h, "listPaths", "/api/v1/analyses/"+pathsID(s.lab)+"/paths?namespace="+tt.query)
 			if status != tt.wantStatus {
 				t.Fatalf("status = %d, want %d; body %s", status, tt.wantStatus, body)
 			}

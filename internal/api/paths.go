@@ -11,6 +11,10 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 )
 
+// listPaths answers one page of paths. It makes one paged store read; the whole
+// analysis is read in addition only when the page is empty, because a failed
+// analysis has no paths and every endpoint named in the filter is an end of a
+// returned path.
 func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 	const op = "listPaths"
 	id, ok := h.pathID(w, r)
@@ -25,13 +29,6 @@ func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 	if len(pq.namespaces) == 0 && len(pq.srcNS) == 0 && len(pq.dstNS) == 0 && pq.endpoint == "" && pq.source == "" && pq.destination == "" {
 		h.writeProblem(w, http.StatusBadRequest, codeScopeRequired,
 			"The path list needs a scope: namespace, sourceNamespace, destinationNamespace, endpoint, source or destination.")
-		return
-	}
-	a, ok := h.loadAnalysis(w, r, op, id)
-	if !ok {
-		return
-	}
-	if !h.requireEndpoints(w, a, id, pq.endpoint, pq.source, pq.destination) {
 		return
 	}
 	f := store.PathFilter{
@@ -52,6 +49,17 @@ func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.readFailed(w, r, op, err)
 		return
+	}
+	if len(page.Paths) == 0 {
+		// Only an empty page needs the analysis: it tells a failed analysis
+		// or an unknown endpoint from a filter that matches no path.
+		a, ok := h.loadAnalysis(w, r, op, id)
+		if !ok {
+			return
+		}
+		if !h.requireEndpoints(w, a, id, pq.endpoint, pq.source, pq.destination) {
+			return
+		}
 	}
 	list := PathList{Items: page.Paths}
 	if list.Items == nil {
