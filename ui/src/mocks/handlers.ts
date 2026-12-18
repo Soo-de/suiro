@@ -153,7 +153,13 @@ const demoLists = Object.fromEntries(
     },
   ]),
 );
-const demoFixtures = defaultFixtures.filter((n) => !n.startsWith("paths-") && !n.startsWith("map-"));
+// The gate chains of the other paths of analyses 2 and 3 are recorded for the demo only.
+const demoFixtures = [
+  ...defaultFixtures.filter((n) => !n.startsWith("paths-") && !n.startsWith("map-")),
+  "detail-3-rollout.json",
+  ...recorded("detail-2-rec-"),
+  ...recorded("detail-3-rec-"),
+];
 
 export const scenarios:Record<string, RequestHandler[]> = {
   default: handlersFor(defaultFixtures),

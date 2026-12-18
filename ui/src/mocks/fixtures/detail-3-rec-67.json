@@ -1,0 +1,63 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/3/paths/detail?source=k8s%3Aapps%2FDeployment%2Fcilium%2Fd&destination=k8s%3Aapps%2FDeployment%2Fapp%2Fb&ports=tcp%2F0-65535"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "k8s:apps/Deployment/cilium/d",
+      "destination": "k8s:apps/Deployment/app/b",
+      "ports": {
+        "protocol": "tcp",
+        "from": 0,
+        "to": 65535
+      }
+    },
+    "verdict": "unknown",
+    "reasons": [
+      "policy-kind-unsupported"
+    ],
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          }
+        },
+        "outcome": "undetermined",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "egress",
+              "members": []
+            },
+            "outcome": "undetermined",
+            "reason": "policy-kind-unsupported"
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "ingress",
+              "members": []
+            },
+            "outcome": "pass"
+          }
+        ]
+      }
+    ]
+  }
+}

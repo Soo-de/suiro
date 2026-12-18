@@ -866,5 +866,461 @@
   {
     "file": "map-1-error.json",
     "state": "Map paths of namespace data in analysis 1 answering 500"
+  },
+  {
+    "file": "detail-2-rec-01.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/payments/api on tcp/0-65535 in analysis 2: deny"
+  },
+  {
+    "file": "detail-2-rec-02.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/payments/api on udp/0-65535 in analysis 2: deny"
+  },
+  {
+    "file": "detail-2-rec-03.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/payments/web on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-04.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/payments/web on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-05.json",
+    "state": "Detail of internet to k8s:apps/Deployment/payments/api on tcp/0-65535 in analysis 2: deny"
+  },
+  {
+    "file": "detail-2-rec-06.json",
+    "state": "Detail of internet to k8s:apps/Deployment/payments/api on udp/0-65535 in analysis 2: deny"
+  },
+  {
+    "file": "detail-2-rec-07.json",
+    "state": "Detail of internet to k8s:apps/Deployment/payments/web on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-08.json",
+    "state": "Detail of internet to k8s:apps/Deployment/payments/web on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-09.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to external-private on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-10.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to external-private on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-11.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to internet on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-12.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to internet on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-13.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to k8s:apps/Deployment/payments/web on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-14.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to k8s:apps/Deployment/payments/web on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-15.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to link-local on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-16.json",
+    "state": "Detail of k8s:apps/Deployment/payments/api to link-local on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-17.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to external-private on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-18.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to external-private on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-19.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to internet on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-20.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to internet on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-21.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to k8s:apps/Deployment/payments/api on tcp/0-8079 in analysis 2: deny"
+  },
+  {
+    "file": "detail-2-rec-22.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to k8s:apps/Deployment/payments/api on tcp/8080 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-23.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to k8s:apps/Deployment/payments/api on tcp/8081-65535 in analysis 2: deny"
+  },
+  {
+    "file": "detail-2-rec-24.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to k8s:apps/Deployment/payments/api on udp/0-65535 in analysis 2: deny"
+  },
+  {
+    "file": "detail-2-rec-25.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to link-local on tcp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-2-rec-26.json",
+    "state": "Detail of k8s:apps/Deployment/payments/web to link-local on udp/0-65535 in analysis 2: allow"
+  },
+  {
+    "file": "detail-3-rec-01.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/app/a on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-02.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/app/a on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-03.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/app/b on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-04.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/app/b on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-05.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/calico/c on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-06.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/cilium/d on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-07.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/cilium/d on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-08.json",
+    "state": "Detail of external-private to k8s:apps/Deployment/rollouts/e on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-09.json",
+    "state": "Detail of internet to k8s:apps/Deployment/app/a on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-10.json",
+    "state": "Detail of internet to k8s:apps/Deployment/app/a on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-11.json",
+    "state": "Detail of internet to k8s:apps/Deployment/app/b on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-12.json",
+    "state": "Detail of internet to k8s:apps/Deployment/app/b on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-13.json",
+    "state": "Detail of internet to k8s:apps/Deployment/calico/c on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-14.json",
+    "state": "Detail of internet to k8s:apps/Deployment/calico/c on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-15.json",
+    "state": "Detail of internet to k8s:apps/Deployment/cilium/d on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-16.json",
+    "state": "Detail of internet to k8s:apps/Deployment/cilium/d on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-17.json",
+    "state": "Detail of internet to k8s:apps/Deployment/rollouts/e on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-18.json",
+    "state": "Detail of internet to k8s:apps/Deployment/rollouts/e on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-19.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to external-private on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-20.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to external-private on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-21.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to internet on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-22.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to internet on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-23.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/app/b on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-24.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/app/b on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-25.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/calico/c on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-26.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/calico/c on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-27.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/cilium/d on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-28.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/cilium/d on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-29.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/rollouts/e on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-30.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to k8s:apps/Deployment/rollouts/e on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-31.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to link-local on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-32.json",
+    "state": "Detail of k8s:apps/Deployment/app/a to link-local on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-33.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to external-private on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-34.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to external-private on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-35.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to internet on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-36.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to internet on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-37.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/app/a on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-38.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/app/a on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-39.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/calico/c on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-40.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/calico/c on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-41.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/cilium/d on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-42.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/cilium/d on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-43.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/rollouts/e on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-44.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to k8s:apps/Deployment/rollouts/e on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-45.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to link-local on tcp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-46.json",
+    "state": "Detail of k8s:apps/Deployment/app/b to link-local on udp/0-65535 in analysis 3: allow"
+  },
+  {
+    "file": "detail-3-rec-47.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to external-private on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-48.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to external-private on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-49.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to internet on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-50.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to internet on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-51.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/app/a on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-52.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/app/a on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-53.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/app/b on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-54.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/app/b on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-55.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/cilium/d on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-56.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/cilium/d on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-57.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/rollouts/e on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-58.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to k8s:apps/Deployment/rollouts/e on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-59.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to link-local on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-60.json",
+    "state": "Detail of k8s:apps/Deployment/calico/c to link-local on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-61.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to external-private on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-62.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to external-private on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-63.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to internet on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-64.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to internet on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-65.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/app/a on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-66.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/app/a on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-67.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/app/b on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-68.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/app/b on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-69.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/calico/c on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-70.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/calico/c on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-71.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/rollouts/e on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-72.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to k8s:apps/Deployment/rollouts/e on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-73.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to link-local on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-74.json",
+    "state": "Detail of k8s:apps/Deployment/cilium/d to link-local on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-75.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to external-private on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-76.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to external-private on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-77.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to internet on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-78.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to internet on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-79.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/app/a on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-80.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/app/a on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-81.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/app/b on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-82.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/app/b on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-83.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/calico/c on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-84.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/calico/c on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-85.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/cilium/d on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-86.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to k8s:apps/Deployment/cilium/d on udp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-87.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to link-local on tcp/0-65535 in analysis 3: unknown"
+  },
+  {
+    "file": "detail-3-rec-88.json",
+    "state": "Detail of k8s:apps/Deployment/rollouts/e to link-local on udp/0-65535 in analysis 3: unknown"
   }
 ]

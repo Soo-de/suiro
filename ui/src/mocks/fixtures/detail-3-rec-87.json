@@ -1,0 +1,64 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/analyses/3/paths/detail?source=k8s%3Aapps%2FDeployment%2Frollouts%2Fe&destination=link-local&ports=tcp%2F0-65535"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "key": {
+      "source": "k8s:apps/Deployment/rollouts/e",
+      "destination": "link-local",
+      "ports": {
+        "protocol": "tcp",
+        "from": 0,
+        "to": 65535
+      }
+    },
+    "verdict": "unknown",
+    "reasons": [
+      "workload-kind-unsupported"
+    ],
+    "classes": [
+      {
+        "pair": {
+          "source": {
+            "name": "cluster",
+            "addresses": [
+              "10.244.0.0/16"
+            ]
+          },
+          "destination": {
+            "name": "link-local",
+            "addresses": [
+              "169.254.0.0/16"
+            ]
+          }
+        },
+        "outcome": "undetermined",
+        "gates": [
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "members": [
+                "endpoint:k8s:apps/Deployment/rollouts/e"
+              ]
+            },
+            "outcome": "undetermined",
+            "reason": "workload-kind-unsupported"
+          },
+          {
+            "gate": {
+              "layer": "kubernetes",
+              "type": "filter",
+              "direction": "egress",
+              "members": []
+            },
+            "outcome": "pass"
+          }
+        ]
+      }
+    ]
+  }
+}
