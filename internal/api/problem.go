@@ -18,6 +18,8 @@ const (
 	codePathNotFound        = "path-not-found"
 	codeExplainGone         = "explain-unavailable"
 	codeExplainTimeout      = "explain-timeout"
+	codeRouteNotFound       = "route-not-found"
+	codeMethodNotAllowed    = "method-not-allowed"
 )
 
 // writeJSON encodes body into a buffer first, so an encoding failure becomes
