@@ -337,6 +337,42 @@ describe("pointing at a box", () => {
     act(() => testPathsButton("Verdict: Allow, Placement, Unknown").focus());
     await restored(rest);
   });
+
+  it("clears when focus moves to a link above the canvas, inside the same section", async () => {
+    await open();
+    const rest = testMapMark(unrelated());
+    act(() => marketing().focus());
+    await active(rest);
+    act(() => screen.getByRole("link", { name: "Show them" }).focus());
+    await restored(rest);
+  });
+
+  it("keeps the arrows while focus moves from a box to one of its arrows", async () => {
+    await open();
+    const rest = testMapMark(unrelated());
+    act(() => marketing().focus());
+    await active(rest);
+    act(() => testMapArrow("marketing to internet: open, 2 allow").focus());
+    await active(rest);
+  });
+
+  it("keeps an arrow shown only for the active box when the section takes the focus, until its click opens it", async () => {
+    const u = await open();
+    const rest = testMapMark(unrelated());
+    const label = "marketing to internet: open, 2 allow";
+    expect(testMapArrowNames()).not.toContain(label);
+    act(() => marketing().focus());
+    await active(rest);
+    act(() => testMapArrow(label).focus());
+    await active(rest);
+    act(() => testMapSection().focus());
+    expect(testMapArrowNames()).toContain(label);
+    await u.click(testMapArrow(label));
+    await until(() => {
+      expect(testMapParams("sourceNamespace")).toEqual(["marketing"]);
+      expect(testMapParams("destination")).toEqual(["internet"]);
+    });
+  });
 });
 
 describe("opening from the map", () => {

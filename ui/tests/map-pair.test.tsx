@@ -196,3 +196,58 @@ describe("the pair panel", () => {
     expect(screen.queryByRole("link", { name: "← All ports" })).toBeNull();
   });
 });
+
+describe("the open pair under a verdict filter", () => {
+  const BLOCKED = `${testPathsMailer} → ${testPathsDb}`;
+  const q = new URLSearchParams({ "pair.source": testPathsMailer, "pair.destination": testPathsDb });
+  const blockedHeading = () => screen.getByRole("heading", { level: 2, name: "mailer → db" });
+
+  it("keeps the panel and the arrow when Deny is removed, and does not count the pair", async () => {
+    const u = await open("&namespace=data&verdict=allow&verdict=placement&verdict=unknown&verdict=deny");
+    await u.click(arrow(BLOCKED));
+    await until(blockedHeading);
+    await u.click(testPathsButton("Verdict: Allow, Deny, Placement, Unknown"));
+    await u.click(await until(() => screen.getByRole("checkbox", { name: /^Deny/ })));
+    await until(() => expect(testMapParams("verdict")).not.toContain("deny"));
+    await until(blockedHeading);
+    await until(() => expect(arrow(BLOCKED)).toBeInTheDocument());
+    expect(testMapParams("pair.source")).toEqual([testPathsMailer]);
+    const hidden = () => {
+      const m = /(\d+) pairs? without the chosen verdicts (?:are|is) not drawn\./.exec(testMapSection().textContent ?? "");
+      return m ? Number(m[1]) : 0;
+    };
+    const whileOpen = hidden();
+    await u.click(screen.getByRole("button", { name: "Close panel" }));
+    await until(() => expect(screen.queryByRole("heading", { level: 2, name: "mailer → db" })).toBeNull());
+    await until(() => expect(hidden()).toBe(whileOpen + 1));
+  });
+
+  it("draws the arrow when the address opens the pair with the default verdicts", async () => {
+    await open(`&namespace=data&${q.toString()}`);
+    await until(() => expect(arrow(BLOCKED)).toBeInTheDocument());
+    expect(blockedHeading()).toBeInTheDocument();
+  });
+
+  it("returns the focus inside the map section on Close when the arrow is not drawn", async () => {
+    const u = await open(`&namespace=data&${q.toString()}`);
+    await until(blockedHeading);
+    await u.click(screen.getByRole("button", { name: "Close panel" }));
+    await until(() => expect(screen.queryByRole("heading", { level: 2, name: "mailer → db" })).toBeNull());
+    await until(() => expect(testMapSection().contains(document.activeElement)).toBe(true));
+  });
+
+  it("draws the open pair when nothing else is, and shows the blocked card after Close", async () => {
+    const CARD = "Every path in this view is blocked.";
+    const u = await open(`&sourceNamespace=marketing&destinationNamespace=data&${q.toString()}`);
+    await until(blockedHeading);
+    await until(() => expect(arrow(BLOCKED)).toBeInTheDocument());
+    const text = testMapSection().textContent ?? "";
+    expect(text).toContain("mailer");
+    expect(text).toContain("db");
+    expect(testMapArrows()).toHaveLength(1);
+    expect(testOverviewLacks(CARD)).toBe(true);
+    await u.click(screen.getByRole("button", { name: "Close panel" }));
+    await until(() => expect(screen.queryByRole("heading", { level: 2, name: "mailer → db" })).toBeNull());
+    await until(() => expect(testOverviewLacks(CARD)).toBe(false));
+  });
+});
