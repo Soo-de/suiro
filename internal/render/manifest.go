@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	yamlv3 "go.yaml.in/yaml/v3"
 	"sigs.k8s.io/yaml"
@@ -211,7 +213,16 @@ func validHead(h head) bool {
 		return false
 	}
 	return kindPattern.MatchString(h.Kind) && h.Name != "" &&
-		!strings.Contains(h.Name, "/") && !strings.Contains(h.Namespace, "/")
+		isKeyPart(group) && isKeyPart(h.Name) && isKeyPart(h.Namespace)
+}
+
+// isKeyPart reports whether s can be part of an object key: no "/", no
+// control or space character, and no U+FFFD, which is what the JSON
+// conversion leaves of invalid UTF-8.
+func isKeyPart(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		return r == '/' || r == utf8.RuneError || unicode.IsControl(r) || unicode.IsSpace(r)
+	})
 }
 
 // kindOf returns "k8s:<group or core>/<Kind>".
