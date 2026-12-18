@@ -1,3 +1,4 @@
+import { computedPathLists } from "./demo-paths";
 import { delay, http, HttpResponse, type RequestHandler } from "msw";
 
 type Fixture = {
@@ -141,8 +142,22 @@ const manyPaths = [
 // One environment, cluster-namespaces, with no analysis yet.
 const unanalyzed = (sources: string) => ["environments-no-analysis.json", sources];
 
-export const scenarios: Record<string, RequestHandler[]> = {
+// The demo answers every filter of analyses 1 to 3 by computing it from the complete recorded list, so it
+// holds no other recorded path list or map answer. Path details come from the fixtures.
+const demoLists = Object.fromEntries(
+  ["1", "2", "3"].map((id) => [
+    id,
+    {
+      items: (fixture(`paths-${id}.json`).body as { items: never[] }).items,
+      endpoints: (fixture(`analysis-${id}.json`).body as { endpoints: never[] }).endpoints,
+    },
+  ]),
+);
+const demoFixtures = defaultFixtures.filter((n) => !n.startsWith("paths-") && !n.startsWith("map-"));
+
+export const scenarios:Record<string, RequestHandler[]> = {
   default: handlersFor(defaultFixtures),
+  demo: [computedPathLists(demoLists), ...handlersFor(demoFixtures)],
   mixed: handlersFor(mixed),
   waiting: handlersFor(mixed),
   "row-missing": handlersFor([
