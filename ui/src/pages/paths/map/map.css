@@ -12,7 +12,9 @@
 .map-canvas,
 .map-waiting {
   box-sizing: border-box;
-  height: max(420px, calc(100dvh - var(--shell-bar-height) - 300px));
+
+  /* `--map-top` is measured; the fallback stands until then. */
+  height: max(420px, calc(100dvh - var(--map-top, calc(var(--shell-bar-height) + 300px))));
 }
 
 .map-canvas {
@@ -33,6 +35,38 @@
 
   color-scheme: normal;
 }
+
+/* The library names its classes in its own way. */
+/* stylelint-disable selector-class-pattern */
+.map .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+}
+
+.map .react-flow__controls-button {
+  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.map .react-flow__controls-button:last-child {
+  border-bottom: 0;
+}
+
+.map .react-flow__controls-button:hover {
+  background: var(--sel);
+}
+
+/* The canvas cuts what lies outside a button. */
+.map .react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+/* stylelint-enable selector-class-pattern */
 
 .map-node {
   display: flex;

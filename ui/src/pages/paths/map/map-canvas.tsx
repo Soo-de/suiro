@@ -7,9 +7,10 @@ import {
   type Node,
   type NodeProps,
   type NodeTypes,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { createContext, useCallback, useContext, useState, type FocusEvent } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type FocusEvent } from "react";
 import { Link, type To } from "react-router";
 import { LoadError } from "../../../components/load-error";
 import { VerdictIcon } from "../../../components/icons";
@@ -18,7 +19,8 @@ import { formatCount } from "../../../lib/status";
 import { VERDICTS } from "../../../lib/verdict";
 import { usePathsUrl } from "../use-paths-url";
 import { noteText, REACH_LABEL, REACH_VERDICT, type Drawing, type MapNode } from "./graph";
-import { arrowShape, layoutDrawing, type Rect } from "./layout";
+import { arrowShape, layoutDrawing, spreadEnds, type Rect } from "./layout";
+import { useFillWindow } from "./use-fill-window";
 
 type DrawnNode = Drawing["nodes"][number];
 type DrawnArrow = Drawing["arrows"][number];
@@ -28,7 +30,8 @@ const MapContext = createContext<{ scoped: boolean; activate: (id: string) => vo
   activate: () => {},
 });
 
-const FIT = { maxZoom: 1, padding: 0.1 };
+// The zoom controls stand in the right-hand margin, so no box lies under them.
+const FIT = { maxZoom: 1, padding: { top: "24px", right: "64px", bottom: "24px", left: "24px" } } as const;
 
 function focusVisible(element: Element): boolean {
   try {
@@ -113,18 +116,21 @@ function Arrows(props: {
     });
   }
 
+  const touching = (a: DrawnArrow) => a.source === active || a.destination === active;
+  // A workload arrow's id is its pair's text.
+  const shown = drawing.arrows.filter((a) => a.atRest || touching(a) || a.id === open || a.id === kept);
+  const ends = spreadEnds(shown, rects);
+
   return (
     <svg className="map-arrows" width="1" height="1">
-      {drawing.arrows.map((arrow) => {
-        const touches = arrow.source === active || arrow.destination === active;
-        // A workload arrow's id is its pair's text.
-        if (!arrow.atRest && !touches && arrow.id !== open && arrow.id !== kept) return null;
+      {shown.map((arrow) => {
+        const touches = touching(arrow);
         const from = nodes.get(arrow.source);
         const to = nodes.get(arrow.destination);
         const a = rects.get(arrow.source);
         const b = rects.get(arrow.destination);
         if (!from || !to || !a || !b) return null;
-        const { line, head } = arrowShape(a, b);
+        const { line, head } = arrowShape(a, b, ends.get(arrow.id));
         const text = arrowText(arrow, from, to);
         const faded = active !== undefined && !touches;
         return (
@@ -183,6 +189,34 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
     return () => canvas?.removeEventListener("mouseleave", clear);
   }, []);
 
+  const fill = useFillWindow();
+  const flow = useRef<Pick<ReactFlowInstance, "fitView">>(null);
+  // Fits the drawing again whenever the canvas changes size.
+  const refit = useCallback((canvas: HTMLDivElement) => {
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      // A frame later, when React Flow has taken in the new size; a hidden canvas has none to fit into.
+      frame = requestAnimationFrame(() => {
+        if (canvas.clientWidth > 0) void flow.current?.fitView(FIT);
+      });
+    });
+    observer.observe(canvas);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, []);
+
+  const canvas = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return () => {};
+      const cleanups = [watchPointer(element), fill(element), refit(element)];
+      return () => cleanups.forEach((clean) => clean());
+    },
+    [watchPointer, fill, refit],
+  );
+
   if (layout.error) {
     return (
       <LoadError
@@ -193,7 +227,13 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
       />
     );
   }
-  if (!layout.data) return <Waiting />;
+  if (!layout.data) {
+    return (
+      <div className="ui-card map-waiting" ref={fill}>
+        Drawing the map…
+      </div>
+    );
+  }
 
   const { nodes, rects } = layout.data;
   const leave = (e: FocusEvent<HTMLDivElement>) => {
@@ -203,11 +243,14 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
   };
   return (
     <MapContext.Provider value={{ scoped, activate }}>
-      <div className="map-canvas" ref={watchPointer} onBlur={leave}>
+      <div className="map-canvas" ref={canvas} onBlur={leave}>
         <ReactFlow
           nodes={nodes}
           edges={[]}
           nodeTypes={NODE_TYPES}
+          onInit={(instance) => {
+            flow.current = instance;
+          }}
           onNodeMouseEnter={(_, node: Node) => {
             if (node.type === "node") activate(node.id);
           }}
@@ -231,13 +274,9 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
           <ViewportPortal>
             <Arrows drawing={drawing} rects={rects} active={active} scoped={scoped} open={open} kept={kept} />
           </ViewportPortal>
-          <Controls showInteractive={false} position="bottom-right" />
+          <Controls showInteractive={false} position="bottom-right" fitViewOptions={FIT} />
         </ReactFlow>
       </div>
     </MapContext.Provider>
   );
-}
-
-function Waiting() {
-  return <div className="ui-card map-waiting">Drawing the map…</div>;
 }
