@@ -13,8 +13,11 @@
 .map-waiting {
   box-sizing: border-box;
 
-  /* `--map-top` is measured; the fallback stands until then. */
-  height: max(420px, calc(100dvh - var(--map-top, calc(var(--shell-bar-height) + 300px))));
+  /* `--map-top` and `--map-below` are measured; the fallbacks stand until then. */
+  height: max(
+    420px,
+    calc(100dvh - var(--map-top, calc(var(--shell-bar-height) + 300px)) - var(--map-below, 0px))
+  );
 }
 
 .map-canvas {

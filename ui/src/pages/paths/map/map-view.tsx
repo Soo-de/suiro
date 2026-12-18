@@ -191,7 +191,7 @@ function drawnOf(props: {
           <MapCanvas key={layoutKey} layoutKey={layoutKey} drawing={drawing} scoped={scoped} />
         </Suspense>
         <Legend />
-        <p className="map-line-note ui-muted">Arrows are rules, not observed traffic.</p>
+        <p className="map-line-note map-rules ui-muted">Arrows are rules, not observed traffic.</p>
         {drawing.unconnected.length > 0 && (
           <p className="map-line-note ui-muted">{`Not connected in this view: ${drawing.unconnected.join(", ")}`}</p>
         )}

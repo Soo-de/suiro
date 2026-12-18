@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Controls,
+  getViewportForBounds,
   ReactFlow,
   useReactFlow,
   ViewportPortal,
@@ -8,6 +9,7 @@ import {
   type NodeProps,
   type NodeTypes,
   type ReactFlowInstance,
+  type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { createContext, useCallback, useContext, useRef, useState, type FocusEvent } from "react";
@@ -30,8 +32,35 @@ const MapContext = createContext<{ scoped: boolean; activate: (id: string) => vo
   activate: () => {},
 });
 
-// The zoom controls stand in the right-hand margin, so no box lies under them.
+// The zoom controls stand in the right-hand margin, so no box of a drawing that fits lies under them.
 const FIT = { maxZoom: 1, padding: { top: "24px", right: "64px", bottom: "24px", left: "24px" } } as const;
+
+const MIN_ZOOM = 0.2;
+/** Box text stays readable down to here; only the user goes below it. */
+const MIN_FIT_ZOOM = 0.8;
+
+/**
+ * Where the map stands by itself in a canvas of this size: the whole drawing, centred, or, when that would take
+ * it below `MIN_FIT_ZOOM`, at that zoom from its top-left corner.
+ */
+function startView(rects: ReadonlyMap<string, Rect>, width: number, height: number): Viewport {
+  const all = [...rects.values()];
+  const x = Math.min(...all.map((r) => r.x));
+  const y = Math.min(...all.map((r) => r.y));
+  const bounds = {
+    x,
+    y,
+    width: Math.max(...all.map((r) => r.x + r.width)) - x,
+    height: Math.max(...all.map((r) => r.y + r.height)) - y,
+  };
+  const whole = getViewportForBounds(bounds, width, height, MIN_ZOOM, FIT.maxZoom, FIT.padding);
+  if (whole.zoom >= MIN_FIT_ZOOM) return whole;
+  return {
+    x: parseInt(FIT.padding.left) - x * MIN_FIT_ZOOM,
+    y: parseInt(FIT.padding.top) - y * MIN_FIT_ZOOM,
+    zoom: MIN_FIT_ZOOM,
+  };
+}
 
 function focusVisible(element: Element): boolean {
   try {
@@ -190,28 +219,38 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
   }, []);
 
   const fill = useFillWindow();
-  const flow = useRef<Pick<ReactFlowInstance, "fitView">>(null);
-  // Fits the drawing again whenever the canvas changes size.
-  const refit = useCallback((canvas: HTMLDivElement) => {
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      // A frame later, when React Flow has taken in the new size; a hidden canvas has none to fit into.
-      frame = requestAnimationFrame(() => {
-        if (canvas.clientWidth > 0) void flow.current?.fitView(FIT);
+  const flow = useRef<Pick<ReactFlowInstance, "setViewport">>(null);
+  const element = useRef<HTMLDivElement>(null);
+  const laidOut = layout.data?.rects;
+  const place = useCallback(() => {
+    const canvas = element.current;
+    // A hidden canvas has no size to place the drawing in.
+    if (!laidOut || !canvas || canvas.clientWidth === 0) return;
+    void flow.current?.setViewport(startView(laidOut, canvas.clientWidth, canvas.clientHeight));
+  }, [laidOut]);
+  // Places the drawing again whenever the canvas changes size.
+  const refit = useCallback(
+    (canvas: HTMLDivElement) => {
+      let frame = 0;
+      const observer = new ResizeObserver(() => {
+        cancelAnimationFrame(frame);
+        // A frame later, when React Flow has taken in the new size.
+        frame = requestAnimationFrame(place);
       });
-    });
-    observer.observe(canvas);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, []);
+      observer.observe(canvas);
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      };
+    },
+    [place],
+  );
 
   const canvas = useCallback(
-    (element: HTMLDivElement | null) => {
-      if (!element) return () => {};
-      const cleanups = [watchPointer(element), fill(element), refit(element)];
+    (node: HTMLDivElement | null) => {
+      if (!node) return () => {};
+      element.current = node;
+      const cleanups = [watchPointer(node), fill(node), refit(node)];
       return () => cleanups.forEach((clean) => clean());
     },
     [watchPointer, fill, refit],
@@ -250,6 +289,7 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
           nodeTypes={NODE_TYPES}
           onInit={(instance) => {
             flow.current = instance;
+            place();
           }}
           onNodeMouseEnter={(_, node: Node) => {
             if (node.type === "node") activate(node.id);
@@ -258,9 +298,7 @@ export default function MapCanvas(props: { layoutKey: string; drawing: Drawing; 
             setActive(undefined);
             setKept(undefined);
           }}
-          fitView
-          fitViewOptions={FIT}
-          minZoom={0.2}
+          minZoom={MIN_ZOOM}
           nodesDraggable={false}
           nodesConnectable={false}
           nodesFocusable={false}
