@@ -1,7 +1,6 @@
 package render
 
 import (
-	"bytes"
 	"maps"
 	"path"
 	"regexp"
@@ -11,10 +10,8 @@ import (
 
 	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
-	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	releaseutil "helm.sh/helm/v4/pkg/release/v1/util"
-	"sigs.k8s.io/yaml"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -102,8 +99,8 @@ func outputDocuments(file, output string) []manifest {
 // has failed to sort them.
 func sortFailure(dir string, docs []manifest) *failure {
 	for _, m := range docs {
-		if _, err := yaml.YAMLToJSON([]byte(m.text)); err != nil {
-			return fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.errorLine(err))
+		if _, f := m.toJSON(); f != nil {
+			return f
 		}
 	}
 	return fail(model.ReasonRenderFailed, msgHelmTemplate, shownDir(dir), 0)
@@ -112,19 +109,9 @@ func sortFailure(dir string, docs []manifest) *failure {
 // loadFailure locates a YAML error in Chart.yaml or values.yaml after the
 // library has failed to load the chart.
 func loadFailure(t *tree, dir string) *failure {
-	chartFile, valuesFile := path.Join(dir, chartFileName), path.Join(dir, "values.yaml")
-	var meta chart.Metadata
-	if err := yaml.Unmarshal(t.files[chartFile].Content, &meta); err != nil {
-		if line, ok := namedLine(err); ok {
-			return fail(model.ReasonRenderFailed, msgInvalidYAML, chartFile, line)
-		}
-	}
-	if values, ok := t.files[valuesFile]; ok {
-		if _, err := loader.LoadValues(bytes.NewReader(values.Content)); err != nil {
-			if line, ok := namedLine(err); ok {
-				return fail(model.ReasonRenderFailed, msgInvalidYAML, valuesFile, line)
-			}
-		}
+	chartFile := path.Join(dir, chartFileName)
+	if f := checkChartFiles(dir, t.files[chartFile].Content, t.files[path.Join(dir, valuesFileName)].Content); f != nil {
+		return f
 	}
 	return fail(model.ReasonRenderFailed, msgChartLoad, chartFile, 0)
 }

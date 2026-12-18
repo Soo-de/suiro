@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"regexp"
 	"strconv"
 
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -85,33 +86,50 @@ func itemLines(m *yamlv3.Node, key string) []int {
 	return out
 }
 
-// yamlv3LineOrNone returns the line a go.yaml.in/yaml/v3 error names,
-// counted from the start of its input, or 0 when it names none.
-func yamlv3LineOrNone(err error) int {
-	n, _ := namedLine(err)
-	return n
+// yamlErrorText matches the whole message of a YAML library error.
+var yamlErrorText = regexp.MustCompile(`^yaml: line (\d+): (.*)$`)
+
+// yamlParserProblems are the parser messages that name the line before the
+// one where reading stopped; scanner messages name that line itself.
+var yamlParserProblems = map[string]bool{
+	"did not find expected <stream-start>":   true,
+	"did not find expected <document start>": true,
+	"did not find expected node content":     true,
+	"did not find expected '-' indicator":    true,
+	"did not find expected key":              true,
+	"did not find expected ',' or ']'":       true,
+	"did not find expected ',' or '}'":       true,
+	"found undefined tag handle":             true,
+	"found duplicate %YAML directive":        true,
+	"found incompatible YAML document":       true,
+	"found duplicate %TAG directive":         true,
 }
 
-// yamlLineOrFirstContent returns the line a sigs.k8s.io/yaml error names, or,
-// when it names none, firstContentLine(lines). The parser must have read
-// lines whole, or with leading lines blanked (see blankBefore), so that its
-// count starts at the file start.
-func yamlLineOrFirstContent(err error, lines [][]byte) int {
-	if n, ok := namedLine(err); ok {
-		return n
+// yamlErrorLine returns the line, counted from the start of lines, where
+// the sigs.k8s.io/yaml parser stopped, or 0 when err names none. It is never
+// past the last content line of lines.
+func yamlErrorLine(err error, lines [][]byte) int {
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		err = e
 	}
-	return firstContentLine(lines)
-}
-
-// namedLine returns the line in the "yaml: line N:" prefix both parsers
-// write, and false when the error has none.
-func namedLine(err error) (int, bool) {
-	if g := yamlErrorLine.FindStringSubmatch(err.Error()); g != nil {
-		if n, err := strconv.Atoi(g[1]); err == nil && n > 0 {
-			return n, true
+	g := yamlErrorText.FindStringSubmatch(err.Error())
+	if g == nil {
+		return 0
+	}
+	n, convErr := strconv.Atoi(g[1])
+	if convErr != nil {
+		return 0
+	}
+	if yamlParserProblems[g[2]] {
+		n++
+	}
+	if n > len(lines) {
+		n = len(lines)
+		for n > 0 && !isContentLine(lines[n-1]) {
+			n--
 		}
 	}
-	return 0, false
+	return n
 }
 
 // yamlLines cuts content into lines as both YAML parsers count them: "\r\n",

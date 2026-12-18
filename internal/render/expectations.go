@@ -1,6 +1,7 @@
 package render
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -103,11 +104,11 @@ func parseExpectations(content []byte) (doc expectationsDoc, line int, ok bool) 
 		raw, err = yaml.YAMLToJSON(blankBefore(lines, first))
 	}
 	if err != nil {
-		return doc, yamlLineOrFirstContent(err, lines), false
+		return doc, cmp.Or(yamlErrorLine(err, lines), firstContentLine(lines)), false
 	}
 	all, err := yamlv3Documents(content)
 	if err != nil {
-		return doc, yamlv3LineOrNone(err), false
+		return doc, refusedLine(content), false
 	}
 	index := slices.IndexFunc(all, func(d *yamlv3.Node) bool { return !isEmptyDocument(d) })
 	bad := 0
