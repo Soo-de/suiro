@@ -6,7 +6,7 @@ import { endpointIndex } from "../../../lib/endpoints";
 import { hasScope, type PathsRequest } from "../../../lib/path-filter";
 import { formatCount } from "../../../lib/status";
 import { VERDICTS } from "../../../lib/verdict";
-import { unknownEndsOf } from "../filter-frame";
+import { unknownEndsOf } from "../unknown-ends";
 import { PathsError, TakingLong } from "../paths-error";
 import type { usePathsUrl } from "../use-paths-url";
 import { useTakingLong } from "../use-taking-long";

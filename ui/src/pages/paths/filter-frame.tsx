@@ -1,22 +1,13 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { problemCode } from "../../api/errors";
 import type { AnalysisSummary, Endpoint, Verdict } from "../../api/types";
 import { endpointIndex, workloadNamespaces } from "../../lib/endpoints";
-import { ENDPOINT_KEYS, ignoredNote, type PathsRequest } from "../../lib/path-filter";
+import { ignoredNote, type PathsRequest } from "../../lib/path-filter";
 import { environmentPath } from "../../shell/navigation";
 import { Filters } from "./filters";
+import { unknownEndsOf } from "./unknown-ends";
 import { useNarrow } from "./use-media-query";
 import type { usePathsUrl } from "./use-paths-url";
-
-/** The endpoint filters the server rejected the request for, because the analysis does not have their key. */
-export function unknownEndsOf(error: unknown, request: PathsRequest, index: ReadonlyMap<string, Endpoint>) {
-  if (problemCode(error) !== "endpoint-not-found") return [];
-  return ENDPOINT_KEYS.flatMap((key) => {
-    const value = request.scoped[key];
-    return value !== undefined && !index.has(value) ? [{ key, value }] : [];
-  });
-}
 
 /** What both views of the page share: the filters and the lines about what they could not apply. */
 export function FilterFrame(props: {

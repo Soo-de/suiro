@@ -6,7 +6,7 @@ import { endpointIndex, endpointName } from "../../lib/endpoints";
 import { exactCounts, footerLine } from "../../lib/path-counts";
 import type { PathsRequest } from "../../lib/path-filter";
 import { CountRow } from "./count-row";
-import { unknownEndsOf } from "./filter-frame";
+import { unknownEndsOf } from "./unknown-ends";
 import { PathsError, TakingLong } from "./paths-error";
 import { PathsTable, TableSkeleton } from "./paths-table";
 import type { usePathsUrl } from "./use-paths-url";
