@@ -665,7 +665,8 @@ components:
             Stable code for programs. Known values: invalid-parameter,
             scope-required, analysis-not-found, endpoint-not-found,
             path-not-found, analysis-failed, explain-unavailable,
-            explain-timeout, environment-not-found, internal-error.
+            explain-timeout, environment-not-found, route-not-found,
+            method-not-allowed, internal-error.
 
     # Closed sets.
     Verdict:

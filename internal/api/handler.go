@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"path"
 	"slices"
 	"time"
 
@@ -62,8 +63,11 @@ type Options struct {
 	Log *slog.Logger
 }
 
-// NewHandler returns the handler of the HTTP/JSON API. It is one ServeMux, so
-// a later middleware wraps the whole API at this single point.
+// NewHandler returns the handler of the HTTP/JSON API: one ServeMux behind a
+// small router, so a later middleware wraps the whole API at this single
+// point. Every request the mux does not match is answered with a problem body:
+// 404 route-not-found for an unknown or unclean path (never a redirect), 405
+// method-not-allowed with "Allow: GET, HEAD" for another method on a known path.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Analyses == nil || o.Environments == nil || o.Sources == nil || o.Explainer == nil || o.Log == nil || o.ExplainTimeout <= 0 {
 		return nil, errors.New("api: Analyses, Environments, Sources, Explainer and Log are required and ExplainTimeout must be positive")
@@ -76,10 +80,47 @@ func NewHandler(o Options) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/analyses/{id}", h.getAnalysis)
 	mux.HandleFunc("GET /api/v1/analyses/{id}/paths", h.listPaths)
 	mux.HandleFunc("GET /api/v1/analyses/{id}/paths/detail", h.getPathDetail)
-	return mux, nil
+	return &router{mux: mux, h: h}, nil
 }
 
 type handler struct{ o Options }
+
+// router puts problem bodies on what the mux would answer with text/plain or
+// a redirect.
+type router struct {
+	mux *http.ServeMux
+	h   *handler
+}
+
+func (rt *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// The escaped path: an escaped %2E or %2F is a value, not a segment.
+	p := r.URL.EscapedPath()
+	if c := path.Clean(p); c != p && c+"/" != p {
+		rt.h.routeNotFound(w)
+		return
+	}
+	if _, pattern := rt.mux.Handler(r); pattern == "" {
+		rt.unmatched(w, r)
+		return
+	}
+	rt.mux.ServeHTTP(w, r)
+}
+
+// unmatched answers 405 when the path is a route for GET, else 404.
+func (rt *router) unmatched(w http.ResponseWriter, r *http.Request) {
+	get := r.Clone(r.Context())
+	get.Method = http.MethodGet
+	if _, pattern := rt.mux.Handler(get); pattern != "" {
+		w.Header().Set("Allow", "GET, HEAD")
+		rt.h.writeProblem(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, "This path answers GET and HEAD only.")
+		return
+	}
+	rt.h.routeNotFound(w)
+}
+
+func (h *handler) routeNotFound(w http.ResponseWriter) {
+	h.writeProblem(w, http.StatusNotFound, codeRouteNotFound, "No API operation has this path.")
+}
 
 func (h *handler) listReasons(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, "listReasons", http.StatusOK, Reasons())
