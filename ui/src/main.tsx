@@ -14,7 +14,7 @@ async function main() {
   }
   createRoot(document.getElementById("root")!).render(
     <AppProviders permissions={permissions}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <AppRoutes />
       </BrowserRouter>
     </AppProviders>,

@@ -28,5 +28,9 @@ export async function startMocking(): Promise<void> {
   if (!handlers) throw new Error(`unknown mock scenario "${name}"`);
   if (name === "waiting") seedWaiting();
   // Assets and HMR have no handler and must not trigger a warning each.
-  await setupWorker(...handlers).start({ onUnhandledFrame: "bypass" });
+  // The worker script sits under the build's base: a worker controls only pages under its own folder.
+  await setupWorker(...handlers).start({
+    onUnhandledFrame: "bypass",
+    serviceWorker: { url: `${import.meta.env.BASE_URL}mockServiceWorker.js` },
+  });
 }
