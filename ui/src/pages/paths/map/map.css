@@ -1,0 +1,203 @@
+.map {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.map-line-note {
+  overflow-wrap: anywhere;
+}
+
+.map-canvas,
+.map-waiting {
+  box-sizing: border-box;
+  height: max(420px, calc(100dvh - var(--shell-bar-height) - 300px));
+}
+
+.map-canvas {
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.map-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map .react-flow {
+  --xy-background-color: transparent;
+
+  color-scheme: normal;
+}
+
+.map-node {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 5px 10px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.map-node:hover {
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.map-node-network {
+  border-style: dashed;
+}
+
+.map-name,
+.map-box-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-detail {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.map-box {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.map-box-name {
+  display: block;
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* Only the arrows take the pointer: the layer they lie in has none. */
+.map-arrows {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+
+.map-arrow {
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.map-arrow-faded {
+  opacity: 0.25;
+}
+
+.map-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12px;
+}
+
+.map-line {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5px;
+}
+
+.map-head {
+  fill: currentcolor;
+}
+
+.map-arrow-open {
+  color: var(--status-allow);
+}
+
+.map-arrow-partly {
+  color: var(--status-placement);
+}
+
+.map-arrow-unknown {
+  color: var(--status-unknown);
+}
+
+.map-arrow-blocked {
+  color: var(--status-deny);
+}
+
+.map-arrow-partly .map-line {
+  stroke-dasharray: 10 4 2 4;
+}
+
+.map-arrow-unknown .map-line {
+  stroke-dasharray: 2 5;
+}
+
+.map-arrow-blocked .map-line {
+  stroke-dasharray: 6 4;
+}
+
+.map-arrow:focus-visible .map-line {
+  stroke-width: 3px;
+}
+
+/* The color-blind statuses vanish as thin lines on light themes; the dashes carry the meaning. */
+[data-theme$="-cb"] .map-arrows .map-arrow,
+[data-theme$="-cb"] .map-sample {
+  color: var(--text);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.map-switch {
+  display: flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  background: var(--raised);
+  border-radius: 4px;
+}
+
+.map-switch .paths-tab[aria-current] {
+  background: var(--surface);
+}

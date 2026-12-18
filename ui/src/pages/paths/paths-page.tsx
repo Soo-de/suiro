@@ -10,6 +10,7 @@ import { pathRefText } from "../../lib/open-path";
 import { pathsRequest } from "../../lib/path-filter";
 import { isPartialCause, noWorkloadSources } from "../../lib/reasons";
 import { classify } from "../../lib/status";
+import { VERDICTS } from "../../lib/verdict";
 import { formatWhen } from "../../lib/time";
 import { useLoadError } from "../../lib/use-load-error";
 import { useNow } from "../../lib/use-now";
@@ -19,12 +20,14 @@ import { environmentPath } from "../../shell/navigation";
 import type { ShellContext } from "../../shell/environment-shell";
 import { FilterFrame } from "./filter-frame";
 import { ListResults } from "./list-results";
+import { MapView } from "./map/map-view";
 import { pathKeyText } from "./model";
 import { ChainSkeleton, PathDetails } from "./path-details";
 import { PathInfo } from "./path-info";
 import { PathPanel } from "./path-panel";
 import { TakingLong, Unavailable } from "./paths-error";
 import { TableSkeleton } from "./paths-table";
+import { useNarrow } from "./use-media-query";
 import { usePanelFocus } from "./use-panel-focus";
 import { usePathsUrl } from "./use-paths-url";
 import { useTakingLong } from "./use-taking-long";
@@ -41,10 +44,15 @@ export function PathsPage() {
   const summary = useQuery({ ...analysisQuery(baselineRef?.id ?? 0), enabled: baselineRef !== undefined });
   const data = baselineRef && summary.data;
   const request = data && data.edges.length > 0 ? pathsRequest(url.filter, data) : undefined;
+  const narrow = useNarrow();
+  const onMap = url.map && !narrow;
   const paths = useInfiniteQuery({
     ...pathsQuery(baselineRef?.id ?? 0, request?.query ?? {}),
-    enabled: request !== undefined,
+    enabled: request !== undefined && !onMap,
   });
+  // The map shows the chosen verdicts, and without a choice every one but Deny.
+  const chosen = url.filter.verdict;
+  const mapVerdicts = VERDICTS.filter((v) => (chosen.length > 0 ? chosen.includes(v) : v !== "deny"));
   const rows = paths.data?.pages.flatMap((p) => p.items) ?? [];
   const reasons = useQuery(reasonsQuery());
   // Only the causes of an analysis with no paths say anything about its sources.
@@ -59,14 +67,14 @@ export function PathsPage() {
   const summaryError = useLoadError(summary);
   const pathsError = useLoadError(paths);
   // A failed later page has its own Retry beside the rows.
-  const retry = useRetryFailed(paths.data ? [list, summary] : [list, summary, paths]);
+  const retry = useRetryFailed(paths.data || onMap ? [list, summary] : [list, summary, paths]);
   const now = useNow(list.dataUpdatedAt);
   const notice = usePageNotice([list], env ? (baselineRef ?? null) : undefined, now);
 
   const loading = env
     ? baselineRef !== undefined &&
       (data
-        ? request !== undefined && !paths.data && pathsError === undefined
+        ? request !== undefined && !onMap && !paths.data && pathsError === undefined
         : summaryError === undefined)
     : listError === undefined;
   const takingLong = useTakingLong(loading);
@@ -118,17 +126,28 @@ export function PathsPage() {
       );
     } else {
       result = (
-        <FilterFrame url={url} environment={name} data={data} request={request} error={pathsError}>
-          <ListResults
-            url={url}
-            data={data}
-            request={request}
-            paths={paths}
-            rows={rows}
-            error={pathsError}
-            retry={retry}
-            takingLong={takingLong}
-          />
+        <FilterFrame
+          url={url}
+          environment={name}
+          data={data}
+          request={request}
+          error={onMap ? undefined : pathsError}
+          verdicts={onMap ? mapVerdicts : undefined}
+        >
+          {onMap ? (
+            <MapView url={url} analysisId={baselineRef?.id ?? 0} data={data} request={request} verdicts={mapVerdicts} />
+          ) : (
+            <ListResults
+              url={url}
+              data={data}
+              request={request}
+              paths={paths}
+              rows={rows}
+              error={pathsError}
+              retry={retry}
+              takingLong={takingLong}
+            />
+          )}
         </FilterFrame>
       );
     }

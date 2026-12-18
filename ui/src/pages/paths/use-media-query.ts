@@ -1,5 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 
+/** Whether the window is too narrow for the map. */
+export const useNarrow = (): boolean => useMediaQuery("(width < 600px)");
+
 /** Whether the window matches the media query, kept current; false where `matchMedia` does not exist. */
 export function useMediaQuery(query: string): boolean {
   const watch = useCallback(
