@@ -33,7 +33,10 @@
 // Mapping keys are read as sigs.k8s.io/yaml reads them (YAML 1.1). Two keys of
 // one mapping that read as the same key, one brought in by a "<<" merge
 // included, fail a manifest's job and make an expectations file invalid, so the
-// conversion never picks one of them at random.
+// conversion never picks one of them at random. In Helm's own files (values,
+// value files, Chart.yaml) only keys the library would pick from at random
+// fail, such as `on` beside "true"; `on` beside `yes`, or a key overridden by a
+// merge, always reads the same and is accepted.
 //
 // Content after a "..." document end marker, which YAML readers stop at,
 // fails the job as "content after the end of a YAML document": in a manifest,

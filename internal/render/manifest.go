@@ -91,7 +91,7 @@ func assemble(req rpc.RenderRequest, ms []manifest) ([]model.Object, []model.Pro
 		if string(raw) == "null" {
 			continue
 		}
-		if f := m.keyCollision(); f != nil {
+		if f := m.keyCollision(keyCollisionLine); f != nil {
 			return nil, nil, f
 		}
 		if len(raw) == 0 || raw[0] != '{' {
@@ -187,10 +187,10 @@ func (m manifest) fileLine(n int) int {
 	return m.line
 }
 
-// keyCollision fails when two keys of one mapping in the first document read
+// keyCollision fails, by the rule line applies, when two keys of one mapping in the first document read
 // as the same JSON key. It runs after sigs.k8s.io/yaml converted that
 // document, which bounded its merge expansion.
-func (m manifest) keyCollision() *failure {
+func (m manifest) keyCollision(line func(*yamlv3.Node) int) *failure {
 	var node yamlv3.Node
 	switch err := yamlv3.NewDecoder(strings.NewReader(m.text)).Decode(&node); {
 	case errors.Is(err, io.EOF):
@@ -198,7 +198,7 @@ func (m manifest) keyCollision() *failure {
 	case err != nil:
 		return fail(model.ReasonRenderFailed, msgInvalidYAML, m.file, m.line)
 	}
-	if l := keyCollisionLine(&node); l > 0 {
+	if l := line(&node); l > 0 {
 		return fail(model.ReasonRenderFailed, msgDuplicateMappingKey, m.file, m.fileLine(l))
 	}
 	return nil
