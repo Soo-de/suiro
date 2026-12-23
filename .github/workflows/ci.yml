@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
           # Keep in step with helm.sh/helm/v4 in go.mod.
           version: v4.3.2
@@ -68,7 +68,7 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # Keep in step with the node image of the ui stage in the Dockerfile.
           node-version: 22
