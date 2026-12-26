@@ -108,18 +108,26 @@ func checksum(data []byte) uint32 {
 	return binary.LittleEndian.Uint32(data[len(data)-crcSize:])
 }
 
-// open checks the envelope of data and returns its body, which is valid until
-// the next call.
-func (f *inflater) open(kind byte, data []byte) ([]byte, error) {
+// unseal checks that data is an envelope of this kind with the checksum it ends
+// with, and returns what lies between kind and checksum, still compressed.
+func unseal(kind byte, data []byte) ([]byte, error) {
 	if len(data) < 1+crcSize || data[0] != kind {
 		return nil, damaged("not a %c blob", kind)
 	}
-	sum := checksum(data)
-	data = data[:len(data)-crcSize]
-	if crc32.Checksum(data, castagnoli) != sum {
+	end := len(data) - crcSize
+	if crc32.Checksum(data[:end], castagnoli) != checksum(data) {
 		return nil, damaged("checksum mismatch")
 	}
-	data = data[1:]
+	return data[1:end], nil
+}
+
+// open checks the envelope of data and returns its body, which is valid until
+// the next call.
+func (f *inflater) open(kind byte, data []byte) ([]byte, error) {
+	data, err := unseal(kind, data)
+	if err != nil {
+		return nil, err
+	}
 	size, n := binary.Uvarint(data)
 	if n <= 0 || size > maxPlain {
 		return nil, damaged("bad body length")
