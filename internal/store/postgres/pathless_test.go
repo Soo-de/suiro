@@ -1,0 +1,63 @@
+package postgres
+
+import (
+	"context"
+	"testing"
+
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
+	"github.com/Soo-de/suiro/internal/store/storetest"
+)
+
+// The four header reads return everything but the paths, and do so without
+// the paths table: it is renamed away before they run.
+func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
+	s, url := testOpen(t)
+	const repo = "https://github.com/example/shop"
+
+	baseline := storetest.Lab()
+	baseline.Changes = []model.Change{{Key: baseline.Paths[1].Key, Before: model.Deny, After: model.Allow}}
+	pr := storetest.Lab()
+	pr.Kind = model.AnalysisPullRequest
+	pr.PullRequest = &model.PullRequest{RepoURL: repo, Number: 7, HeadSHA: "head", MergeSHA: "merge", TargetBranch: "main"}
+	baselineID := testPGSave(t, s, baseline)
+	prID := testPGSave(t, s, pr)
+
+	conn := pgtest.Conn(t, url)
+	if _, err := conn.Exec(context.Background(), "ALTER TABLE analysis_paths RENAME TO analysis_paths_away"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if _, err := s.Paths(t.Context(), baselineID, store.PathFilter{}, store.Page{}); err == nil {
+		t.Fatal("Paths still works without the paths table; the test proves nothing")
+	}
+
+	ctx := t.Context()
+	for _, c := range []struct {
+		name  string
+		saved model.Analysis
+		id    model.AnalysisID
+		read  func() (model.Analysis, error)
+	}{
+		{"Analysis", baseline, baselineID, func() (model.Analysis, error) { return s.Analysis(ctx, baselineID) }},
+		{"LatestBaseline", baseline, baselineID, func() (model.Analysis, error) { return s.LatestBaseline(ctx, "lab") }},
+		{"LatestBaselineAttempt", baseline, baselineID, func() (model.Analysis, error) {
+			return s.LatestBaselineAttempt(ctx, "lab")
+		}},
+		{"LatestPullRequest", pr, prID, func() (model.Analysis, error) { return s.LatestPullRequest(ctx, "lab", repo, 7) }},
+	} {
+		got, err := c.read()
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got.Paths != nil {
+			t.Errorf("%s: Paths holds %d paths, want nil", c.name, len(got.Paths))
+		}
+		want := c.saved
+		want.ID, want.CreatedAt, want.Paths = c.id, got.CreatedAt, nil
+		if g, w := testPGJSON(t, got), testPGJSON(t, want); g != w {
+			t.Errorf("%s:\ngot  %s\nwant %s", c.name, g, w)
+		}
+	}
+}
