@@ -1,0 +1,66 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restricted
+spec:
+  podSelector:
+    matchLabels: {workload: restricted}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+---
+# The Service listens on 80; a policy has to name the container port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: behind-service
+spec:
+  podSelector:
+    matchLabels: {workload: behind-service}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: standalone-a
+spec:
+  podSelector:
+    matchLabels: {workload: standalone-a}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-container-port
+spec:
+  podSelector:
+    matchLabels: {workload: egress-container-port}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {workload: behind-service}
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-service-port
+spec:
+  podSelector:
+    matchLabels: {workload: egress-service-port}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {workload: behind-service}
+      ports:
+        - {protocol: TCP, port: 80}
