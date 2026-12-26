@@ -35,6 +35,7 @@ type Set struct {
 // writer holds the packets until Finish returns them all. It is not safe for
 // concurrent use.
 type Writer struct {
+	identity                                      identity
 	endpoints, classes, results, effects, sources table
 
 	added    map[model.EndpointKey]bool
@@ -49,9 +50,11 @@ type Writer struct {
 	err error
 }
 
-// NewWriter returns an empty writer.
-func NewWriter() *Writer {
-	return &Writer{added: make(map[model.EndpointKey]bool)}
+// NewWriter returns an empty writer for the analysis a, of which only
+// Fingerprint and Base are read: they name a in every packet and in the
+// dictionary, so that neither is read with another analysis's.
+func NewWriter(a model.Analysis) *Writer {
+	return &Writer{identity: identityOf(a), added: make(map[model.EndpointKey]bool)}
 }
 
 // table is one dictionary section: distinct encoded entries, numbered from 0
@@ -87,7 +90,8 @@ func (w *Writer) Add(source model.EndpointKey, paths []model.Path, changes []mod
 	}
 
 	sourceID := w.endpoint(source)
-	b := binary.AppendUvarint(w.body[:0], sourceID)
+	b := append(w.body[:0], w.identity[:]...)
+	b = binary.AppendUvarint(b, sourceID)
 
 	b = binary.AppendUvarint(b, uint64(len(paths)))
 	previous := int64(0)
@@ -131,7 +135,7 @@ func (w *Writer) Finish() (Set, error) {
 	if w.err != nil {
 		return Set{}, w.err
 	}
-	var body []byte
+	body := append([]byte(nil), w.identity[:]...)
 	for _, t := range []*table{&w.endpoints, &w.classes, &w.results, &w.effects, &w.sources} {
 		body = binary.AppendUvarint(body, uint64(len(t.ids)))
 		body = append(body, t.data...)

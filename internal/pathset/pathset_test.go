@@ -16,7 +16,7 @@ import (
 
 func pack(t testing.TB, sources []Source) Set {
 	t.Helper()
-	w := NewWriter()
+	w := NewWriter(model.Analysis{})
 	for _, s := range sources {
 		if err := w.Add(s.Key, s.Paths, s.Changes); err != nil {
 			t.Fatal(err)
@@ -184,7 +184,7 @@ func TestWriterRefuses(t *testing.T) {
 	first := Source{Key: "first", Paths: []model.Path{path("first", "d", 1)}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			w := NewWriter()
+			w := NewWriter(model.Analysis{})
 			if err := w.Add(first.Key, first.Paths, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -203,7 +203,7 @@ func TestWriterRefuses(t *testing.T) {
 		})
 	}
 	t.Run("after Finish", func(t *testing.T) {
-		w := NewWriter()
+		w := NewWriter(model.Analysis{})
 		if _, err := w.Finish(); err != nil {
 			t.Fatal(err)
 		}

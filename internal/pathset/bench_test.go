@@ -55,7 +55,7 @@ func split(paths []model.Path, changes []model.Change) []pathset.Source {
 
 func write(b *testing.B, sources []pathset.Source) pathset.Set {
 	b.Helper()
-	w := pathset.NewWriter()
+	w := pathset.NewWriter(model.Analysis{})
 	for _, s := range sources {
 		if err := w.Add(s.Key, s.Paths, s.Changes); err != nil {
 			b.Fatal(err)

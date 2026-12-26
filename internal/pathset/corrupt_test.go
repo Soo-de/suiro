@@ -157,15 +157,16 @@ func forgeable(t *testing.T) (set Set, pathRow, changeRow []byte) {
 		Changes: []model.Change{{Key: key, Before: model.Allow}},
 	}})
 	b := body(t, kindPacket, set.Packets[0].Data)
-	return set, b[2:9], b[10:]
+	return set, b[identitySize+2 : identitySize+9], b[identitySize+10:]
 }
 
 func TestForgedPackets(t *testing.T) {
 	set, pathRow, changeRow := forgeable(t)
 	d := open(t, set)
+	id := body(t, kindPacket, set.Packets[0].Data)[:identitySize]
 	// Each list is well formed; only what it holds is wrong.
 	packet := func(source byte, paths, changes [][]byte) []byte {
-		b := []byte{source, byte(len(paths))} //nolint:gosec // at most 2
+		b := append(slices.Clone(id), source, byte(len(paths))) //nolint:gosec // at most 2
 		b = append(b, bytes.Join(paths, nil)...)
 		b = append(b, byte(len(changes))) //nolint:gosec // at most 2
 		return append(b, bytes.Join(changes, nil)...)

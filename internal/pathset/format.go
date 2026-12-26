@@ -3,6 +3,7 @@ package pathset
 import (
 	"bytes"
 	"compress/flate"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -20,10 +21,12 @@ const Format = 1
 // ErrUnknownFormat is returned for bytes of a format this build cannot read.
 var ErrUnknownFormat = errors.New("pathset: unknown format")
 
-var errDamaged = errors.New("pathset: damaged data")
+// ErrDamaged is wrapped by every error about bytes that are not what was
+// written, a packet of another analysis included.
+var ErrDamaged = errors.New("pathset: damaged data")
 
 func damaged(format string, args ...any) error {
-	return fmt.Errorf("%w: "+format, append([]any{errDamaged}, args...)...)
+	return fmt.Errorf("%w: "+format, append([]any{ErrDamaged}, args...)...)
 }
 
 // A dictionary is stored as
@@ -31,18 +34,29 @@ func damaged(format string, args ...any) error {
 //	'D' | plain length (uvarint) | DEFLATE(body) | CRC-32C
 //
 // and a packet the same way with 'P'. Each CRC is little-endian and covers every
-// byte before it; the dictionary repeats that of each of its packets.
+// byte before it; the dictionary repeats that of each of its packets. Both
+// bodies start with the identity of their analysis.
 const (
 	kindDictionary byte = 'D'
 	kindPacket     byte = 'P'
 
-	crcSize = 4
+	crcSize      = 4
+	identitySize = 8
 
 	// maxPlain bounds one decompressed body.
 	maxPlain = 1 << 28
 )
 
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
+
+// identity names the analysis that bytes belong to. The fingerprint fixes its
+// endpoints and paths; within one store the base fixes its changes.
+type identity [identitySize]byte
+
+func identityOf(a model.Analysis) identity {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d", a.Fingerprint, a.Base))
+	return identity(sum[:identitySize])
+}
 
 // compressor seals bodies, reusing the DEFLATE state between them.
 type compressor struct {
@@ -213,6 +227,16 @@ func (d *decoder) byte() byte {
 	v := d.b[0]
 	d.b = d.b[1:]
 	return v
+}
+
+func (d *decoder) identity() identity {
+	var id identity
+	if len(d.b) < len(id) {
+		d.fail("unexpected end")
+		return id
+	}
+	d.b = d.b[copy(id[:], d.b):]
+	return id
 }
 
 func (d *decoder) uint32() uint32 {
