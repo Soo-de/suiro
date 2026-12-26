@@ -177,10 +177,7 @@ func TestPacketsDamagedDictionaryIsNotRemembered(t *testing.T) {
 		packetsExec(t, conn, spoil, int64(id))
 		packetsWantDamaged(t, name, s, id)
 		packetsExec(t, conn, `UPDATE analyses SET path_dictionary = $2 WHERE id = $1`, int64(id), good)
-		// A foreign dictionary opens fine and may stay cached; only a failed load must not.
-		if name != "another analysis's" {
-			testPGWantPage(t, s, id, store.PathFilter{}, store.Page{}, storetest.Lab().Paths, false)
-		}
+		testPGWantPage(t, s, id, store.PathFilter{}, store.Page{}, storetest.Lab().Paths, false)
 	}
 }
 

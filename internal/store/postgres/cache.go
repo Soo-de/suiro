@@ -51,6 +51,13 @@ func (c *cache) get(ctx context.Context, id model.AnalysisID,
 	}
 }
 
+// drop forgets analysis id, so that the next get loads it again.
+func (c *cache) drop(id model.AnalysisID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.opened = slices.DeleteFunc(c.opened, func(e cached) bool { return e.id == id })
+}
+
 // claim returns the kept analysis, or the channel of its load; ours says the
 // caller has to run that load.
 func (c *cache) claim(id model.AnalysisID) (a *packed.Analysis, wait chan struct{}, ours bool) {
