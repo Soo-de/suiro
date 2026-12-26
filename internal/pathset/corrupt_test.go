@@ -3,6 +3,8 @@ package pathset
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"reflect"
 	"runtime"
 	"slices"
 	"testing"
@@ -253,5 +255,45 @@ func TestStatedSizeIsNotAllocated(t *testing.T) {
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
 		t.Errorf("allocated %d bytes for %d", got, len(data))
+	}
+}
+
+// The changes are checked although ReadPaths builds none. The packet is resealed
+// and listed with its new checksum, so only decoding can find the damage.
+func TestReadPathsChecksTheChanges(t *testing.T) {
+	set := smallSet(t)
+	source, data := set.Packets[0].Source, set.Packets[0].Data
+	d := open(t, set)
+	paths, changes, err := d.Read(set.Packets[0])
+	if err != nil || len(changes) == 0 {
+		t.Fatalf("%d changes, %v", len(changes), err)
+	}
+	only, err := d.ReadPaths(set.Packets[0])
+	if err != nil || !reflect.DeepEqual(only, paths) {
+		t.Fatalf("ReadPaths differs from Read: %v", err)
+	}
+
+	var in inflater
+	body, err := in.open(kindPacket, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = slices.Clone(body)
+	// The body ends in the effect number of the last change.
+	for name, spoiled := range map[string][]byte{
+		"effect outside the dictionary": append(slices.Clone(body[:len(body)-1]), 0x7f),
+		"cut short":                     body[:len(body)-1],
+		"data after the changes":        append(slices.Clone(body), 0),
+	} {
+		var c compressor
+		sealed, err := c.seal(kindPacket, spoiled)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.sources[d.bySource[source]].sum = checksum(sealed)
+		got, err := d.ReadPaths(Packet{Source: source, Data: sealed})
+		if !errors.Is(err, ErrDamaged) || got != nil {
+			t.Errorf("%s: %d paths, %v", name, len(got), err)
+		}
 	}
 }

@@ -95,8 +95,8 @@ func (a *Analysis) CheckSources(stored []model.EndpointKey) error {
 // p.After's, narrowed by f.Source and f.SourceNamespaces, in batches of 1, 4,
 // 16, then 64 until limit+1 rows are kept. So a page costs the packets of the
 // sources up to the first kept row past it, at most one batch more fetched,
-// and decoding every row of each packet it looks at; a filter that few paths
-// pass reads all candidate packets.
+// and decoding every path of each packet it looks at (its changes are only
+// checked); a filter that few paths pass reads all candidate packets.
 func (a *Analysis) Page(f store.PathFilter, p store.Page,
 	packets func([]model.EndpointKey) ([]model.PathPacket, error),
 ) (store.PathPage, error) {
@@ -115,7 +115,7 @@ func (a *Analysis) Page(f store.PathFilter, p store.Page,
 			return store.PathPage{}, err
 		}
 		for _, packet := range got {
-			paths, _, err := a.dictionary.Read(packet)
+			paths, err := a.dictionary.ReadPaths(packet)
 			if err != nil {
 				return store.PathPage{}, fmt.Errorf("packed: %w", err)
 			}
