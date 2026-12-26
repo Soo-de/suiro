@@ -138,8 +138,12 @@ func (s *Service) postpone(ctx context.Context, env string, err error) bool {
 	return true
 }
 
-// latestBaseline returns the environment's baseline in force; found is false
-// when there is none.
+// beforePage is how many paths one read of the previous result asks for.
+const beforePage = 5000
+
+// latestBaseline returns the environment's baseline in force with all its
+// paths, in the stored order; found is false when there is none. It errors
+// rather than return part of the paths.
 func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analysis, found bool, err error) {
 	a, err = s.analyses.LatestBaseline(ctx, env)
 	if errors.Is(err, store.ErrNotFound) {
@@ -148,7 +152,31 @@ func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analy
 	if err != nil {
 		return model.Analysis{}, false, err
 	}
+	if a.Paths, err = s.storedPaths(ctx, a.ID); err != nil {
+		return model.Analysis{}, false, err
+	}
 	return a, true, nil
+}
+
+// storedPaths reads every path of analysis id, page by page; nil when it has
+// none.
+func (s *Service) storedPaths(ctx context.Context, id model.AnalysisID) ([]model.Path, error) {
+	var paths []model.Path
+	page := store.Page{Limit: beforePage}
+	for {
+		got, err := s.analyses.Paths(ctx, id, store.PathFilter{}, page)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, got.Paths...)
+		if !got.More {
+			return paths, nil
+		}
+		if len(got.Paths) == 0 {
+			return nil, fmt.Errorf("inputs: analysis %d: a page of no paths says more follow", id)
+		}
+		page.After = got.Paths[len(got.Paths)-1].Key
+	}
 }
 
 // baselineInput collects the BundleInput of view: the held reads from the
