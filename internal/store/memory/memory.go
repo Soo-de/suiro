@@ -42,10 +42,10 @@ type record struct {
 	// so that every read decodes its own copy.
 	data      []byte
 	createdAt time.Time
-	// set and endpoints serve Paths and PathSet. The set's packets are in ascending
-	// source order.
-	set       model.PathSet
-	endpoints []model.Endpoint
+	// set serves PathSet and holds the packets, in ascending source order, that
+	// opened, the set's dictionary, reads for Paths.
+	set    model.PathSet
+	opened *packed.Analysis
 }
 
 type pullRequestKey struct {
@@ -106,7 +106,11 @@ func newRecord(a model.Analysis) (*record, model.Analysis, error) {
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return nil, model.Analysis{}, err
 	}
-	return &record{data: data, set: set, endpoints: saved.Endpoints}, saved, nil
+	opened, err := packed.Open(saved.Endpoints, set)
+	if err != nil {
+		return nil, model.Analysis{}, err
+	}
+	return &record{data: data, set: set, opened: opened}, saved, nil
 }
 
 // index makes id the latest of whatever a counts for; s.mu is held.
@@ -188,8 +192,8 @@ func (s *Store) LatestPullRequest(ctx context.Context, environment, repoURL stri
 // canonical order, after p.After. A zero p.Limit means 200. It errors on a
 // negative limit, and with store.ErrNotFound on an unknown ID.
 //
-// Every call opens the analysis's dictionary; the packets it then reads and
-// the rows it decodes are those of packed.Analysis.Page.
+// The dictionary was opened by the save; the packets a call reads and the rows
+// it decodes are those of packed.Analysis.Page.
 func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error) {
 	if err := done(ctx); err != nil {
 		return store.PathPage{}, err
@@ -201,11 +205,7 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 	if err != nil {
 		return store.PathPage{}, err
 	}
-	a, err := packed.Open(r.endpoints, r.set)
-	if err != nil {
-		return store.PathPage{}, fmt.Errorf("memory: analysis %d: %w", id, err)
-	}
-	page, err := a.Page(f, p, func(sources []model.EndpointKey) ([]model.PathPacket, error) {
+	page, err := r.opened.Page(f, p, func(sources []model.EndpointKey) ([]model.PathPacket, error) {
 		if err := done(ctx); err != nil {
 			return nil, err
 		}
