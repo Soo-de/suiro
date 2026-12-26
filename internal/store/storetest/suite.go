@@ -57,9 +57,39 @@ func encode(t *testing.T, v any) string {
 	return string(data)
 }
 
-// wantStored checks that got is saved as stored under id.
-func wantStored(t *testing.T, got, saved model.Analysis, id model.AnalysisID) {
+// allPaths reads every path of analysis id, page by page; nil when it has none.
+func allPaths(t *testing.T, s store.AnalysisStore, id model.AnalysisID) []model.Path {
 	t.Helper()
+	var paths []model.Path
+	p := store.Page{Limit: 4}
+	for {
+		page, err := s.Paths(t.Context(), id, store.PathFilter{}, p)
+		if err != nil {
+			t.Errorf("Paths(%d): %v", id, err)
+			return paths
+		}
+		paths = append(paths, page.Paths...)
+		if !page.More || len(page.Paths) == 0 {
+			if page.More {
+				t.Errorf("Paths(%d): an empty page with More", id)
+			}
+			return paths
+		}
+		p.After = page.Paths[len(page.Paths)-1].Key
+	}
+}
+
+// wantStored checks that got, an analysis read from s, is saved as stored
+// under id: without its paths, which s.Paths gives.
+func wantStored(t *testing.T, s store.AnalysisStore, got, saved model.Analysis, id model.AnalysisID) {
+	t.Helper()
+	if got.Paths != nil {
+		t.Errorf("read analysis has %d paths, want nil", len(got.Paths))
+	}
+	got.Paths = allPaths(t, s, id)
+	if len(got.Paths) == 0 && len(saved.Paths) == 0 {
+		got.Paths = saved.Paths
+	}
 	if got.CreatedAt.IsZero() {
 		t.Error("createdAt is zero")
 	}
@@ -83,12 +113,12 @@ func testSaveAndRead(t *testing.T, open opener) {
 		if id < 1 {
 			t.Errorf("ID = %d, want at least 1", id)
 		}
-		wantStored(t, read(t, s, id), Lab(), id)
+		wantStored(t, s, read(t, s, id), Lab(), id)
 	})
 	t.Run("failed analysis round trip", func(t *testing.T) {
 		s := open(t)
 		id := save(t, s, Failed())
-		wantStored(t, read(t, s, id), Failed(), id)
+		wantStored(t, s, read(t, s, id), Failed(), id)
 	})
 	t.Run("IDs increase", func(t *testing.T) {
 		s := open(t)
@@ -135,7 +165,7 @@ func testSaveAndRead(t *testing.T, open opener) {
 		if got.CreatedAt.Equal(old) {
 			t.Errorf("createdAt = %v, the caller's", got.CreatedAt)
 		}
-		wantStored(t, got, Lab(), id)
+		wantStored(t, s, got, Lab(), id)
 		_, err := s.Analysis(t.Context(), mine)
 		wantNotFound(t, "Analysis(1<<40)", err)
 	})
@@ -193,7 +223,7 @@ func testCopies(t *testing.T, open opener) {
 		a := copySample()
 		id := save(t, s, a)
 		scribble(a)
-		wantStored(t, read(t, s, id), copySample(), id)
+		wantStored(t, s, read(t, s, id), copySample(), id)
 	})
 
 	reads := map[string]func(context.Context, store.AnalysisStore, model.AnalysisID) (model.Analysis, error){
@@ -212,8 +242,9 @@ func testCopies(t *testing.T, open opener) {
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
+			got.Paths = allPaths(t, s, id)
 			scribble(got)
-			wantStored(t, read(t, s, id), copySample(), id)
+			wantStored(t, s, read(t, s, id), copySample(), id)
 		})
 	}
 
@@ -225,8 +256,9 @@ func testCopies(t *testing.T, open opener) {
 			t.Fatalf("LatestBaseline: %v", err)
 		}
 		got.Endpoints[1].Name = "changed"
+		got.Paths = allPaths(t, s, id)
 		got.Paths[5].Reasons[0] = model.ReasonAnalysisTimeout
-		wantStored(t, read(t, s, id), Lab(), id)
+		wantStored(t, s, read(t, s, id), Lab(), id)
 	})
 	t.Run("the result of Paths", func(t *testing.T) {
 		s := open(t)
@@ -237,7 +269,7 @@ func testCopies(t *testing.T, open opener) {
 		}
 		page.Paths[0].Verdict = model.Allow
 		page.Paths[5].Reasons[0] = model.ReasonAnalysisTimeout
-		wantStored(t, read(t, s, id), Lab(), id)
+		wantStored(t, s, read(t, s, id), Lab(), id)
 		again, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{Limit: 100})
 		if err != nil {
 			t.Fatalf("Paths: %v", err)
@@ -325,12 +357,12 @@ func testLatestBaseline(t *testing.T, open opener) {
 		if err != nil {
 			t.Fatalf("LatestBaseline(lab): %v", err)
 		}
-		wantStored(t, got, b, bID)
+		wantStored(t, s, got, b, bID)
 		got, err = s.LatestBaseline(t.Context(), "staging")
 		if err != nil {
 			t.Fatalf("LatestBaseline(staging): %v", err)
 		}
-		wantStored(t, got, d, dID)
+		wantStored(t, s, got, d, dID)
 		_, err = s.LatestBaseline(t.Context(), "prod")
 		wantNotFound(t, "LatestBaseline(prod)", err)
 	})
@@ -368,7 +400,7 @@ func testLatestPullRequest(t *testing.T, open opener) {
 			if err != nil {
 				t.Fatalf("LatestPullRequest(%s, %d): %v", c.environment, c.number, err)
 			}
-			wantStored(t, got, saved[c.want], ids[c.want])
+			wantStored(t, s, got, saved[c.want], ids[c.want])
 		}
 		_, err := s.LatestPullRequest(t.Context(), "lab", "https://github.com/example/other", 7)
 		wantNotFound(t, "LatestPullRequest of another repository", err)
@@ -633,7 +665,7 @@ func testConcurrency(t *testing.T, open opener) {
 				t.Errorf("Analysis(%d): %v", id, err)
 				return
 			}
-			wantStored(t, got, Lab(), id)
+			wantStored(t, s, got, Lab(), id)
 			page, err := s.Paths(ctx, id, store.PathFilter{}, store.Page{Limit: 100})
 			if err != nil {
 				t.Errorf("Paths(%d): %v", id, err)

@@ -23,6 +23,11 @@ func TestGetAnalysisServesTheSummary(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		page, err := s.store.Paths(context.Background(), id, store.PathFilter{}, store.Page{})
+		if err != nil || page.More {
+			t.Fatalf("Paths(%d): More = %t, error = %v", id, page.More, err)
+		}
+		stored.Paths = page.Paths
 		status, body, header := handlerGet(t, s.h, "getAnalysis", fmt.Sprintf("/api/v1/analyses/%d", id))
 		if status != http.StatusOK {
 			t.Fatalf("id %d: status = %d", id, status)

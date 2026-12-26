@@ -63,6 +63,10 @@ type ReadRecord struct {
 // decides whether to skip an analysis from LatestBaseline and
 // LatestPullRequest (see package inputs).
 // Newest means the largest ID.
+//
+// Analysis and the Latest methods return everything SaveAnalysis stored except
+// the paths. Their nil model.Analysis.Paths means "not read", never "has
+// none": Paths reads them.
 type AnalysisStore interface {
 	// SaveAnalysis stores a and returns its new ID, larger than every
 	// earlier one. a's ID and CreatedAt are ignored: the store sets
@@ -70,6 +74,7 @@ type AnalysisStore interface {
 	// microsecond, so CreatedAt follows ID order while the clock does not
 	// go back.
 	SaveAnalysis(ctx context.Context, a model.Analysis) (model.AnalysisID, error)
+	// Analysis returns analysis id with nil Paths, or ErrNotFound.
 	Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error)
 	// LatestBaseline returns the environment's newest baseline whose status
 	// is AnalysisDone or AnalysisPartial.

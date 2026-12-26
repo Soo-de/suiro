@@ -25,7 +25,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 		failed := baseline("lab", "B", model.AnalysisFailed)
 		failedID := save(t, s, failed)
 		got := attemptOf(t, s, "lab")
-		wantStored(t, got, failed, failedID)
+		wantStored(t, s, got, failed, failedID)
 		if got.ID != failedID {
 			t.Errorf("attempt ID = %d, want %d", got.ID, failedID)
 		}
@@ -40,7 +40,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 		done := baseline("lab", "B", model.AnalysisDone)
 		doneID := save(t, s, done)
 		got := attemptOf(t, s, "lab")
-		wantStored(t, got, done, doneID)
+		wantStored(t, s, got, done, doneID)
 		latest, err := s.LatestBaseline(t.Context(), "lab")
 		if err != nil {
 			t.Fatalf("LatestBaseline: %v", err)
@@ -55,7 +55,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 			save(t, s, baseline("lab", "A", model.AnalysisDone))
 			a := baseline("lab", "B", status)
 			id := save(t, s, a)
-			wantStored(t, attemptOf(t, s, "lab"), a, id)
+			wantStored(t, s, attemptOf(t, s, "lab"), a, id)
 		})
 	}
 	t.Run("only failed", func(t *testing.T) {
@@ -63,7 +63,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 		save(t, s, baseline("lab", "A", model.AnalysisFailed))
 		b := baseline("lab", "B", model.AnalysisFailed)
 		id := save(t, s, b)
-		wantStored(t, attemptOf(t, s, "lab"), b, id)
+		wantStored(t, s, attemptOf(t, s, "lab"), b, id)
 		_, err := s.LatestBaseline(t.Context(), "lab")
 		wantNotFound(t, "LatestBaseline", err)
 	})
@@ -86,7 +86,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 			save(t, s, pullRequest("lab", exampleRepo, i+10, st))
 		}
 		got := attemptOf(t, s, "lab")
-		wantStored(t, got, a, id)
+		wantStored(t, s, got, a, id)
 		if got.Kind != model.AnalysisBaseline {
 			t.Errorf("Kind = %q, want baseline", got.Kind)
 		}
@@ -97,7 +97,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 		a := baseline("lab", "B", model.AnalysisDone)
 		id := save(t, s, a)
 		save(t, s, baseline("staging", "C", model.AnalysisFailed))
-		wantStored(t, attemptOf(t, s, "lab"), a, id)
+		wantStored(t, s, attemptOf(t, s, "lab"), a, id)
 		_, err := s.LatestBaselineAttempt(t.Context(), "prod")
 		wantNotFound(t, "unknown environment", err)
 	})
@@ -122,11 +122,12 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 		got := attemptOf(t, s, "lab")
 		got.Environment = "changed"
 		got.ToolVersion = "changed"
+		got.Paths = allPaths(t, s, id)
 		got.Paths[0].Verdict = model.Unknown
 		got.Paths = got.Paths[:1]
 		got.Endpoints[0].Name = "changed"
 		got.Endpoints = got.Endpoints[:1]
-		wantStored(t, attemptOf(t, s, "lab"), a, id)
+		wantStored(t, s, attemptOf(t, s, "lab"), a, id)
 	})
 	t.Run("concurrency", func(t *testing.T) {
 		s := open(t)

@@ -268,8 +268,8 @@ func TestMigrateSecondOpenAppliesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Analysis(%d) on the second store: %v", id, err)
 	}
-	if got.ID != id || len(got.Paths) != len(storetest.Lab().Paths) {
-		t.Errorf("analysis %d with %d paths, want %d with %d", got.ID, len(got.Paths), id, len(storetest.Lab().Paths))
+	if got.ID != id || len(testPGAllPaths(t, second, id)) != len(storetest.Lab().Paths) {
+		t.Errorf("analysis %d with %d paths, want %d with %d", got.ID, len(testPGAllPaths(t, second, id)), id, len(storetest.Lab().Paths))
 	}
 }
 

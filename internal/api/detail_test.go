@@ -115,7 +115,11 @@ func TestGetPathDetailReturnsTheExplainersDetail(t *testing.T) {
 	if ex.key != storetest.Lab().Paths[8].Key {
 		t.Errorf("key = %v, want P9", ex.key)
 	}
-	if ex.analysis.Environment != "lab" || ex.analysis.Status != model.AnalysisDone || len(ex.analysis.Paths) != 9 {
+	page, err := s.store.Paths(context.Background(), ex.analysis.ID, store.PathFilter{}, store.Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex.analysis.Environment != "lab" || ex.analysis.Status != model.AnalysisDone || len(page.Paths) != 9 {
 		t.Errorf("explained analysis is not Lab: %+v", ex.analysis.Environment)
 	}
 }

@@ -277,6 +277,11 @@ func testLiveExplainSetup(t *testing.T, analyzer func(core.Analyzer) core.Analyz
 	if err != nil {
 		t.Fatal(err)
 	}
+	page, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{Limit: len(a.Paths)})
+	if err != nil || page.More {
+		t.Fatalf("Paths: More = %t, error = %v", page.More, err)
+	}
+	stored.Paths = page.Paths
 	if len(stored.Paths) == 0 {
 		t.Fatal("the fixture analysis has no paths")
 	}

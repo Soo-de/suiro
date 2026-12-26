@@ -95,11 +95,22 @@ func testRebuildStore(t *testing.T, h *testServiceHarness, c testRebuildCase) te
 	if err != nil {
 		t.Fatalf("SaveAnalysis: %v", err)
 	}
+	return testRebuilt{bundle: b, analysis: testRebuildStored(t, h, id)}
+}
+
+// testRebuildStored is analysis id with the paths, which Analysis leaves out.
+func testRebuildStored(t *testing.T, h *testServiceHarness, id model.AnalysisID) model.Analysis {
+	t.Helper()
 	stored, err := h.analyses.Analysis(context.Background(), id)
 	if err != nil {
 		t.Fatalf("Analysis(%d): %v", id, err)
 	}
-	return testRebuilt{bundle: b, analysis: stored}
+	page, err := h.analyses.Paths(context.Background(), id, store.PathFilter{}, store.Page{Limit: 1 << 20})
+	if err != nil || page.More {
+		t.Fatalf("Paths(%d): More = %t, error = %v", id, page.More, err)
+	}
+	stored.Paths = page.Paths
+	return stored
 }
 
 // testRebuildTwo is a file with two applications and a baseline over both.
@@ -658,11 +669,7 @@ func testRebuildEdit(t *testing.T, h *testServiceHarness, r testRebuilt, edit fu
 	if err != nil {
 		t.Fatalf("SaveAnalysis(edited): %v", err)
 	}
-	stored, err := h.analyses.Analysis(context.Background(), id)
-	if err != nil {
-		t.Fatalf("Analysis(%d): %v", id, err)
-	}
-	return testRebuilt{bundle: r.bundle, analysis: stored}
+	return testRebuilt{bundle: r.bundle, analysis: testRebuildStored(t, h, id)}
 }
 
 // testRebuildLinks stores n baselines of prod/t/x: the first reads namespaces a and
