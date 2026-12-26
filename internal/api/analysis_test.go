@@ -30,7 +30,7 @@ func TestGetAnalysisServesTheSummary(t *testing.T) {
 		if ct := header.Get("Content-Type"); ct != "application/json" {
 			t.Errorf("id %d: Content-Type = %q", id, ct)
 		}
-		if !handlerSameJSON(t, body, api.Summarize(stored)) {
+		if !handlerSameJSON(t, body, summarizeWhole(stored)) {
 			t.Errorf("id %d: body differs from Summarize: %s", id, body)
 		}
 	}

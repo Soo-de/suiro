@@ -32,12 +32,19 @@ func summaryPath(src, dst model.EndpointKey, port uint16, v model.Verdict) model
 	}
 }
 
+// summarizeWhole is the summary of a with all its paths counted at once.
+func summarizeWhole(a model.Analysis) api.AnalysisSummary {
+	c := api.NewEdgeCounter(a.Endpoints)
+	c.Add(a.Paths)
+	return api.Summarize(a, c.Edges())
+}
+
 func TestSummarizeLab(t *testing.T) {
 	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
 	a := storetest.Lab()
 	a.ID = 7
 	a.CreatedAt = at
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 
 	if got.ID != 7 || !got.CreatedAt.Equal(at) {
 		t.Errorf("id, createdAt = %v, %v; want 7, %v", got.ID, got.CreatedAt, at)
@@ -82,7 +89,7 @@ func TestSummarizeLab(t *testing.T) {
 
 func TestSummarizeEdgeCountsSumToPaths(t *testing.T) {
 	a := storetest.Lab()
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 	total := 0
 	for _, e := range got.Edges {
 		v := e.Verdicts
@@ -99,7 +106,7 @@ func TestSummarizeSortsEndpointGroupsByName(t *testing.T) {
 		Key: model.EndpointExternalPrivate, Kind: model.EndpointKindExternalPrivate, Name: "external-private",
 	})
 	a.Paths = append(a.Paths, summaryPath(model.EndpointExternalPrivate, storetest.LabDB, 5432, model.Deny))
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 
 	const internet = model.EndpointInternet
 	want := []api.Edge{
@@ -121,7 +128,7 @@ func TestSummarizeWorkloadWithoutNamespaceIsItsOwnGroup(t *testing.T) {
 	a := storetest.Lab()
 	a.Endpoints = append(a.Endpoints, model.Endpoint{Key: bare, Kind: model.EndpointKindWorkload, Name: "bare"})
 	a.Paths = []model.Path{summaryPath(bare, storetest.LabDB, 5432, model.Allow)}
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 
 	want := []api.Edge{summaryEdge(summaryEP(bare), summaryNS("data"), 1, 0, 0, 0)}
 	if !reflect.DeepEqual(got.Edges, want) {
@@ -136,7 +143,7 @@ func TestSummarizeUnknownEndpointKeyIsItsOwnGroup(t *testing.T) {
 		summaryPath(ghost, storetest.LabDB, 5432, model.Allow),
 		summaryPath(storetest.LabDB, ghost, 5432, model.Deny),
 	}
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 
 	want := []api.Edge{
 		summaryEdge(summaryNS("data"), summaryEP(ghost), 0, 1, 0, 0),
@@ -150,7 +157,7 @@ func TestSummarizeUnknownEndpointKeyIsItsOwnGroup(t *testing.T) {
 func TestSummarizeUnrecognizedVerdictCountsAsUnknown(t *testing.T) {
 	a := storetest.Lab()
 	a.Paths = []model.Path{summaryPath(storetest.LabDB, storetest.LabAPI, 8080, model.Verdict("bogus"))}
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 
 	want := []api.Edge{summaryEdge(summaryNS("data"), summaryNS("shop"), 0, 0, 0, 1)}
 	if !reflect.DeepEqual(got.Edges, want) {
@@ -163,7 +170,7 @@ func TestSummarizeFailedHasNoNullLists(t *testing.T) {
 	a.Unexamined = nil
 	a.Findings = nil
 	a.Inputs = nil
-	data, err := json.Marshal(api.Summarize(a))
+	data, err := json.Marshal(summarizeWhole(a))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +198,7 @@ func TestSummarizeFailedHasNoNullLists(t *testing.T) {
 }
 
 func TestSummarizeNilListsBecomeEmpty(t *testing.T) {
-	got := api.Summarize(model.Analysis{})
+	got := summarizeWhole(model.Analysis{})
 	lists := map[string]bool{
 		"Inputs": got.Inputs == nil, "Unexamined": got.Unexamined == nil, "Endpoints": got.Endpoints == nil,
 		"Edges": got.Edges == nil, "Findings": got.Findings == nil, "Problems": got.Problems == nil,
@@ -213,7 +220,7 @@ func TestSummarizeCopiesFindingsAndProblems(t *testing.T) {
 		{Subject: "p1", Message: "m1"},
 		{Subject: "p2", Message: "m2"},
 	}
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 
 	if !reflect.DeepEqual(got.Findings, a.Findings) {
 		t.Errorf("findings = %+v, want %+v", got.Findings, a.Findings)
@@ -229,7 +236,7 @@ func TestSummarizeNonWorkloadNamespaceIsIgnored(t *testing.T) {
 		Key: model.EndpointExternalPrivate, Kind: model.EndpointKindExternalPrivate, Namespace: "shop",
 	})
 	a.Paths = []model.Path{summaryPath(model.EndpointExternalPrivate, storetest.LabDB, 5432, model.Allow)}
-	got := api.Summarize(a)
+	got := summarizeWhole(a)
 
 	want := []api.Edge{summaryEdge(summaryEP(model.EndpointExternalPrivate), summaryNS("data"), 1, 0, 0, 0)}
 	if !reflect.DeepEqual(got.Edges, want) {
