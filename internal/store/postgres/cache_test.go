@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"slices"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -175,5 +176,54 @@ func TestUpgradeRemovesAnalyses(t *testing.T) {
 	var reads int
 	if err := conn.QueryRow(t.Context(), `SELECT count(*) FROM read_bodies`).Scan(&reads); err != nil || reads != 1 {
 		t.Errorf("%d read bodies, %v", reads, err)
+	}
+}
+
+// The dictionary of an analysis with no sources, or without one of them, would
+// otherwise answer with fewer rows and no error.
+func TestDictionaryMustListTheStoredSources(t *testing.T) {
+	lab := storetest.Lab()
+	missing := lab.Paths[len(lab.Paths)-1].Key.Source
+	fewer := storetest.Lab()
+	fewer.Paths = slices.DeleteFunc(fewer.Paths, func(p model.Path) bool { return p.Key.Source == missing })
+	fewer.Changes = slices.DeleteFunc(fewer.Changes, func(c model.Change) bool { return c.Key.Source == missing })
+
+	for name, c := range map[string]struct {
+		donor model.Analysis
+		f     store.PathFilter
+	}{
+		"no sources":           {donor: storetest.Failed()},
+		"lacking one source":   {donor: fewer, f: store.PathFilter{Source: missing}},
+		"with one source more": {donor: lab},
+	} {
+		s, url := testOpen(t)
+		analysis := lab
+		if name == "with one source more" {
+			analysis = fewer
+		}
+		id, donor := testPGSave(t, s, analysis), testPGSave(t, s, c.donor)
+		conn := pgtest.Conn(t, url)
+		var good []byte
+		err := conn.QueryRow(t.Context(), `SELECT path_dictionary FROM analyses WHERE id = $1`, int64(id)).Scan(&good)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = conn.Exec(t.Context(), `UPDATE analyses SET path_dictionary =
+			(SELECT path_dictionary FROM analyses WHERE id = $2) WHERE id = $1`, int64(id), int64(donor))
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := s.Paths(t.Context(), id, c.f, store.Page{})
+		if !errors.Is(err, pathset.ErrDamaged) || len(page.Paths) != 0 {
+			t.Errorf("%s: %d paths, %v; want ErrDamaged and no rows", name, len(page.Paths), err)
+		}
+
+		if _, err := conn.Exec(t.Context(), `UPDATE analyses SET path_dictionary = $2 WHERE id = $1`, int64(id), good); err != nil {
+			t.Fatal(err)
+		}
+		page, err = s.Paths(t.Context(), id, c.f, store.Page{})
+		if err != nil || len(page.Paths) == 0 {
+			t.Errorf("%s: after the repair: %d paths, %v", name, len(page.Paths), err)
+		}
 	}
 }

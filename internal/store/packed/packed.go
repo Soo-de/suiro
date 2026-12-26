@@ -71,6 +71,17 @@ func Open(endpoints []model.Endpoint, s model.PathSet) (*Analysis, error) {
 	return &Analysis{dictionary: d, sources: sources, ends: ends}, nil
 }
 
+// CheckSources errors, wrapping pathset.ErrDamaged, unless stored, the sources
+// a store holds packets of in any order, are exactly those the dictionary lists.
+// A store calls it so that the dictionary of another analysis cannot hide rows.
+func (a *Analysis) CheckSources(stored []model.EndpointKey) error {
+	if !slices.Equal(slices.Sorted(slices.Values(stored)), a.sources) {
+		return fmt.Errorf("packed: %w: the dictionary lists %d sources, not those of the %d stored packets",
+			pathset.ErrDamaged, len(a.sources), len(stored))
+	}
+	return nil
+}
+
 // Page returns one page of the paths that f keeps, in canonical order, after
 // p.After. A zero p.Limit means 200, and a negative one is an error. The rows,
 // their Reasons included, are the caller's.

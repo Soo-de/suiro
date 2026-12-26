@@ -273,9 +273,13 @@ func (s *Store) openAnalysis(ctx context.Context, id model.AnalysisID) (*packed.
 	var (
 		document []byte
 		set      model.PathSet
+		stored   [][]byte
 	)
-	err := s.pool.QueryRow(ctx, `SELECT document, path_format, path_dictionary FROM analyses WHERE id = $1`,
-		int64(id)).Scan(&document, &set.Format, &set.Dictionary)
+	// One statement, so that the sources are those of the same snapshot.
+	err := s.pool.QueryRow(ctx, `SELECT document, path_format, path_dictionary,
+		ARRAY(SELECT p.source FROM analysis_path_sets p WHERE p.analysis_id = a.id)
+		FROM analyses a WHERE a.id = $1`,
+		int64(id)).Scan(&document, &set.Format, &set.Dictionary, &stored)
 	if errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
 		return nil, fmt.Errorf("analysis %d: %w", id, store.ErrNotFound)
 	}
@@ -290,6 +294,13 @@ func (s *Store) openAnalysis(ctx context.Context, id model.AnalysisID) (*packed.
 	}
 	opened, err := packed.Open(a.Endpoints, set)
 	if err != nil {
+		return nil, fmt.Errorf("analysis %d: %w", id, err)
+	}
+	sources := make([]model.EndpointKey, len(stored))
+	for i, source := range stored {
+		sources[i] = model.EndpointKey(source)
+	}
+	if err := opened.CheckSources(sources); err != nil {
 		return nil, fmt.Errorf("analysis %d: %w", id, err)
 	}
 	return opened, nil
