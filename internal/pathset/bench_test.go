@@ -147,9 +147,9 @@ func measure(b *testing.B, make func(*testing.B) []pathset.Source) {
 		for b.Loop() {
 		}
 		b.ReportMetric(0, "ns/op")
-		b.ReportMetric(float64(set.Totals.Packets), "sources")
-		b.ReportMetric(float64(set.Totals.Paths), "paths")
-		b.ReportMetric(float64(set.Totals.Changes), "changes")
+		b.ReportMetric(float64(d.Totals().Packets), "sources")
+		b.ReportMetric(float64(d.Totals().Paths), "paths")
+		b.ReportMetric(float64(d.Totals().Changes), "changes")
 		b.ReportMetric(float64(w.json), "json-B")
 		b.ReportMetric(float64(w.plain), "packets-plain-B")
 		b.ReportMetric(float64(w.packed), "packets-B")

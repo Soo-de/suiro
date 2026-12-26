@@ -67,8 +67,8 @@ func checkRoundTrip(t *testing.T, sources []Source) {
 			t.Fatalf("Read(%q)\n got %.2000s\nwant %.2000s", s.Key, got, in)
 		}
 	}
-	if set.Totals != want || d.Totals() != want {
-		t.Fatalf("totals: set %+v, dictionary %+v, want %+v", set.Totals, d.Totals(), want)
+	if d.Totals() != want {
+		t.Fatalf("totals %+v, want %+v", d.Totals(), want)
 	}
 
 	reversed := slices.Clone(set.Packets)
@@ -197,7 +197,7 @@ func TestWriterRefuses(t *testing.T) {
 			}
 			// A refused source leaves nothing behind.
 			want := pack(t, []Source{first})
-			if !bytes.Equal(got.Dictionary, want.Dictionary) || got.Totals != want.Totals {
+			if !bytes.Equal(got.Dictionary, want.Dictionary) || open(t, got).Totals() != open(t, want).Totals() {
 				t.Error("the refusal changed the writer")
 			}
 		})

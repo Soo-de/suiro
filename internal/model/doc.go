@@ -19,7 +19,8 @@
 //   - Results (verdict.go, analysis.go): endpoints, placement classes, path
 //     summaries and the detail Explain recomputes, the four-valued Verdict
 //     (Allow, Deny, PlacementDependent, Unknown) and the three-valued gate
-//     Outcome under it, before/after changes, expectations and findings.
+//     Outcome under it, before/after changes, expectations and findings, and
+//     the packed form of paths and changes (PathSet).
 //     The key types have one constructor and parser each (NewObjectKey,
 //     NewGateID, PathKey.String and ParsePathKey).
 //   - Reasons, files and callers (reason.go, registration.go, caller.go): the
