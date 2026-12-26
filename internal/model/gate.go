@@ -23,11 +23,11 @@ type Layer string
 const (
 	// LayerKubernetes holds NetworkPolicies and Services.
 	LayerKubernetes Layer = "kubernetes"
-	// LayerAWSInstance holds Security Groups, which guard interfaces.
-	LayerAWSInstance Layer = "aws-instance"
-	// LayerAWSNetwork holds Network ACLs, route tables and NAT, which guard
+	// LayerCloudInstance holds Security Groups, which guard interfaces.
+	LayerCloudInstance Layer = "cloud-instance"
+	// LayerCloudNetwork holds Network ACLs, route tables and NAT, which guard
 	// subnets.
-	LayerAWSNetwork Layer = "aws-network"
+	LayerCloudNetwork Layer = "cloud-network"
 )
 
 // GateType is what a gate does to a set of connections.

@@ -230,7 +230,7 @@ func TestResultEnvelope(t *testing.T) {
 		{Key: other.Key, Revision: "ccc", Digest: other.Digest},
 	})
 	check("Unexamined", a.Unexamined, []model.Unexamined{
-		model.UnexaminedApplication, model.UnexaminedAWSLayer, model.UnexaminedHostFirewall,
+		model.UnexaminedApplication, model.UnexaminedCloudLayer, model.UnexaminedHostFirewall,
 		model.UnexaminedIPv6, model.UnexaminedTLS, model.UnexaminedPairs,
 	})
 	check("Findings", len(a.Findings), 0)

@@ -48,7 +48,7 @@ func validFragment() model.Fragment {
 				},
 			},
 			groupGate: {
-				ID: "aws:ec2/SecurityGroup/sg-0abc#egress", Layer: model.LayerAWSInstance,
+				ID: "aws:ec2/SecurityGroup/sg-0abc#egress", Layer: model.LayerCloudInstance,
 				Type: model.GateFilter, Direction: model.Egress,
 				Semantics: model.FilterSemantics{Stateful: true},
 				Target:    model.GateTarget{SecurityGroup: "sg-0abc"},
@@ -58,7 +58,7 @@ func validFragment() model.Fragment {
 				},
 			},
 			aclGate: {
-				ID: "aws:ec2/NetworkAcl/acl-0abc#ingress", Layer: model.LayerAWSNetwork,
+				ID: "aws:ec2/NetworkAcl/acl-0abc#ingress", Layer: model.LayerCloudNetwork,
 				Type: model.GateFilter, Direction: model.Ingress,
 				Semantics: model.FilterSemantics{Ordered: true},
 				Target:    model.GateTarget{Subnets: []string{"subnet-a"}},
@@ -68,7 +68,7 @@ func validFragment() model.Fragment {
 				},
 			},
 			routeGate: {
-				ID: "aws:ec2/RouteTable/rtb-0abc", Layer: model.LayerAWSNetwork, Type: model.GateRoute,
+				ID: "aws:ec2/RouteTable/rtb-0abc", Layer: model.LayerCloudNetwork, Type: model.GateRoute,
 				Target: model.GateTarget{MainOf: "vpc-0abc"},
 				Routes: []model.Route{{Destination: prefix("10.0.0.0/16"), Target: model.RouteTarget{Kind: model.RouteLocal}, Active: true}},
 			},

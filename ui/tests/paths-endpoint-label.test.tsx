@@ -36,7 +36,7 @@ describe("EndpointLabel", () => {
   });
 
   it("shows an AWS resource's kind", () => {
-    const e = fakePathsEndpoint("aws-resource", "orders-db", { resourceKind: "database" });
+    const e = fakePathsEndpoint("cloud-resource", "orders-db", { resourceKind: "database" });
     expect(testPathsText(testPathsShow(e.key, e))).toContain("orders-dbdatabase");
   });
 

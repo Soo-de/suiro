@@ -77,7 +77,7 @@ type ApplicationFile struct {
 type EnvironmentSpec struct {
 	Name string `json:"name"`
 	// AWS is the network the environment runs in; nil for an environment
-	// without an AWS layer, whose results list UnexaminedAWSLayer and whose
+	// without an AWS layer, whose results list UnexaminedCloudLayer and whose
 	// workloads each have the single class ClassCluster.
 	AWS *AWSSource `json:"aws,omitempty"`
 	// Cluster is set on the environment of the cluster cloud-collector runs

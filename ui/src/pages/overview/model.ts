@@ -20,7 +20,7 @@ export function findingLabel(finding: Finding): Label {
 }
 
 const UNEXAMINED = new Map<string, Label>([
-  ["aws-layer", { text: "Cloud network", note: "no cloud layer registered" }],
+  ["cloud-layer", { text: "Cloud network", note: "no cloud layer registered" }],
   ["ipv6", { text: "IPv6", note: "the model covers IPv4 only" }],
   ["uncomputed-pairs", { text: "Some endpoint pairs", note: "no path is computed for them" }],
   ["host-firewall", { text: "Host firewall" }],

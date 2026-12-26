@@ -459,7 +459,7 @@ const (
 	// block. Like every hygiene check it yields FindingHygiene findings, one
 	// per shadowed rule, whose Subject is the Network ACL's ObjectKey and
 	// whose Origin points at the rule. With no AWS layer there is no Network
-	// ACL to check: it yields nothing, and Unexamined lists aws-layer.
+	// ACL to check: it yields nothing, and Unexamined lists cloud-layer.
 	CheckShadowedRule HygieneCheck = "shadowed-acl-rule"
 )
 

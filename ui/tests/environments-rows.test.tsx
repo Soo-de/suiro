@@ -87,15 +87,15 @@ describe("layers", () => {
     expect(layers("cluster-namespaces")).toBe("Layers: Kubernetes");
   });
 
-  it("Kubernetes and AWS when aws-layer is not unexamined", async () => {
+  it("Kubernetes and AWS when cloud-layer is not unexamined", async () => {
     const a = fixture("analysis-1");
-    a.unexamined = a.unexamined.filter((u: string) => u !== "aws-layer");
+    a.unexamined = a.unexamined.filter((u: string) => u !== "cloud-layer");
     api.setAnalysis(1, a);
     await show();
     await until(() => expect(layers("cluster-namespaces")).toBe("Layers: Kubernetes, AWS"));
   });
 
-  it("not known with no workload endpoint and aws-layer unexamined", async () => {
+  it("not known with no workload endpoint and cloud-layer unexamined", async () => {
     const a = fixture("analysis-1");
     a.endpoints = a.endpoints.filter((e: { kind: string }) => e.kind !== "workload");
     api.setAnalysis(1, a);
@@ -103,10 +103,10 @@ describe("layers", () => {
     await until(() => expect(layers("cluster-namespaces")).toBe("Layers not known"));
   });
 
-  it("AWS only with no workload endpoint and no aws-layer", async () => {
+  it("AWS only with no workload endpoint and no cloud-layer", async () => {
     const a = fixture("analysis-1");
     a.endpoints = a.endpoints.filter((e: { kind: string }) => e.kind !== "workload");
-    a.unexamined = a.unexamined.filter((u: string) => u !== "aws-layer");
+    a.unexamined = a.unexamined.filter((u: string) => u !== "cloud-layer");
     api.setAnalysis(1, a);
     await show();
     await until(() => expect(layers("cluster-namespaces")).toBe("Layers: AWS"));
