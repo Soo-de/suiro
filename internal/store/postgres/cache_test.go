@@ -181,20 +181,25 @@ func TestUpgradeRemovesAnalyses(t *testing.T) {
 
 // The dictionary of an analysis with no sources, or without one of them, would
 // otherwise answer with fewer rows and no error.
-func TestDictionaryMustListTheStoredSources(t *testing.T) {
+func TestForeignDictionaryIsRefusedAndReadAgain(t *testing.T) {
 	lab := storetest.Lab()
 	missing := lab.Paths[len(lab.Paths)-1].Key.Source
 	fewer := storetest.Lab()
 	fewer.Paths = slices.DeleteFunc(fewer.Paths, func(p model.Path) bool { return p.Key.Source == missing })
 	fewer.Changes = slices.DeleteFunc(fewer.Changes, func(c model.Change) bool { return c.Key.Source == missing })
 
+	// Its sources are the same, so only a packet tells it apart.
+	twin := storetest.Lab()
+	twin.Base++
+
 	for name, c := range map[string]struct {
 		donor model.Analysis
 		f     store.PathFilter
 	}{
-		"no sources":           {donor: storetest.Failed()},
-		"lacking one source":   {donor: fewer, f: store.PathFilter{Source: missing}},
-		"with one source more": {donor: lab},
+		"with the same sources": {donor: twin},
+		"no sources":            {donor: storetest.Failed()},
+		"lacking one source":    {donor: fewer, f: store.PathFilter{Source: missing}},
+		"with one source more":  {donor: lab},
 	} {
 		s, url := testOpen(t)
 		analysis := lab

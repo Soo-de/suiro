@@ -212,6 +212,8 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 	case queryErr != nil:
 		return store.PathPage{}, queryErr
 	case err != nil:
+		// The kept dictionary may be the wrong half of the mismatch.
+		s.opened.drop(id)
 		return store.PathPage{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
 	}
 	// The dictionary may outlive the analysis.
