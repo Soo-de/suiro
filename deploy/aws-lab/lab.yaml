@@ -1,0 +1,620 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Short-lived test network, EKS cluster and database. Stage "network" creates only
+  free resources; stage "cluster" adds the ones billed by the hour.
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [network, cluster]
+    Default: network
+  ThirdSubnet:
+    Type: String
+    Description: Second subnet in zone a that the VPC CNI may place pod addresses in.
+    AllowedValues: ["true", "false"]
+    Default: "true"
+  PublicAccessCidr:
+    Type: String
+    Description: The only range that reaches the public API server endpoint.
+    AllowedPattern: '|[0-9.]+/([1-9]|[12][0-9]|3[0-2])'
+    Default: ""
+  PrincipalArn:
+    Type: String
+    Description: IAM user or role that gets cluster-admin in the cluster.
+    Default: ""
+
+Rules:
+  ClusterNeedsCaller:
+    RuleCondition: !Equals [!Ref Stage, cluster]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref PublicAccessCidr, ""]]
+        AssertDescription: PublicAccessCidr is required for stage cluster.
+      - Assert: !Not [!Equals [!Ref PrincipalArn, ""]]
+        AssertDescription: PrincipalArn is required for stage cluster.
+
+Conditions:
+  IsCluster: !Equals [!Ref Stage, cluster]
+  HasThirdSubnet: !Equals [!Ref ThirdSubnet, "true"]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-vpc}
+        # The import keeps the guard stack, and with it the scheduled deletion, from being deleted.
+        - {Key: suiro-lab-guard, Value: !ImportValue suiro-lab-guard}
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-igw}
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  NodeSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-node-a}
+
+  NodeSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-node-b}
+
+  ExtraSubnetA:
+    Type: AWS::EC2::Subnet
+    Condition: HasThirdSubnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.3.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-extra-a}
+        - {Key: kubernetes.io/role/cni, Value: "1"}
+
+  DatabaseSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-database-a}
+
+  DatabaseSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-database-b}
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-public}
+
+  DatabaseRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-database}
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  NodeSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref NodeSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  NodeSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref NodeSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  ExtraSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: HasThirdSubnet
+    Properties:
+      SubnetId: !Ref ExtraSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  DatabaseSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref DatabaseSubnetA
+      RouteTableId: !Ref DatabaseRouteTable
+
+  DatabaseSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref DatabaseSubnetB
+      RouteTableId: !Ref DatabaseRouteTable
+
+  NodeAclB:
+    Type: AWS::EC2::NetworkAcl
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-node-b}
+
+  NodeAclBAssociation:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties:
+      SubnetId: !Ref NodeSubnetB
+      NetworkAclId: !Ref NodeAclB
+
+  DatabaseAclB:
+    Type: AWS::EC2::NetworkAcl
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-database-b}
+
+  DatabaseAclBAssociation:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties:
+      SubnetId: !Ref DatabaseSubnetB
+      NetworkAclId: !Ref DatabaseAclB
+
+  NodeBDeny7070:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NodeAclB
+      RuleNumber: 100
+      Egress: false
+      RuleAction: deny
+      Protocol: 6
+      CidrBlock: 0.0.0.0/0
+      PortRange: {From: 7070, To: 7070}
+
+  NodeBAllowIn:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NodeAclB
+      RuleNumber: 200
+      Egress: false
+      RuleAction: allow
+      Protocol: -1
+      CidrBlock: 0.0.0.0/0
+
+  NodeBAllowOut:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NodeAclB
+      RuleNumber: 100
+      Egress: true
+      RuleAction: allow
+      Protocol: -1
+      CidrBlock: 0.0.0.0/0
+
+  # Replies reach only node subnet a: clients elsewhere get the request through and lose the answer.
+  DatabaseBAllowIn:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref DatabaseAclB
+      RuleNumber: 100
+      Egress: false
+      RuleAction: allow
+      Protocol: 6
+      CidrBlock: 10.42.0.0/16
+      PortRange: {From: 5432, To: 5432}
+
+  DatabaseBReplyOut:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref DatabaseAclB
+      RuleNumber: 100
+      Egress: true
+      RuleAction: allow
+      Protocol: 6
+      CidrBlock: 10.42.1.0/24
+      PortRange: {From: 1024, To: 65535}
+
+  ControlPlaneSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: suiro-lab-control-plane
+      GroupDescription: Added to the EKS control plane interfaces
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-control-plane}
+
+  BaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: suiro-lab-base
+      GroupDescription: What every node needs to work in the cluster
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-base}
+
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: suiro-lab-app
+      GroupDescription: Application nodes and their pods
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-app}
+
+  DataSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: suiro-lab-data
+      GroupDescription: Data nodes and their pods
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-data}
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: suiro-lab-database
+      GroupDescription: The PostgreSQL instance
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+        - {Key: Name, Value: suiro-lab-database}
+
+  ApiFromNodes:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ControlPlaneSecurityGroup
+      SourceSecurityGroupId: !Ref BaseSecurityGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+
+  KubeletFromControlPlane:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref BaseSecurityGroup
+      SourceSecurityGroupId: !Ref ControlPlaneSecurityGroup
+      IpProtocol: tcp
+      FromPort: 10250
+      ToPort: 10250
+
+  DnsTcpBetweenNodes:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref BaseSecurityGroup
+      SourceSecurityGroupId: !Ref BaseSecurityGroup
+      IpProtocol: tcp
+      FromPort: 53
+      ToPort: 53
+
+  DnsUdpBetweenNodes:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref BaseSecurityGroup
+      SourceSecurityGroupId: !Ref BaseSecurityGroup
+      IpProtocol: udp
+      FromPort: 53
+      ToPort: 53
+
+  AppFromApp:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref AppSecurityGroup
+      SourceSecurityGroupId: !Ref AppSecurityGroup
+      IpProtocol: tcp
+      FromPort: 0
+      ToPort: 65535
+
+  DataFromApp:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref DataSecurityGroup
+      SourceSecurityGroupId: !Ref AppSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+
+  DatabaseFromApp:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref DatabaseSecurityGroup
+      SourceSecurityGroupId: !Ref AppSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: suiro-lab-database
+      DBSubnetGroupDescription: Subnets without an internet route
+      SubnetIds: [!Ref DatabaseSubnetA, !Ref DatabaseSubnetB]
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  ClusterRole:
+    Type: AWS::IAM::Role
+    Condition: IsCluster
+    Properties:
+      RoleName: suiro-lab-cluster
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: eks.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSClusterPolicy"
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  NodeRole:
+    Type: AWS::IAM::Role
+    Condition: IsCluster
+    Properties:
+      RoleName: suiro-lab-node
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKS_CNI_Policy"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  Cluster:
+    Type: AWS::EKS::Cluster
+    Condition: IsCluster
+    DependsOn: [DefaultRoute, NodeSubnetARoutes, NodeSubnetBRoutes, ApiFromNodes]
+    Properties:
+      Name: suiro-lab
+      Version: "1.37"
+      RoleArn: !GetAtt ClusterRole.Arn
+      # Extended support is billed at a higher hourly rate.
+      UpgradePolicy:
+        SupportType: STANDARD
+      AccessConfig:
+        AuthenticationMode: API
+        BootstrapClusterCreatorAdminPermissions: false
+      # The add-ons below are the only ones; without this EKS installs unmanaged copies.
+      BootstrapSelfManagedAddons: false
+      ResourcesVpcConfig:
+        SubnetIds: [!Ref NodeSubnetA, !Ref NodeSubnetB]
+        SecurityGroupIds: [!Ref ControlPlaneSecurityGroup]
+        EndpointPublicAccess: true
+        EndpointPrivateAccess: true
+        PublicAccessCidrs: [!Ref PublicAccessCidr]
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  AdminAccess:
+    Type: AWS::EKS::AccessEntry
+    Condition: IsCluster
+    # The empty default is rejected for this stage by the rule above, which cfn-lint does not follow.
+    Metadata:
+      cfn-lint: {config: {ignore_checks: [W1030]}}
+    Properties:
+      ClusterName: !Ref Cluster
+      PrincipalArn: !Ref PrincipalArn
+      AccessPolicies:
+        - PolicyArn: !Sub "arn:${AWS::Partition}:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+          AccessScope:
+            Type: cluster
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  # Network add-ons come before the nodes, which stay NotReady without them.
+  VpcCniAddon:
+    Type: AWS::EKS::Addon
+    Condition: IsCluster
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: vpc-cni
+      ConfigurationValues: >-
+        {"enableNetworkPolicy":"true","env":{"ADDITIONAL_ENI_TAGS":"{\"Project\":\"suiro-lab\"}"}}
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  KubeProxyAddon:
+    Type: AWS::EKS::Addon
+    Condition: IsCluster
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: kube-proxy
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  # CoreDNS needs nodes to become active.
+  CoreDnsAddon:
+    Type: AWS::EKS::Addon
+    Condition: IsCluster
+    DependsOn: [AppNodeGroup, DataNodeGroup]
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: coredns
+      Tags:
+        - {Key: Project, Value: suiro-lab}
+
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Condition: IsCluster
+    Properties:
+      LaunchTemplateName: suiro-lab-app
+      TagSpecifications:
+        - ResourceType: launch-template
+          Tags:
+            - {Key: Project, Value: suiro-lab}
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref BaseSecurityGroup
+          - !Ref AppSecurityGroup
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 20
+              VolumeType: gp3
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - {Key: Project, Value: suiro-lab}
+              - {Key: Name, Value: suiro-lab-app}
+          - ResourceType: volume
+            Tags:
+              - {Key: Project, Value: suiro-lab}
+          - ResourceType: network-interface
+            Tags:
+              - {Key: Project, Value: suiro-lab}
+
+  DataLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Condition: IsCluster
+    Properties:
+      LaunchTemplateName: suiro-lab-data
+      TagSpecifications:
+        - ResourceType: launch-template
+          Tags:
+            - {Key: Project, Value: suiro-lab}
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref BaseSecurityGroup
+          - !Ref DataSecurityGroup
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 20
+              VolumeType: gp3
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - {Key: Project, Value: suiro-lab}
+              - {Key: Name, Value: suiro-lab-data}
+          - ResourceType: volume
+            Tags:
+              - {Key: Project, Value: suiro-lab}
+          - ResourceType: network-interface
+            Tags:
+              - {Key: Project, Value: suiro-lab}
+
+  AppNodeGroup:
+    Type: AWS::EKS::Nodegroup
+    Condition: IsCluster
+    DependsOn: [VpcCniAddon, KubeProxyAddon, KubeletFromControlPlane, DnsTcpBetweenNodes, DnsUdpBetweenNodes, DefaultRoute, NodeSubnetARoutes, NodeSubnetBRoutes]
+    Properties:
+      ClusterName: !Ref Cluster
+      NodegroupName: suiro-lab-app
+      NodeRole: !GetAtt NodeRole.Arn
+      Subnets: [!Ref NodeSubnetA, !Ref NodeSubnetB]
+      AmiType: AL2023_x86_64_STANDARD
+      InstanceTypes: [t3.small]
+      ScalingConfig: {MinSize: 2, DesiredSize: 2, MaxSize: 2}
+      Labels:
+        group: app
+      LaunchTemplate:
+        Id: !Ref AppLaunchTemplate
+        Version: !GetAtt AppLaunchTemplate.LatestVersionNumber
+      Tags:
+        Project: suiro-lab
+
+  DataNodeGroup:
+    Type: AWS::EKS::Nodegroup
+    Condition: IsCluster
+    DependsOn: [VpcCniAddon, KubeProxyAddon, KubeletFromControlPlane, DnsTcpBetweenNodes, DnsUdpBetweenNodes, DefaultRoute, NodeSubnetARoutes]
+    Properties:
+      ClusterName: !Ref Cluster
+      NodegroupName: suiro-lab-data
+      NodeRole: !GetAtt NodeRole.Arn
+      Subnets: [!Ref NodeSubnetA]
+      AmiType: AL2023_x86_64_STANDARD
+      InstanceTypes: [t3.small]
+      ScalingConfig: {MinSize: 1, DesiredSize: 1, MaxSize: 1}
+      Labels:
+        group: data
+      LaunchTemplate:
+        Id: !Ref DataLaunchTemplate
+        Version: !GetAtt DataLaunchTemplate.LatestVersionNumber
+      Tags:
+        Project: suiro-lab
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    Condition: IsCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    DependsOn: [DatabaseSubnetARoutes, DatabaseSubnetBRoutes, DatabaseFromApp]
+    Properties:
+      DBInstanceIdentifier: suiro-lab-database
+      Engine: postgres
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: "20"
+      StorageType: gp3
+      MultiAZ: false
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
+      PubliclyAccessible: false
+      MasterUsername: suiro
+      # RDS generates the password into Secrets Manager and removes it with the instance.
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 0
+      DeleteAutomatedBackups: true
+      DeletionProtection: false
+      Tags:
+        - {Key: Project, Value: suiro-lab}
