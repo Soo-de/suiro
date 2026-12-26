@@ -80,14 +80,22 @@ spec:
               port: http
             periodSeconds: 2
             failureThreshold: 30
+          # /readyz pings the database and gives up after 2s, inside the timeout here.
           readinessProbe:
             httpGet:
-              path: /api/v1/environments
+              path: /readyz
               port: http
-          # TCP, so a slow database does not restart the server.
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # /livez never touches the database, so a slow one does not restart the server.
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /livez
               port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           securityContext:
             {{- include "suiro.containerSecurityContext" . | nindent 12 }}
           resources:
