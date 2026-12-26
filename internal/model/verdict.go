@@ -88,7 +88,7 @@ type EndpointKind string
 
 const (
 	EndpointKindWorkload EndpointKind = "workload"
-	EndpointKindResource EndpointKind = "aws-resource"
+	EndpointKindResource EndpointKind = "cloud-resource"
 	EndpointKindInternet EndpointKind = "internet"
 	// EndpointKindExternalPrivate is EndpointExternalPrivate or a named
 	// private network.
@@ -447,10 +447,10 @@ const (
 	UnexaminedHostFirewall Unexamined = "host-firewall"
 	UnexaminedApplication  Unexamined = "application"
 	UnexaminedTLS          Unexamined = "tls"
-	// UnexaminedAWSLayer appears when the environment has no AWS source:
+	// UnexaminedCloudLayer appears when the environment has no AWS source:
 	// Security Groups, Network ACLs and routes were not examined, and
 	// verdicts rest on the Kubernetes layer alone.
-	UnexaminedAWSLayer Unexamined = "aws-layer"
+	UnexaminedCloudLayer Unexamined = "cloud-layer"
 	// UnexaminedIPv6 is always listed: the model is IPv4, adapters drop
 	// IPv6 peers, rules and routes, and no result says anything about IPv6
 	// traffic.

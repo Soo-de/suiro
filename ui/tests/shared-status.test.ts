@@ -120,11 +120,11 @@ describe("layersOf", () => {
   const internet = { key: "internet", kind: "internet", name: "internet" };
 
   it.each([
-    ["workloads, AWS unexamined", [internet, workload], ["aws-layer", "tls"], { kind: "known", kubernetes: true, aws: false }],
+    ["workloads, AWS unexamined", [internet, workload], ["cloud-layer", "tls"], { kind: "known", kubernetes: true, aws: false }],
     ["workloads, AWS examined", [internet, workload], ["tls"], { kind: "known", kubernetes: true, aws: true }],
     ["no workload, AWS examined", [internet], ["tls"], { kind: "known", kubernetes: false, aws: true }],
-    ["neither", [internet], ["aws-layer"], { kind: "unknown" }],
-    ["no endpoints at all, AWS unexamined", [], ["application", "aws-layer"], { kind: "unknown" }],
+    ["neither", [internet], ["cloud-layer"], { kind: "unknown" }],
+    ["no endpoints at all, AWS unexamined", [], ["application", "cloud-layer"], { kind: "unknown" }],
   ])("%s", (_title, endpoints, unexamined, want) => {
     expect(layersOf(summary({ endpoints, unexamined }))).toEqual(want);
   });

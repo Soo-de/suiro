@@ -53,7 +53,7 @@
   },
   "unexamined": [
     "application",
-    "aws-layer",
+    "cloud-layer",
     "host-firewall",
     "ipv6",
     "tls",

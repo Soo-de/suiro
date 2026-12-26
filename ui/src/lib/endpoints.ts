@@ -24,5 +24,5 @@ export const endpointName = (key: string, ep?: Endpoint): string => ep?.name ?? 
 /** What follows an endpoint's name: a workload's namespace, a resource's kind, "external" for any network. */
 export function endpointQualifier(e: Endpoint): string | undefined {
   if (e.kind === "workload") return e.namespace;
-  return e.kind === "aws-resource" ? e.resourceKind : "external";
+  return e.kind === "cloud-resource" ? e.resourceKind : "external";
 }

@@ -187,7 +187,7 @@ func mentions(text, value string) bool {
 func TestOpenSetsDescribeTheirKnownValues(t *testing.T) {
 	known := map[reflect.Type][]string{
 		reflect.TypeFor[model.Layer](): values(
-			model.LayerKubernetes, model.LayerAWSInstance, model.LayerAWSNetwork),
+			model.LayerKubernetes, model.LayerCloudInstance, model.LayerCloudNetwork),
 		reflect.TypeFor[model.EndpointKind](): values(
 			model.EndpointKindWorkload, model.EndpointKindResource, model.EndpointKindInternet,
 			model.EndpointKindExternalPrivate, model.EndpointKindLinkLocal),
@@ -204,7 +204,7 @@ func TestOpenSetsDescribeTheirKnownValues(t *testing.T) {
 		reflect.TypeFor[model.ProfileSource](): values(model.ProfileFromAWS, model.ProfileFromAdmin),
 		reflect.TypeFor[model.Unexamined](): values(
 			model.UnexaminedHostFirewall, model.UnexaminedApplication, model.UnexaminedTLS,
-			model.UnexaminedAWSLayer, model.UnexaminedIPv6, model.UnexaminedPairs),
+			model.UnexaminedCloudLayer, model.UnexaminedIPv6, model.UnexaminedPairs),
 	}
 	seen := map[reflect.Type]bool{}
 	portRange := false

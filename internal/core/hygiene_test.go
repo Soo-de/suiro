@@ -297,8 +297,8 @@ func TestHygieneShadowedRuleChecksNothingWithoutAWS(t *testing.T) {
 	b := testSources(t, nil, nil, map[string][]string{"team/a": {hostDeploy("default", "agent")}})
 	a := testAnalyzeRules(t, b, testRules(nil, testHygiene("acl", model.CheckShadowedRule)))
 	testWantFindings(t, a)
-	if !slices.Contains(a.Unexamined, model.UnexaminedAWSLayer) {
-		t.Errorf("unexamined %v, want aws-layer", a.Unexamined)
+	if !slices.Contains(a.Unexamined, model.UnexaminedCloudLayer) {
+		t.Errorf("unexamined %v, want cloud-layer", a.Unexamined)
 	}
 	t.Run("beside the other checks", func(t *testing.T) {
 		a := testAnalyzeRules(t, b, testRules(nil, testHygiene("acl", model.CheckShadowedRule),

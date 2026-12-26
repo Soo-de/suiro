@@ -354,8 +354,8 @@ describe("stepView", () => {
   });
 
   it("titles an unknown layer by its raw parts", () => {
-    const v = view(fakePathsGate("block", { layer: "aws-network", type: "route", direction: "egress" }));
-    expect(v.title).toBe("aws-network · route · egress");
+    const v = view(fakePathsGate("block", { layer: "cloud-network", type: "route", direction: "egress" }));
+    expect(v.title).toBe("cloud-network · route · egress");
     expect(v.text).toBeUndefined();
     expect(lines(v)).toEqual([{ gate: POLICY, origin: gateOrigin }]);
   });

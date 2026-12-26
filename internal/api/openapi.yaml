@@ -543,7 +543,7 @@ components:
           type: array
           description: >-
             What was not looked at, so allow never reads as "the connection
-            works". Known values: aws-layer, application, host-firewall, ipv6,
+            works". Known values: cloud-layer, application, host-firewall, ipv6,
             tls, uncomputed-pairs.
           items:
             type: string
@@ -743,7 +743,7 @@ components:
         level. Treat an unknown code as input level, the worst one.
     Layer:
       type: string
-      description: "Known values: kubernetes, aws-instance, aws-network."
+      description: "Known values: kubernetes, cloud-instance, cloud-network."
     ResourceKind:
       type: string
       description: "Known values: database, load-balancer, instance, other."
@@ -1016,7 +1016,7 @@ components:
         kind:
           type: string
           description: >-
-            Known values: workload, aws-resource, internet, external-private,
+            Known values: workload, cloud-resource, internet, external-private,
             link-local.
         resourceKind:
           $ref: "#/components/schemas/ResourceKind"
@@ -1365,7 +1365,7 @@ components:
             "portRangesPerPair": 64,
             "evaluations": 5000000
           },
-          "unexamined": ["application", "aws-layer", "host-firewall", "ipv6", "tls", "uncomputed-pairs"],
+          "unexamined": ["application", "cloud-layer", "host-firewall", "ipv6", "tls", "uncomputed-pairs"],
           "endpoints": [
             {
               "key": "external-private",

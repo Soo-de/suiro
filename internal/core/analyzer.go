@@ -235,7 +235,7 @@ func (a *analyzer) envelope(b model.Bundle) model.Analysis {
 		Paths:            []model.Path{},
 		// Sorted by value.
 		Unexamined: []model.Unexamined{
-			model.UnexaminedApplication, model.UnexaminedAWSLayer, model.UnexaminedHostFirewall,
+			model.UnexaminedApplication, model.UnexaminedCloudLayer, model.UnexaminedHostFirewall,
 			model.UnexaminedIPv6, model.UnexaminedTLS, model.UnexaminedPairs,
 		},
 	}

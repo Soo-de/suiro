@@ -82,7 +82,7 @@ export type LayersCell =
 /** The layers an analysis covered; "unknown" when it shows neither. */
 export function layersOf(data: AnalysisSummary): LayersCell {
   const kubernetes = data.endpoints.some((e) => e.kind === "workload");
-  const aws = !data.unexamined.includes("aws-layer");
+  const aws = !data.unexamined.includes("cloud-layer");
   return kubernetes || aws ? { kind: "known", kubernetes, aws } : { kind: "unknown" };
 }
 

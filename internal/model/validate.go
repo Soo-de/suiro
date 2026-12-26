@@ -12,7 +12,7 @@ import (
 // The declared values of every enumerated field Fragment.Validate checks.
 var (
 	protocols        = set(ProtocolTCP, ProtocolUDP, ProtocolAll)
-	layers           = set(LayerKubernetes, LayerAWSInstance, LayerAWSNetwork)
+	layers           = set(LayerKubernetes, LayerCloudInstance, LayerCloudNetwork)
 	gateTypes        = set(GateFilter, GateRoute, GateTransform)
 	directions       = set(Ingress, Egress)
 	actions          = set(ActionAllow, ActionDeny)

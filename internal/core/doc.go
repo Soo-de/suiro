@@ -36,7 +36,7 @@
 // Analyze does.
 // shadowed-acl-rule checks Network ACLs, which only an aws snapshot holds:
 // this build reads none (it errors on an aws source), so the check yields
-// nothing and Unexamined lists aws-layer.
+// nothing and Unexamined lists cloud-layer.
 //
 // In step 1 a Namespace object is not a conflicting resource: git sources
 // that declare it with different labels make its labels unknown as
