@@ -202,6 +202,23 @@ type Analysis struct {
 	Limits Limits `json:"limits"`
 }
 
+// PathSet is the packed form of one analysis's paths and changes, which stores
+// keep and hand over. Only package pathset writes and reads its bytes.
+type PathSet struct {
+	// Format numbers the byte layout of Dictionary and Packets.
+	Format     int
+	Dictionary []byte
+	// Packets holds one packet for every source that has a path or a change.
+	Packets []PathPacket
+}
+
+// PathPacket is the packed paths and changes of one source. It can be read only
+// with the Dictionary of its own analysis.
+type PathPacket struct {
+	Source EndpointKey
+	Data   []byte
+}
+
 // Limits are the counter limits an analyzer runs with, so that no input,
 // however large, makes one analysis take the server. Reaching one never
 // fails the analysis; it cuts off the pairs its field names, the same ones

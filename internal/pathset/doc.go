@@ -4,7 +4,8 @@
 // analysis holds what repeats (endpoint keys, path results, placement classes,
 // change effects) and the list of packets with their row counts and checksums. A Writer takes
 // one source at a time. Reading needs the dictionary and only the packets
-// wanted, and gives back exactly what was written.
+// wanted, and gives back exactly what was written. Pack and Unpack do the
+// same for the whole lists of an analysis.
 //
 // Accidental damage is an error, never a shorter or different result: both kinds
 // of bytes carry a checksum, the dictionary lists the checksum of each of its

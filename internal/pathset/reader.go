@@ -173,16 +173,9 @@ func (d *Dictionary) Read(p Packet) ([]model.Path, []model.Change, error) {
 // slices and everything in them are valid only until fn returns. An error of fn
 // ends the walk and is returned.
 func (d *Dictionary) Walk(packets []Packet, fn func(model.EndpointKey, []model.Path, []model.Change) error) error {
-	if len(packets) != len(d.sources) {
-		return damaged("%d packets, want %d", len(packets), len(d.sources))
-	}
-	order := make([]*Packet, len(d.sources))
-	for i := range packets {
-		at, ok := d.bySource[packets[i].Source]
-		if !ok || order[at] != nil {
-			return damaged("unexpected or repeated packet of %q", packets[i].Source)
-		}
-		order[at] = &packets[i]
+	order, err := d.arrange(packets)
+	if err != nil {
+		return err
 	}
 	var r reader
 	for _, p := range order {
@@ -194,6 +187,23 @@ func (d *Dictionary) Walk(packets []Packet, fn func(model.EndpointKey, []model.P
 		}
 	}
 	return nil
+}
+
+// arrange puts packets in the order of Sources. It errors unless they are
+// exactly the analysis's.
+func (d *Dictionary) arrange(packets []Packet) ([]*Packet, error) {
+	if len(packets) != len(d.sources) {
+		return nil, damaged("%d packets, want %d", len(packets), len(d.sources))
+	}
+	order := make([]*Packet, len(d.sources))
+	for i := range packets {
+		at, ok := d.bySource[packets[i].Source]
+		if !ok || order[at] != nil {
+			return nil, damaged("unexpected or repeated packet of %q", packets[i].Source)
+		}
+		order[at] = &packets[i]
+	}
+	return order, nil
 }
 
 func nilIfEmpty[T any](s []T) []T {

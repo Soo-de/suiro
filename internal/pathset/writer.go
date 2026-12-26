@@ -11,24 +11,16 @@ import (
 )
 
 // Packet is the stored form of one source's paths and changes.
-type Packet struct {
-	Source model.EndpointKey
-	Data   []byte
-}
+type Packet = model.PathPacket
 
 // Totals counts what one analysis's packets hold.
 type Totals struct {
 	Packets, Paths, Changes int
 }
 
-// Set is one analysis in packed form. Packets are in the order their sources
-// were added.
-type Set struct {
-	Format     int
-	Dictionary []byte
-	Packets    []Packet
-	Totals     Totals
-}
+// Set is one analysis in packed form. A Writer's packets are in the order their
+// sources were added.
+type Set = model.PathSet
 
 // Writer packs one analysis, one source at a time. It keeps nothing of the
 // slices it is given: each source's packet is complete when Add returns, and the
@@ -40,7 +32,6 @@ type Writer struct {
 
 	added    map[model.EndpointKey]bool
 	packets  []Packet
-	totals   Totals
 	body     []byte
 	entry    []byte
 	pairs    []byte
@@ -124,9 +115,6 @@ func (w *Writer) Add(source model.EndpointKey, paths []model.Path, changes []mod
 	row = binary.AppendUvarint(row, uint64(len(changes)))
 	w.entry = binary.LittleEndian.AppendUint32(row, checksum(data))
 	w.sources.add(w.entry)
-	w.totals.Packets++
-	w.totals.Paths += len(paths)
-	w.totals.Changes += len(changes)
 	return nil
 }
 
@@ -146,7 +134,7 @@ func (w *Writer) Finish() (Set, error) {
 		w.err = err
 		return Set{}, err
 	}
-	set := Set{Format: Format, Dictionary: dictionary, Packets: w.packets, Totals: w.totals}
+	set := Set{Format: Format, Dictionary: dictionary, Packets: w.packets}
 	w.err = errors.New("pathset: writer is finished")
 	w.packets, w.body, w.added = nil, nil, nil
 	return set, nil
