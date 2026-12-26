@@ -1055,11 +1055,11 @@ func TestChartDatabase(t *testing.T) {
 func TestChartProbes(t *testing.T) {
 	o := testChartMust(t)
 	s := o.pod(t, "suiro-server").main(t)
-	if r := s.ReadinessProbe; r == nil || r.HTTPGet == nil || r.HTTPGet.Path != "/api/v1/environments" || testChartResolvePort(t, s, r.HTTPGet.Port) != 8080 {
-		t.Errorf("server readiness %+v, want httpGet /api/v1/environments on http", r)
+	if r := s.ReadinessProbe; r == nil || r.HTTPGet == nil || r.HTTPGet.Path != "/readyz" || testChartResolvePort(t, s, r.HTTPGet.Port) != 8080 {
+		t.Errorf("server readiness %+v, want httpGet /readyz on http", r)
 	}
-	if l := s.LivenessProbe; l == nil || l.TCPSocket == nil || testChartResolvePort(t, s, l.TCPSocket.Port) != 8080 {
-		t.Errorf("server liveness %+v, want tcpSocket on http", l)
+	if l := s.LivenessProbe; l == nil || l.HTTPGet == nil || l.HTTPGet.Path != "/livez" || testChartResolvePort(t, s, l.HTTPGet.Port) != 8080 {
+		t.Errorf("server liveness %+v, want httpGet /livez on http", l)
 	}
 	for _, n := range []string{"suiro-git-collector", "suiro-renderer"} {
 		c := o.pod(t, n).main(t)
@@ -1068,6 +1068,30 @@ func TestChartProbes(t *testing.T) {
 				t.Errorf("%s %s probe %+v, want grpc on 9090", n, kind, pr)
 			}
 		}
+	}
+}
+
+func TestChartServerProbeTimings(t *testing.T) {
+	s := testChartMust(t).pod(t, "suiro-server").main(t)
+	tests := []struct {
+		name                       string
+		probe                      *corev1.Probe
+		period, timeout, threshold int32
+	}{
+		// The server's own database check ends after 2s.
+		{"readiness", s.ReadinessProbe, 10, 3, 3},
+		{"liveness", s.LivenessProbe, 10, 5, 3},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := tc.probe
+			if p == nil || p.PeriodSeconds != tc.period || p.TimeoutSeconds != tc.timeout || p.FailureThreshold != tc.threshold {
+				t.Errorf("probe %+v, want period %d, timeout %d, failureThreshold %d", p, tc.period, tc.timeout, tc.threshold)
+			}
+		})
+	}
+	if p := s.StartupProbe; p == nil || p.TCPSocket == nil || p.PeriodSeconds != 2 || p.FailureThreshold != 30 {
+		t.Errorf("startup probe %+v, want tcpSocket every 2s, 30 times", p)
 	}
 }
 
