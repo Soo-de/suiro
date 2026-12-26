@@ -73,12 +73,8 @@ func encodeAnalysis(a model.Analysis) (analysisRows, error) {
 		out.paths = append(out.paths, row)
 	}
 
-	a.ID, a.CreatedAt = 0, time.Time{}
-	// The paths have rows of their own; the document only keeps null apart
-	// from an empty list.
-	if a.Paths != nil {
-		a.Paths = []model.Path{}
-	}
+	// The paths have rows of their own.
+	a.ID, a.CreatedAt, a.Paths = 0, time.Time{}, nil
 	var err error
 	out.document, err = json.Marshal(a)
 	return out, err
@@ -165,15 +161,12 @@ func copyRows(ctx context.Context, tx pgx.Tx, id int64, table string, columns []
 	return err
 }
 
-// selectAnalysis reads one analysis and its paths in one statement, so a
-// reader never sees one without the other.
-const selectAnalysis = `SELECT a.id, a.created_at, a.document,
-	(SELECT json_agg(p.path ORDER BY p.source, p.destination, p.protocol, p.port_from)
-	 FROM analysis_paths p WHERE p.analysis_id = a.id)
-	FROM analyses a `
+// selectAnalysis reads one analysis without its paths.
+const selectAnalysis = `SELECT a.id, a.created_at, a.document FROM analyses a `
 
-// Analysis returns the analysis with this ID, or store.ErrNotFound. It costs
-// one query: the document plus every path row.
+// Analysis returns the analysis with this ID, without its paths, or
+// store.ErrNotFound. It costs one query of one row. The Latest methods leave
+// the paths out too.
 func (s *Store) Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error) {
 	if err := done(ctx); err != nil {
 		return model.Analysis{}, err
@@ -233,11 +226,11 @@ func (s *Store) LatestPullRequest(ctx context.Context, environment, repoURL stri
 // caller to name what was not found, and only while ctx is live.
 func (s *Store) load(ctx context.Context, query string, args ...any) (model.Analysis, error) {
 	var (
-		id              int64
-		created         time.Time
-		document, paths []byte
+		id       int64
+		created  time.Time
+		document []byte
 	)
-	err := s.pool.QueryRow(ctx, query, args...).Scan(&id, &created, &document, &paths)
+	err := s.pool.QueryRow(ctx, query, args...).Scan(&id, &created, &document)
 	if errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
 		return model.Analysis{}, pgx.ErrNoRows
 	}
@@ -248,13 +241,8 @@ func (s *Store) load(ctx context.Context, query string, args ...any) (model.Anal
 	if err := json.Unmarshal(document, &a); err != nil {
 		return model.Analysis{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
 	}
-	// NULL means no path rows: the document's null or [] stands.
-	if paths != nil {
-		if err := json.Unmarshal(paths, &a.Paths); err != nil {
-			return model.Analysis{}, fmt.Errorf("postgres: analysis %d: paths: %w", id, err)
-		}
-	}
-	a.ID, a.CreatedAt = model.AnalysisID(id), created.UTC()
+	// Documents saved earlier hold [] for the paths.
+	a.ID, a.CreatedAt, a.Paths = model.AnalysisID(id), created.UTC(), nil
 	return a, nil
 }
 

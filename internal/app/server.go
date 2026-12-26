@@ -128,7 +128,7 @@ func (s *bundleSet) load(ctx context.Context, fsys fs.FS, name string, analyses 
 	s.baselines[saved.Environment] = refs
 	s.sources[saved.Environment] = bundleSources(b)
 	log.InfoContext(ctx, "analyzed bundle", "file", name, "analysis", id, "environment", saved.Environment,
-		"kind", saved.Kind, "status", saved.Status, "paths", len(saved.Paths))
+		"kind", saved.Kind, "status", saved.Status, "paths", len(result.Paths))
 	return nil
 }
 

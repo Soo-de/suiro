@@ -39,11 +39,11 @@ var _ store.ReadStore = (*Store)(nil)
 
 // record is one saved analysis; it never changes once it is in the store.
 type record struct {
-	// data is the analysis as JSON, without ID and CreatedAt, so that every
-	// read decodes its own copy.
+	// data is the analysis as JSON, without ID, CreatedAt and Paths, so that
+	// every read decodes its own copy.
 	data      []byte
 	createdAt time.Time
-	// paths and ends serve Paths without decoding data again.
+	// paths and ends serve Paths.
 	paths []model.Path
 	ends  map[model.EndpointKey]end
 }
@@ -97,9 +97,18 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 	return id, nil
 }
 
-// newRecord copies a into a record and returns the decoded copy as well.
+// newRecord copies a into a record and returns the decoded copy, without the
+// paths, as well.
 func newRecord(a model.Analysis) (*record, model.Analysis, error) {
-	a.ID, a.CreatedAt = 0, time.Time{}
+	pathData, err := json.Marshal(a.Paths)
+	if err != nil {
+		return nil, model.Analysis{}, err
+	}
+	var paths []model.Path
+	if err := json.Unmarshal(pathData, &paths); err != nil {
+		return nil, model.Analysis{}, err
+	}
+	a.ID, a.CreatedAt, a.Paths = 0, time.Time{}, nil
 	data, err := json.Marshal(a)
 	if err != nil {
 		return nil, model.Analysis{}, err
@@ -108,7 +117,7 @@ func newRecord(a model.Analysis) (*record, model.Analysis, error) {
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return nil, model.Analysis{}, err
 	}
-	return &record{data: data, paths: saved.Paths, ends: endsOf(saved.Endpoints)}, saved, nil
+	return &record{data: data, paths: paths, ends: endsOf(saved.Endpoints)}, saved, nil
 }
 
 func endsOf(endpoints []model.Endpoint) map[model.EndpointKey]end {
@@ -144,7 +153,8 @@ func (s *Store) index(id model.AnalysisID, a model.Analysis) {
 	}
 }
 
-// Analysis returns the analysis with this ID, or store.ErrNotFound.
+// Analysis returns the analysis with this ID, without its paths, or
+// store.ErrNotFound. The Latest methods leave the paths out too.
 func (s *Store) Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error) {
 	if err := done(ctx); err != nil {
 		return model.Analysis{}, err

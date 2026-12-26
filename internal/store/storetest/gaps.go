@@ -104,7 +104,7 @@ func testLatestStatus(t *testing.T, open opener) {
 			if err != nil {
 				t.Fatalf("LatestPullRequest: %v", err)
 			}
-			wantStored(t, got, newest, id)
+			wantStored(t, s, got, newest, id)
 		})
 	}
 }

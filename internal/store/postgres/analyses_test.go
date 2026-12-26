@@ -49,6 +49,26 @@ func testPGRead(t *testing.T, s *Store, id model.AnalysisID) model.Analysis {
 	return a
 }
 
+// testPGAllPaths reads every path of analysis id through Paths.
+func testPGAllPaths(t *testing.T, s *Store, id model.AnalysisID) []model.Path {
+	t.Helper()
+	page, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{Limit: 1 << 20})
+	if err != nil || page.More {
+		t.Fatalf("Paths(%d): More = %t, error = %v", id, page.More, err)
+	}
+	return page.Paths
+}
+
+// testPGWhole is a, a read of s, with the paths it must come without.
+func testPGWhole(t *testing.T, s *Store, a model.Analysis) model.Analysis {
+	t.Helper()
+	if a.Paths != nil {
+		t.Errorf("analysis %d was read with %d paths, want nil", a.ID, len(a.Paths))
+	}
+	a.Paths = testPGAllPaths(t, s, a.ID)
+	return a
+}
+
 func testPGJSON(t *testing.T, v any) string {
 	t.Helper()
 	data, err := json.Marshal(v)
@@ -256,7 +276,7 @@ func TestPathsByteOrder(t *testing.T) {
 
 	got := testPGRead(t, s, id)
 	testPGWantSame(t, "endpoints", got.Endpoints, a.Endpoints)
-	testPGWantSame(t, "paths of Analysis", got.Paths, paths)
+	testPGWantSame(t, "paths of Analysis", testPGWhole(t, s, got).Paths, paths)
 	testPGWantPage(t, s, id, store.PathFilter{}, store.Page{Limit: len(paths)}, paths, false)
 
 	for limit := 1; limit <= len(paths); limit++ {
@@ -290,7 +310,7 @@ func TestPathsHighPorts(t *testing.T) {
 	paths := []model.Path{low, high, last}
 	id := testPGSave(t, s, testPGAnalysis(t, []string{"a", "b"}, paths))
 
-	testPGWantSame(t, "paths of Analysis", testPGRead(t, s, id).Paths, paths)
+	testPGWantSame(t, "paths of Analysis", testPGWhole(t, s, testPGRead(t, s, id)).Paths, paths)
 	testPGWantPage(t, s, id, store.PathFilter{}, store.Page{}, paths, false)
 
 	const tcp, udp, all = model.ProtocolTCP, model.ProtocolUDP, model.ProtocolAll
@@ -360,7 +380,7 @@ func TestAnalysisKeepsNULCharacters(t *testing.T) {
 			t.Errorf("%s: the label value is lost", call)
 		}
 		a.ID, a.CreatedAt = id, got.CreatedAt
-		testPGWantSame(t, call, got, a)
+		testPGWantSame(t, call, testPGWhole(t, s, got), a)
 	}
 	check("Analysis", testPGRead(t, s, id))
 	latest, err := s.LatestBaseline(t.Context(), "lab")
@@ -372,26 +392,23 @@ func TestAnalysisKeepsNULCharacters(t *testing.T) {
 
 func TestAnalysisNilAndEmptyPaths(t *testing.T) {
 	s, _ := testOpen(t)
-	for name, c := range map[string]struct {
-		paths []model.Path
-		want  string
-	}{
-		"nil":   {nil, "null"},
-		"empty": {[]model.Path{}, "[]"},
+	for name, paths := range map[string][]model.Path{
+		"nil":   nil,
+		"empty": {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := storetest.Failed()
-			a.Environment, a.Paths = name, c.paths
+			a.Environment, a.Paths = name, paths
 			id := testPGSave(t, s, a)
-			if got := testPGJSON(t, testPGRead(t, s, id).Paths); got != c.want {
-				t.Errorf("Analysis: paths = %s, want %s", got, c.want)
+			if got := testPGJSON(t, testPGRead(t, s, id).Paths); got != "null" {
+				t.Errorf("Analysis: paths = %s, want null", got)
 			}
 			latest, err := s.LatestBaselineAttempt(t.Context(), name)
 			if err != nil {
 				t.Fatalf("LatestBaselineAttempt: %v", err)
 			}
-			if got := testPGJSON(t, latest.Paths); got != c.want {
-				t.Errorf("LatestBaselineAttempt: paths = %s, want %s", got, c.want)
+			if got := testPGJSON(t, latest.Paths); got != "null" {
+				t.Errorf("LatestBaselineAttempt: paths = %s, want null", got)
 			}
 			testPGWantPage(t, s, id, store.PathFilter{}, store.Page{}, nil, false)
 		})
@@ -536,13 +553,13 @@ func TestReopenKeepsAnalyses(t *testing.T) {
 	first := testPGOpenClock(t, url, time.Now)
 	var saved []model.Analysis
 	for _, a := range []model.Analysis{storetest.Lab(), storetest.Failed(), testPGPullRequest(7), storetest.Lab()} {
-		saved = append(saved, testPGRead(t, first, testPGSave(t, first, a)))
+		saved = append(saved, testPGWhole(t, first, testPGRead(t, first, testPGSave(t, first, a))))
 	}
 	first.Close()
 
 	second := testPGOpenClock(t, url, time.Now)
 	for _, want := range saved {
-		got := testPGRead(t, second, want.ID)
+		got := testPGWhole(t, second, testPGRead(t, second, want.ID))
 		testPGWantSame(t, "reopened", got, want)
 		if !got.CreatedAt.Equal(want.CreatedAt) {
 			t.Errorf("CreatedAt = %v, was %v", got.CreatedAt, want.CreatedAt)
@@ -552,7 +569,7 @@ func TestReopenKeepsAnalyses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LatestBaseline: %v", err)
 	}
-	testPGWantSame(t, "latest baseline", baseline, saved[3])
+	testPGWantSame(t, "latest baseline", testPGWhole(t, second, baseline), saved[3])
 	next := testPGSave(t, second, storetest.Lab())
 	for _, old := range saved {
 		if next <= old.ID {
@@ -877,7 +894,7 @@ func TestBytesNULReadBack(t *testing.T) {
 		t.Helper()
 		testPGWantRecord(t, call, got, err, wantID)
 		want.ID, want.CreatedAt = got.ID, got.CreatedAt
-		testPGWantSame(t, call, got, want)
+		testPGWantSame(t, call, testPGWhole(t, s, got), want)
 	}
 	environment, repo := baseline.Environment, pull.PullRequest.RepoURL
 	got, err := s.Analysis(t.Context(), id)
@@ -918,7 +935,7 @@ func TestBytesNULKeysetChain(t *testing.T) {
 	s, _ := testOpen(t)
 	a := testPGBytes(t, bad)
 	id := testPGSave(t, s, a)
-	testPGWantSame(t, "paths of Analysis", testPGRead(t, s, id).Paths, a.Paths)
+	testPGWantSame(t, "paths of Analysis", testPGWhole(t, s, testPGRead(t, s, id)).Paths, a.Paths)
 
 	for limit := 1; limit <= len(a.Paths); limit++ {
 		var chain []model.Path
