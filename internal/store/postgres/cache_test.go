@@ -3,11 +3,19 @@ package postgres
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"sync"
 	"testing"
+	"testing/fstest"
+	"time"
 
+	"github.com/Soo-de/suiro/db/migrations"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
+	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/packed"
+	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
+	"github.com/Soo-de/suiro/internal/store/storetest"
 )
 
 func TestCacheKeepsTheLastFour(t *testing.T) {
@@ -62,4 +70,110 @@ func TestCacheFailedAndCanceledLoads(t *testing.T) {
 	})
 	close(release)
 	wg.Wait()
+}
+
+func TestCacheLoadsOnceForFiftyCallers(t *testing.T) {
+	var c cache
+	var wg sync.WaitGroup
+	// Only one load runs at a time per ID, so the counter needs no lock.
+	loads := 0
+	for range 50 {
+		wg.Go(func() {
+			_, err := c.get(t.Context(), 1, func() (*packed.Analysis, error) {
+				loads++
+				time.Sleep(10 * time.Millisecond)
+				return &packed.Analysis{}, nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if loads != 1 {
+		t.Errorf("%d loads, want 1", loads)
+	}
+}
+
+// The rows behind a cached dictionary are still checked on every read.
+func TestRowsChangedUnderACachedDictionary(t *testing.T) {
+	s, url := testOpen(t)
+	id := testPGSave(t, s, storetest.Lab())
+	testPGAllPaths(t, s, id)
+	conn := pgtest.Conn(t, url)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(target error) {
+		t.Helper()
+		// The filter keeps nothing, so every packet is needed and none returns a row.
+		f := store.PathFilter{Verdicts: []model.Verdict{"none"}}
+		if _, err := s.Paths(t.Context(), id, f, store.Page{}); !errors.Is(err, target) {
+			t.Errorf("Paths: %v, want %v", err, target)
+		}
+		if _, err := s.PathSet(t.Context(), id); !errors.Is(err, target) {
+			t.Errorf("PathSet: %v, want %v", err, target)
+		}
+	}
+	const last = `source = (SELECT source FROM analysis_path_sets ORDER BY source DESC LIMIT 1)`
+	exec(`UPDATE analysis_path_sets SET body = set_byte(body, 3, get_byte(body, 3) # 1) WHERE ` + last)
+	want(pathset.ErrDamaged)
+	exec(`DELETE FROM analysis_path_sets WHERE ` + last)
+	want(pathset.ErrDamaged)
+	exec(`DELETE FROM analyses`)
+	want(store.ErrNotFound)
+}
+
+func TestFailedDictionaryIsReadAgain(t *testing.T) {
+	s, url := testOpen(t)
+	id := testPGSave(t, s, storetest.Lab())
+	conn := pgtest.Conn(t, url)
+	for _, format := range []int{2, pathset.Format} {
+		if _, err := conn.Exec(t.Context(), `UPDATE analyses SET path_format = $1`, format); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{})
+		if format == pathset.Format && err != nil || format != pathset.Format && !errors.Is(err, pathset.ErrUnknownFormat) {
+			t.Errorf("format %d: %v", format, err)
+		}
+	}
+}
+
+func TestUpgradeRemovesAnalyses(t *testing.T) {
+	url := pgtest.URL(t)
+	first, err := fs.ReadFile(migrations.FS, "0001_initial.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := open(t.Context(), url, time.Now, fstest.MapFS{"0001_initial.sql": {Data: first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	conn := pgtest.Conn(t, url)
+	var before int64
+	err = conn.QueryRow(t.Context(), `INSERT INTO analyses
+		(environment, kind, status, fingerprint, created_at, document)
+		VALUES ('lab', 'baseline', 'done', 'f', now(), '{}') RETURNING id`).Scan(&before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), `INSERT INTO read_bodies VALUES ('d', '{}')`); err != nil {
+		t.Fatal(err)
+	}
+
+	s := testPGOpenClock(t, url, time.Now)
+	if _, err := s.Analysis(t.Context(), model.AnalysisID(before)); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the old analysis: %v", err)
+	}
+	if after := testPGSave(t, s, storetest.Lab()); int64(after) <= before {
+		t.Errorf("ID %d after %d", after, before)
+	}
+	var reads int
+	if err := conn.QueryRow(t.Context(), `SELECT count(*) FROM read_bodies`).Scan(&reads); err != nil || reads != 1 {
+		t.Errorf("%d read bodies, %v", reads, err)
+	}
 }
