@@ -168,6 +168,17 @@ func (d *Dictionary) Read(p Packet) ([]model.Path, []model.Change, error) {
 	return nilIfEmpty(r.paths), nilIfEmpty(r.changes), nil
 }
 
+// ReadPaths is Read without the changes, for a caller that needs none of their
+// class pairs, which cost the most to build. It checks the packet, its changes
+// included, and errors exactly as Read does.
+func (d *Dictionary) ReadPaths(p Packet) ([]model.Path, error) {
+	r := reader{pathsOnly: true}
+	if err := r.read(d, p); err != nil {
+		return nil, err
+	}
+	return nilIfEmpty(r.paths), nil
+}
+
 // Walk calls fn for every source in the order of Sources, whatever the order of
 // packets. packets must be exactly the analysis's: a missing, repeated or extra
 // one errors before fn is first called, a damaged one when it is reached. The
@@ -233,7 +244,9 @@ func nilIfEmpty[T any](s []T) []T {
 
 // reader holds the buffers of decoding one packet after another.
 type reader struct {
-	in      inflater
+	// pathsOnly leaves changes unbuilt; they are decoded all the same.
+	pathsOnly bool
+	in        inflater
 	paths   []model.Path
 	changes []model.Change
 	// pairs backs the class pair lists, built once per effect and packet: rows
@@ -301,7 +314,9 @@ func (r *reader) decode(d *Dictionary, p Packet) error {
 	if b.err == nil && n != want.changes {
 		return damaged("%d changes, want %d", n, want.changes)
 	}
-	r.changes = slices.Grow(r.changes, n)
+	if !r.pathsOnly {
+		r.changes = slices.Grow(r.changes, n)
+	}
 	destination = 0
 	for range n {
 		var key model.PathKey
@@ -309,6 +324,9 @@ func (r *reader) decode(d *Dictionary, p Packet) error {
 		i := b.number(len(d.effects))
 		if b.err != nil {
 			return b.err
+		}
+		if r.pathsOnly {
+			continue
 		}
 		lists := r.build(d, i)
 		r.changes = append(r.changes, model.Change{
