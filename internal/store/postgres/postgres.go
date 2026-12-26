@@ -23,6 +23,8 @@ const connectTimeout = 15 * time.Second
 type Store struct {
 	pool  *pgxpool.Pool
 	clock func() time.Time
+	// opened serves Paths.
+	opened cache
 }
 
 // Open connects to url, checks the connection within a connect timeout and

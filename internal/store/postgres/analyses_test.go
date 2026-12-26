@@ -416,17 +416,26 @@ func TestAnalysisNilAndEmptyPaths(t *testing.T) {
 }
 
 // testPGWantRows checks how many rows each analysis table holds.
-func testPGWantRows(t *testing.T, url string, analyses, endpoints, paths int) {
+func testPGWantRows(t *testing.T, url string, analyses, packets int) {
 	t.Helper()
-	var a, e, p int
+	var a, p int
 	err := pgtest.Conn(t, url).QueryRow(t.Context(), `SELECT (SELECT count(*) FROM analyses),
-		(SELECT count(*) FROM analysis_endpoints), (SELECT count(*) FROM analysis_paths)`).Scan(&a, &e, &p)
+		(SELECT count(*) FROM analysis_path_sets)`).Scan(&a, &p)
 	if err != nil {
 		t.Fatalf("count: %v", err)
 	}
-	if a != analyses || e != endpoints || p != paths {
-		t.Errorf("rows of analyses, endpoints, paths = %d, %d, %d; want %d, %d, %d", a, e, p, analyses, endpoints, paths)
+	if a != analyses || p != packets {
+		t.Errorf("rows of analyses, path sets = %d, %d; want %d, %d", a, p, analyses, packets)
 	}
+}
+
+// testPGSources counts the sources of a's paths, each of which has a packet.
+func testPGSources(a model.Analysis) int {
+	sources := map[model.EndpointKey]bool{}
+	for _, p := range a.Paths {
+		sources[p.Key.Source] = true
+	}
+	return len(sources)
 }
 
 func testPGWantSaveError(t *testing.T, s *Store, a model.Analysis) {
@@ -450,14 +459,14 @@ func TestSaveAnalysisUnknownStatusAndKind(t *testing.T) {
 			a := storetest.Lab()
 			change(&a)
 			testPGWantSaveError(t, s, a)
-			testPGWantRows(t, url, 0, 0, 0)
+			testPGWantRows(t, url, 0, 0)
 		})
 	}
 }
 
 func TestSaveAnalysisIsAtomic(t *testing.T) {
-	// The database refuses one of the later rows of a save.
-	for _, table := range []string{"analysis_endpoints", "analysis_paths"} {
+	// The database refuses the analysis row or one of the later rows.
+	for _, table := range []string{"analyses", "analysis_path_sets"} {
 		t.Run(table, func(t *testing.T) {
 			s, url := testOpen(t)
 			conn := pgtest.Conn(t, url)
@@ -468,13 +477,13 @@ func TestSaveAnalysisIsAtomic(t *testing.T) {
 				t.Fatalf("create the trigger: %v", err)
 			}
 			testPGWantSaveError(t, s, storetest.Lab())
-			testPGWantRows(t, url, 0, 0, 0)
+			testPGWantRows(t, url, 0, 0)
 
 			if _, err := conn.Exec(t.Context(), `DROP TRIGGER refuse ON `+table); err != nil {
 				t.Fatalf("drop the trigger: %v", err)
 			}
 			testPGSave(t, s, storetest.Lab())
-			testPGWantRows(t, url, 1, len(storetest.Lab().Endpoints), len(storetest.Lab().Paths))
+			testPGWantRows(t, url, 1, testPGSources(storetest.Lab()))
 		})
 	}
 }
@@ -520,31 +529,6 @@ func TestSaveAnalysisPullRequestWithoutIdentity(t *testing.T) {
 	}
 	if nulls != 3 {
 		t.Errorf("%d rows without a pull request, want 3", nulls)
-	}
-}
-
-// The filter columns hold what the schema says they hold.
-func TestSaveAnalysisEndpointRows(t *testing.T) {
-	s, url := testOpen(t)
-	a := storetest.Lab()
-	a.Endpoints[0].Namespace = "ops" // not a workload
-	a.Endpoints[1].Namespace = ""
-	testPGSave(t, s, a)
-	got := testPGStrings(t, pgtest.Conn(t, url),
-		`SELECT convert_from(key, 'UTF8') || '|' || coalesce(convert_from(namespace, 'UTF8'), 'NULL') || '|' ||
-		   array_to_string(ARRAY(SELECT convert_from(g, 'UTF8')
-		     FROM unnest(node_groups) WITH ORDINALITY AS u(g, n) ORDER BY n), ',')
-		 FROM analysis_endpoints ORDER BY key`)
-	want := []string{
-		"internet|NULL|",
-		string(storetest.LabDB) + "|NULL|a",
-		string(storetest.LabAPI) + "|shop|a",
-		string(storetest.LabWeb) + "|shop|a,b",
-	}
-	// The ORDER BY on a bytea column is byte order.
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Errorf("rows = %q, want %q", got, want)
 	}
 }
 
@@ -649,7 +633,7 @@ func TestAnalysisAndPathsDoneContext(t *testing.T) {
 			}
 		})
 	}
-	testPGWantRows(t, url, 1, len(storetest.Lab().Endpoints), len(storetest.Lab().Paths))
+	testPGWantRows(t, url, 1, testPGSources(storetest.Lab()))
 }
 
 // testPGPlaced is a baseline whose workload x is in namespace and node group,
@@ -960,13 +944,24 @@ func TestBytesNULKeysetChain(t *testing.T) {
 	}
 }
 
-// Strings that are not UTF-8 come back changed, so only the lookups and the
-// absence of errors are pinned.
+// An endpoint key that is not UTF-8 is refused. Elsewhere such strings come
+// back changed, so only the lookups and the absence of errors are pinned.
 func TestBytesInvalidUTF8(t *testing.T) {
 	const bad = "\xff"
-	s, _ := testOpen(t)
-	baseline := testPGBytes(t, bad)
-	pull := testPGBytesPullRequest(t, bad)
+	s, url := testOpen(t)
+	testPGWantSaveError(t, s, testPGBytes(t, bad))
+	testPGWantRows(t, url, 0, 0)
+
+	// The same strings everywhere but in the endpoint keys.
+	baseline := testPGBytes(t, "x")
+	baseline.Environment = "la" + bad + "b"
+	for i := range baseline.Endpoints {
+		baseline.Endpoints[i].Namespace = strings.ReplaceAll(baseline.Endpoints[i].Namespace, "x", bad)
+	}
+	pull := baseline
+	pull.Kind = model.AnalysisPullRequest
+	pull.PullRequest = testPGPullRequest(7).PullRequest
+	pull.PullRequest.RepoURL = testPGRepo + bad + "x"
 	id := testPGSave(t, s, baseline)
 	pullID := testPGSave(t, s, pull)
 	environment, repo := baseline.Environment, pull.PullRequest.RepoURL
@@ -986,8 +981,12 @@ func TestBytesInvalidUTF8(t *testing.T) {
 		}
 	}
 	for _, p := range baseline.Paths {
-		if _, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{After: p.Key, Limit: 1}); err != nil {
-			t.Errorf("Paths after %q: %v", p.Key, err)
+		after := p.Key
+		after.Source += bad
+		for _, cursor := range []model.PathKey{p.Key, after} {
+			if _, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{After: cursor, Limit: 1}); err != nil {
+				t.Errorf("Paths after %q: %v", cursor, err)
+			}
 		}
 	}
 }

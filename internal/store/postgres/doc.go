@@ -3,15 +3,18 @@
 // the connection's search_path. The package logs nothing, and no error it
 // returns carries the connection string or its password.
 //
-// An analysis is stored as one JSON document without its paths, one row per
-// endpoint holding what a PathFilter asks about it, and one row per path keyed
-// and ordered in canonical order, so a page of paths reads only its own rows.
+// An analysis is stored as one JSON document without its paths, the dictionary
+// of its packed paths and changes, and one compressed packet per source endpoint
+// (see package pathset), all written in one transaction. A page of paths reads
+// only the packets of sources that can match, and the dictionaries opened last
+// are kept in memory.
 //
 // A read is one row, and its objects and problems are one body kept once per
 // digest.
 //
 // String columns are bytea, so a string holding U+0000 or invalid UTF-8 is
-// saved and asked for like any other; a key still has to fit an index entry
+// saved and asked for like any other, except that SaveAnalysis refuses an
+// endpoint key that is not valid UTF-8; a key still has to fit an index entry
 // (about 2,700 bytes). The JSON columns escape U+0000 and turn invalid UTF-8
 // into U+FFFD.
 //

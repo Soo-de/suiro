@@ -173,8 +173,9 @@ func TestLoadMigrationsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(got) != 1 || got[0].version != 1 || got[0].name != "0001_initial.sql" || got[0].sql == "" {
-		t.Errorf("migrations = %d, want 0001_initial.sql as version 1", len(got))
+	if len(got) != 2 || got[0].version != 1 || got[0].name != "0001_initial.sql" || got[0].sql == "" ||
+		got[1].version != 2 || got[1].name != "0002_path_sets.sql" || got[1].sql == "" {
+		t.Errorf("migrations = %d, want 0001_initial.sql and 0002_path_sets.sql", len(got))
 	}
 }
 
@@ -238,12 +239,12 @@ func TestOpenBadSetChangesNothing(t *testing.T) {
 func TestMigrateEmptySchema(t *testing.T) {
 	_, url := testOpen(t)
 	conn := pgtest.Conn(t, url)
-	want := []string{"analyses", "analysis_endpoints", "analysis_paths", "read_bodies", "reads", "schema_migrations"}
+	want := []string{"analyses", "analysis_path_sets", "read_bodies", "reads", "schema_migrations"}
 	if got := testPGTables(t, conn); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1"}) {
-		t.Errorf("versions = %v, want [1]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2"}) {
+		t.Errorf("versions = %v, want [1 2]", got)
 	}
 }
 
@@ -301,7 +302,7 @@ func TestMigrateConcurrentOpens(t *testing.T) {
 		set  fs.FS
 		want []string
 	}{
-		"the build's set": {migrations.FS, []string{"1"}},
+		"the build's set": {migrations.FS, []string{"1", "2"}},
 		"a slow set":      {slow, []string{"1", "2"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -385,11 +386,11 @@ func TestOpenNewerSchema(t *testing.T) {
 	if !errors.Is(err, ErrSchemaTooNew) {
 		t.Errorf("error = %v, want ErrSchemaTooNew", err)
 	}
-	if !strings.Contains(err.Error(), "58") || !strings.Contains(err.Error(), "1") {
-		t.Errorf("error %q does not name versions 58 and 1", err)
+	if !strings.Contains(err.Error(), "58") || !strings.Contains(err.Error(), "2") {
+		t.Errorf("error %q does not name versions 58 and 2", err)
 	}
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "58"}) {
-		t.Errorf("versions = %v, want [1 58]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "58"}) {
+		t.Errorf("versions = %v, want [1 2 58]", got)
 	}
 }
 

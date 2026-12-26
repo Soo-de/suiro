@@ -1,24 +1,20 @@
 package postgres
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/packed"
 )
 
 const (
-	defaultPageLimit = 200
 	// lockSaveAnalysis is the advisory lock that serializes saves: each takes
 	// its ID and reads its clock while holding it ("suiroana").
 	lockSaveAnalysis int64 = 0x7375_6972_6f61_6e61
@@ -27,9 +23,7 @@ const (
 // analysisRows is what SaveAnalysis encodes before its transaction.
 type analysisRows struct {
 	document []byte
-	// endpoints and paths lack the analysis ID, which the insert returns.
-	endpoints [][]any
-	paths     [][]any
+	set      model.PathSet
 }
 
 // SaveAnalysis stores a in one transaction and returns its new ID. It stores
@@ -61,65 +55,14 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 // encodeAnalysis does the encoding before the transaction, so the lock is not
 // held for it.
 func encodeAnalysis(a model.Analysis) (analysisRows, error) {
-	var out analysisRows
-	for _, e := range a.Endpoints {
-		out.endpoints = append(out.endpoints, endpointRow(e))
-	}
-	for _, p := range a.Paths {
-		row, err := pathRow(p)
-		if err != nil {
-			return analysisRows{}, err
-		}
-		out.paths = append(out.paths, row)
-	}
-
-	// The paths have rows of their own.
-	a.ID, a.CreatedAt, a.Paths = 0, time.Time{}, nil
-	var err error
-	out.document, err = json.Marshal(a)
-	return out, err
-}
-
-// endpointColumns names the values of an endpointRow, in order.
-var endpointColumns = []string{"key", "namespace", "node_groups"}
-
-// endpointRow is what a PathFilter asks about one endpoint.
-func endpointRow(e model.Endpoint) []any {
-	var namespace any
-	if e.Kind == model.EndpointKindWorkload && e.Namespace != "" {
-		namespace = []byte(e.Namespace)
-	}
-	var groups []string
-	for _, c := range e.Classes {
-		if c.NodeGroup != "" {
-			groups = append(groups, c.NodeGroup)
-		}
-	}
-	return []any{[]byte(e.Key), namespace, byteStrings(groups)}
-}
-
-// pathColumns names the values of a pathRow, in order.
-var pathColumns = []string{"source", "destination", "protocol", "port_from", "port_to", "verdict", "path"}
-
-// pathRow is one path's key and verdict, and the whole path as JSON.
-func pathRow(p model.Path) ([]any, error) {
-	data, err := json.Marshal(p)
+	set, err := packed.Pack(a)
 	if err != nil {
-		return nil, err
+		return analysisRows{}, err
 	}
-	return []any{
-		[]byte(p.Key.Source), []byte(p.Key.Destination), []byte(p.Key.Ports.Protocol),
-		int32(p.Key.Ports.From), int32(p.Key.Ports.To), string(p.Verdict), data,
-	}, nil
-}
-
-// byteStrings is values as a bytea[] argument: empty, never NULL.
-func byteStrings(values []string) [][]byte {
-	out := make([][]byte, len(values))
-	for i, v := range values {
-		out[i] = []byte(v)
-	}
-	return out
+	// The paths are in the set.
+	a.ID, a.CreatedAt, a.Paths = 0, time.Time{}, nil
+	document, err := json.Marshal(a)
+	return analysisRows{document: document, set: set}, err
 }
 
 // insertAnalysis writes rows and returns the new ID.
@@ -136,29 +79,20 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 	}
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO analyses
-		(environment, kind, status, fingerprint, pr_repo_url, pr_number, created_at, document)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		(environment, kind, status, fingerprint, pr_repo_url, pr_number, created_at, document,
+		path_format, path_dictionary)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 		[]byte(a.Environment), string(a.Kind), string(a.Status), []byte(a.Fingerprint),
-		repoURL, number, created, rows.document).Scan(&id)
+		repoURL, number, created, rows.document, rows.set.Format, rows.set.Dictionary).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
-	if err := copyRows(ctx, tx, id, "analysis_endpoints", endpointColumns, rows.endpoints); err != nil {
-		return 0, err
-	}
-	return id, copyRows(ctx, tx, id, "analysis_paths", pathColumns, rows.paths)
-}
-
-// copyRows copies rows into table, each led by the analysis ID.
-func copyRows(ctx context.Context, tx pgx.Tx, id int64, table string, columns []string, rows [][]any) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	source := pgx.CopyFromSlice(len(rows), func(i int) ([]any, error) {
-		return append([]any{id}, rows[i]...), nil
-	})
-	_, err := tx.CopyFrom(ctx, pgx.Identifier{table}, append([]string{"analysis_id"}, columns...), source)
-	return err
+	packets := rows.set.Packets
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"analysis_path_sets"}, []string{"analysis_id", "source", "body"},
+		pgx.CopyFromSlice(len(packets), func(i int) ([]any, error) {
+			return []any{id, []byte(packets[i].Source), packets[i].Data}, nil
+		}))
+	return id, err
 }
 
 // selectAnalysis reads one analysis without its paths.
@@ -241,21 +175,19 @@ func (s *Store) load(ctx context.Context, query string, args ...any) (model.Anal
 	if err := json.Unmarshal(document, &a); err != nil {
 		return model.Analysis{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
 	}
-	// Documents saved earlier hold [] for the paths.
 	a.ID, a.CreatedAt, a.Paths = model.AnalysisID(id), created.UTC(), nil
 	return a, nil
 }
 
 // Paths returns one page of the paths of analysis id that f keeps, in
 // canonical order, after p.After. A zero p.Limit means 200. It errors on a
-// negative limit, and with store.ErrNotFound on an unknown ID.
+// negative limit, with store.ErrNotFound on an unknown ID, and on any missing,
+// damaged or foreign packet or dictionary that the page needs.
 //
-// It reads path rows in key order from the page start and stops after limit+1
-// kept ones. A namespace filter and a node-group filter each add two sets of
-// the analysis's matching endpoints, one for the source test and one for the
-// destination test; PostgreSQL hashes a set while it fits work_mem and scans
-// it per path row beyond that. An empty page asks once whether the analysis
-// exists.
+// An analysis not among the four opened last costs one query of its row and
+// opening its dictionary, which grows with the analysis. The page then costs one
+// query per batch of packets and decoding them (see packed.Analysis.Page), and
+// an empty page asks once whether the analysis still exists.
 func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error) {
 	if err := done(ctx); err != nil {
 		return store.PathPage{}, err
@@ -263,42 +195,85 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 	if p.Limit < 0 {
 		return store.PathPage{}, errors.New("postgres: negative page limit")
 	}
-	limit := cmp.Or(p.Limit, defaultPageLimit)
-	// One row past the page tells whether more follow.
-	fetch := limit
-	if fetch < math.MaxInt {
-		fetch++
-	}
-
-	query, args := pathsQuery(id, f, p.After, fetch)
-	// A failed query reports its error through the rows.
-	rows, _ := s.pool.Query(ctx, query, args...)
-	paths, err := pgx.CollectRows(rows, scanPath)
+	a, err := s.opened.get(ctx, id, func() (*packed.Analysis, error) { return s.openAnalysis(ctx, id) })
 	if err != nil {
 		return store.PathPage{}, fail(ctx, "paths", err)
 	}
-	if len(paths) == 0 {
+
+	// Kept apart, so that a failed query is returned as it is.
+	var queryErr error
+	page, err := a.Page(f, p, func(sources []model.EndpointKey) ([]model.PathPacket, error) {
+		var packets []model.PathPacket
+		packets, queryErr = s.packets(ctx, id, sources)
+		return packets, queryErr
+	})
+	switch {
+	case queryErr != nil:
+		return store.PathPage{}, queryErr
+	case err != nil:
+		return store.PathPage{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
+	}
+	// The dictionary may outlive the analysis.
+	if len(page.Paths) == 0 {
 		if err := s.mustExist(ctx, id); err != nil {
 			return store.PathPage{}, err
 		}
-		return store.PathPage{Paths: []model.Path{}}, nil
 	}
-	if len(paths) > limit {
-		return store.PathPage{Paths: paths[:limit], More: true}, nil
-	}
-	return store.PathPage{Paths: paths}, nil
+	return page, nil
 }
 
-func scanPath(row pgx.CollectableRow) (model.Path, error) {
+// openAnalysis loads and opens the dictionary of analysis id.
+func (s *Store) openAnalysis(ctx context.Context, id model.AnalysisID) (*packed.Analysis, error) {
 	var (
-		data []byte
-		path model.Path
+		document []byte
+		set      model.PathSet
 	)
-	if err := row.Scan(&data); err != nil {
-		return path, err
+	err := s.pool.QueryRow(ctx, `SELECT document, path_format, path_dictionary FROM analyses WHERE id = $1`,
+		int64(id)).Scan(&document, &set.Format, &set.Dictionary)
+	if errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
+		return nil, fmt.Errorf("analysis %d: %w", id, store.ErrNotFound)
 	}
-	err := json.Unmarshal(data, &path)
-	return path, err
+	if err != nil {
+		return nil, err
+	}
+	var a struct {
+		Endpoints []model.Endpoint `json:"endpoints"`
+	}
+	if err := json.Unmarshal(document, &a); err != nil {
+		return nil, fmt.Errorf("analysis %d: %w", id, err)
+	}
+	opened, err := packed.Open(a.Endpoints, set)
+	if err != nil {
+		return nil, fmt.Errorf("analysis %d: %w", id, err)
+	}
+	return opened, nil
+}
+
+// packets returns the stored packets of sources in analysis id, leaving out
+// those there are none of. When some are because the analysis is gone, it
+// returns store.ErrNotFound instead.
+func (s *Store) packets(ctx context.Context, id model.AnalysisID, sources []model.EndpointKey) ([]model.PathPacket, error) {
+	keys := make([][]byte, len(sources))
+	for i, source := range sources {
+		keys[i] = []byte(source)
+	}
+	// A failed query reports its error through the rows.
+	rows, _ := s.pool.Query(ctx,
+		`SELECT source, body FROM analysis_path_sets WHERE analysis_id = $1 AND source = ANY($2)`, int64(id), keys)
+	packets, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.PathPacket, error) {
+		var source, body []byte
+		err := row.Scan(&source, &body)
+		return model.PathPacket{Source: model.EndpointKey(source), Data: body}, err
+	})
+	if err != nil {
+		return nil, fail(ctx, "paths", err)
+	}
+	if len(packets) < len(sources) {
+		if err := s.mustExist(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	return packets, nil
 }
 
 // mustExist errors with store.ErrNotFound when there is no analysis id.
@@ -312,85 +287,4 @@ func (s *Store) mustExist(ctx context.Context, id model.AnalysisID) error {
 		return fmt.Errorf("postgres: analysis %d: %w", id, store.ErrNotFound)
 	}
 	return nil
-}
-
-// query is SQL built from constant fragments; every value is a bind parameter.
-type query struct {
-	sql  strings.Builder
-	args []any
-}
-
-// bind adds value as a parameter and returns its placeholder.
-func (q *query) bind(value any) string {
-	q.args = append(q.args, value)
-	return "$" + strconv.Itoa(len(q.args))
-}
-
-func (q *query) add(fragment string) {
-	q.sql.WriteString(fragment)
-}
-
-// endsWhere keeps paths with an end among the endpoints of analysis id (a
-// placeholder) for which condition holds.
-func (q *query) endsWhere(id, condition string) {
-	ends := `(SELECT e.key FROM analysis_endpoints e WHERE e.analysis_id = ` + id + ` AND ` + condition + `)`
-	q.add(` AND (p.source IN ` + ends + ` OR p.destination IN ` + ends + `)`)
-}
-
-// endWhere keeps paths whose end column (p.source or p.destination) is among
-// the endpoints of analysis id (a placeholder) for which condition holds.
-func (q *query) endWhere(column, id, condition string) {
-	q.add(` AND ` + column + ` IN (SELECT e.key FROM analysis_endpoints e WHERE e.analysis_id = ` + id + ` AND ` + condition + `)`)
-}
-
-// pathsQuery selects at most fetch paths of analysis id that f keeps, after
-// the key after.
-func pathsQuery(id model.AnalysisID, f store.PathFilter, after model.PathKey, fetch int) (string, []any) {
-	q := &query{}
-	analysis := q.bind(int64(id))
-	q.add(`SELECT p.path FROM analysis_paths p WHERE p.analysis_id = ` + analysis)
-	// The zero key sorts before every path.
-	source, destination := q.bind([]byte(after.Source)), q.bind([]byte(after.Destination))
-	protocol, port := q.bind([]byte(after.Ports.Protocol)), q.bind(int32(after.Ports.From))
-	q.add(` AND (p.source, p.destination, p.protocol, p.port_from) > (` +
-		source + `, ` + destination + `, ` + protocol + `, ` + port + `)`)
-	if len(f.Namespaces) > 0 {
-		q.endsWhere(analysis, `e.namespace = ANY(`+q.bind(byteStrings(f.Namespaces))+`)`)
-	}
-	if len(f.SourceNamespaces) > 0 {
-		q.endWhere(`p.source`, analysis, `e.namespace = ANY(`+q.bind(byteStrings(f.SourceNamespaces))+`)`)
-	}
-	if len(f.DestinationNamespaces) > 0 {
-		q.endWhere(`p.destination`, analysis, `e.namespace = ANY(`+q.bind(byteStrings(f.DestinationNamespaces))+`)`)
-	}
-	if len(f.NodeGroups) > 0 {
-		q.endsWhere(analysis, `e.node_groups && `+q.bind(byteStrings(f.NodeGroups)))
-	}
-	if f.Endpoint != "" {
-		end := q.bind([]byte(f.Endpoint))
-		q.add(` AND (p.source = ` + end + ` OR p.destination = ` + end + `)`)
-	}
-	if f.Source != "" {
-		q.add(` AND p.source = ` + q.bind([]byte(f.Source)))
-	}
-	if f.Destination != "" {
-		q.add(` AND p.destination = ` + q.bind([]byte(f.Destination)))
-	}
-	if r := f.Ports; r != nil {
-		q.add(` AND p.port_from <= ` + q.bind(int32(r.To)))
-		q.add(` AND p.port_to >= ` + q.bind(int32(r.From)))
-		if r.Protocol != model.ProtocolAll {
-			q.add(` AND p.protocol = ` + q.bind([]byte(r.Protocol)))
-		}
-	}
-	if len(f.Verdicts) > 0 {
-		verdicts := make([]string, len(f.Verdicts))
-		for i, v := range f.Verdicts {
-			verdicts[i] = string(v)
-		}
-		// Compared as bytes: a filter value need not be valid text.
-		q.add(` AND convert_to(p.verdict, 'UTF8') = ANY(` + q.bind(byteStrings(verdicts)) + `)`)
-	}
-	q.add(` ORDER BY p.source, p.destination, p.protocol, p.port_from LIMIT ` + q.bind(fetch))
-	return q.sql.String(), q.args
 }
