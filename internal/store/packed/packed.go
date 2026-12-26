@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/pathset"
@@ -16,6 +17,18 @@ const (
 	// Sources are fetched in batches of 1, 4, 16, then maxBatch.
 	maxBatch = 64
 )
+
+// Pack packs the paths and changes of a for a store to keep. It refuses an
+// endpoint key that is not valid UTF-8: a store keeps endpoints as JSON, which
+// would change the key while the packets keep it, and filters would miss it.
+func Pack(a model.Analysis) (model.PathSet, error) {
+	for _, e := range a.Endpoints {
+		if !utf8.ValidString(string(e.Key)) {
+			return model.PathSet{}, fmt.Errorf("packed: endpoint key %q is not valid UTF-8", e.Key)
+		}
+	}
+	return pathset.Pack(a, a.Paths, a.Changes)
+}
 
 // Analysis is one analysis opened for reading its paths. It is immutable and
 // safe for concurrent use.
