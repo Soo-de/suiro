@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
 )
 
 func (h *handler) getPathDetail(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +29,16 @@ func (h *handler) getPathDetail(w http.ResponseWriter, r *http.Request) {
 	if !h.requireEndpoints(w, a, id, key.Source, key.Destination) {
 		return
 	}
-	if !hasPath(a, key) {
+	found, err := h.hasPath(r.Context(), id, key)
+	if errors.Is(err, store.ErrNotFound) {
+		h.analysisNotFound(w, id)
+		return
+	}
+	if err != nil {
+		h.readFailed(w, r, op, err)
+		return
+	}
+	if !found {
 		h.writeProblem(w, http.StatusNotFound, codePathNotFound,
 			fmt.Sprintf("Analysis %d has no path with exactly this source, destination and port range.", id))
 		return
@@ -51,12 +62,16 @@ func (h *handler) getPathDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// hasPath reports whether a has a path whose key equals k exactly.
-func hasPath(a model.Analysis, k model.PathKey) bool {
-	for _, p := range a.Paths {
-		if p.Key == k {
-			return true
-		}
+// hasPath reports whether analysis id has a path whose key equals k exactly.
+func (h *handler) hasPath(ctx context.Context, id model.AnalysisID, k model.PathKey) (bool, error) {
+	// The filter keeps paths that overlap its ports, so the first port of k
+	// finds k's own path and the comparison rules out any other.
+	ports := model.PortRange{Protocol: k.Ports.Protocol, From: k.Ports.From, To: k.Ports.From}
+	page, err := h.o.Analyses.Paths(ctx, id,
+		store.PathFilter{Source: k.Source, Destination: k.Destination, Ports: &ports},
+		store.Page{Limit: summaryPage})
+	if err != nil {
+		return false, err
 	}
-	return false
+	return slices.ContainsFunc(page.Paths, func(p model.Path) bool { return p.Key == k }), nil
 }
