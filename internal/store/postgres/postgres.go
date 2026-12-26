@@ -71,6 +71,15 @@ func ping(ctx context.Context, pool *pgxpool.Pool) error {
 	return pool.Ping(ctx)
 }
 
+// Ping reports whether the database answers before ctx is done. Its error
+// carries no password, but may name the host, user and database.
+func (s *Store) Ping(ctx context.Context) error {
+	if err := s.pool.Ping(ctx); err != nil {
+		return fail(ctx, "ping", err)
+	}
+	return nil
+}
+
 // Close closes every connection, waiting for those in use. It is safe to call
 // twice.
 func (s *Store) Close() { s.pool.Close() }
