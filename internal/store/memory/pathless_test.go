@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
@@ -77,7 +78,8 @@ func TestReadsCarryNoPaths(t *testing.T) {
 				t.Errorf("Paths = %d paths (nil: false), want nil", len(got.Paths))
 			}
 			want := saved
-			want.ID, want.CreatedAt, want.Paths = id, got.CreatedAt, nil
+			want.ID, want.CreatedAt, want.Paths, want.Changes = id, got.CreatedAt, nil, nil
+			pathlessWantChanges(t, s, id, saved.Changes)
 			if g, w := pathlessJSON(t, got), pathlessJSON(t, want); g != w {
 				t.Errorf("read:\ngot  %s\nwant %s", g, w)
 			}
@@ -99,6 +101,22 @@ func TestReadsCarryNoPaths(t *testing.T) {
 				t.Errorf("paged paths:\ngot  %s\nwant %s", g, w)
 			}
 		})
+	}
+}
+
+// pathlessWantChanges checks the changes of analysis id in its path set.
+func pathlessWantChanges(t *testing.T, s *memory.Store, id model.AnalysisID, want []model.Change) {
+	t.Helper()
+	set, err := s.PathSet(t.Context(), id)
+	if err != nil {
+		t.Fatalf("PathSet: %v", err)
+	}
+	_, changes, err := pathset.Unpack(set)
+	if err != nil {
+		t.Fatalf("Unpack: %v", err)
+	}
+	if g, w := pathlessJSON(t, changes), pathlessJSON(t, want); g != w {
+		t.Errorf("changes:\ngot  %s\nwant %s", g, w)
 	}
 }
 

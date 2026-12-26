@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 )
 
@@ -79,14 +80,33 @@ func allPaths(t *testing.T, s store.AnalysisStore, id model.AnalysisID) []model.
 	}
 }
 
+// storedChanges reads the changes of analysis id out of its path set.
+func storedChanges(t *testing.T, s store.AnalysisStore, id model.AnalysisID) []model.Change {
+	t.Helper()
+	set, err := s.PathSet(t.Context(), id)
+	if err != nil {
+		t.Errorf("PathSet(%d): %v", id, err)
+		return nil
+	}
+	_, changes, err := pathset.Unpack(set)
+	if err != nil {
+		t.Errorf("Unpack of %d: %v", id, err)
+	}
+	return changes
+}
+
 // wantStored checks that got, an analysis read from s, is saved as stored
-// under id: without its paths, which s.Paths gives.
+// under id: without its paths, which s.Paths gives, and its changes, which
+// s.PathSet gives.
 func wantStored(t *testing.T, s store.AnalysisStore, got, saved model.Analysis, id model.AnalysisID) {
 	t.Helper()
 	if got.Paths != nil {
 		t.Errorf("read analysis has %d paths, want nil", len(got.Paths))
 	}
-	got.Paths = allPaths(t, s, id)
+	if got.Changes != nil {
+		t.Errorf("read analysis has %d changes, want nil", len(got.Changes))
+	}
+	got.Paths, got.Changes = allPaths(t, s, id), storedChanges(t, s, id)
 	if len(got.Paths) == 0 && len(saved.Paths) == 0 {
 		got.Paths = saved.Paths
 	}
@@ -119,6 +139,19 @@ func testSaveAndRead(t *testing.T, open opener) {
 		s := open(t)
 		id := save(t, s, Failed())
 		wantStored(t, s, read(t, s, id), Failed(), id)
+	})
+	t.Run("changes round trip", func(t *testing.T) {
+		s := open(t)
+		a := Lab()
+		// One change beside paths, and one of a source that has none.
+		gone := a.Paths[0].Key
+		gone.Source = "k8s:apps/Deployment/zz/gone"
+		a.Changes = []model.Change{
+			{Key: a.Paths[1].Key, Before: model.Deny, After: model.Allow},
+			{Key: gone, Before: model.Allow},
+		}
+		id := save(t, s, a)
+		wantStored(t, s, read(t, s, id), a, id)
 	})
 	t.Run("IDs increase", func(t *testing.T) {
 		s := open(t)
@@ -179,6 +212,8 @@ func testSaveAndRead(t *testing.T, open opener) {
 			wantNotFound(t, "Analysis", err)
 			_, err = s.Paths(t.Context(), id, store.PathFilter{}, store.Page{})
 			wantNotFound(t, "Paths", err)
+			_, err = s.PathSet(t.Context(), id)
+			wantNotFound(t, "PathSet", err)
 		}
 	})
 	t.Run("invalid analysis", func(t *testing.T) {
@@ -306,6 +341,8 @@ func testCanceled(t *testing.T, open opener) {
 		wantCanceled(t, "LatestPullRequest", err)
 		_, err = s.Paths(ctx, id, store.PathFilter{}, store.Page{})
 		wantCanceled(t, "Paths", err)
+		_, err = s.PathSet(ctx, id)
+		wantCanceled(t, "PathSet", err)
 	})
 	t.Run("a canceled save stores nothing", func(t *testing.T) {
 		s := open(t)

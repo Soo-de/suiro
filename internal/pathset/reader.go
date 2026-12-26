@@ -2,6 +2,7 @@ package pathset
 
 import (
 	"fmt"
+	"hash/crc32"
 	"net/netip"
 	"slices"
 
@@ -184,6 +185,23 @@ func (d *Dictionary) Walk(packets []Packet, fn func(model.EndpointKey, []model.P
 		}
 		if err := fn(p.Source, nilIfEmpty(r.paths), nilIfEmpty(r.changes)); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// Verify errors unless packets are exactly the analysis's, each with the bytes
+// the dictionary lists. It decodes no rows, so it costs one checksum per packet.
+func (d *Dictionary) Verify(packets []Packet) error {
+	order, err := d.arrange(packets)
+	if err != nil {
+		return err
+	}
+	for i, p := range order {
+		data := p.Data
+		if len(data) < 1+crcSize || data[0] != kindPacket || checksum(data) != d.sources[i].sum ||
+			crc32.Checksum(data[:len(data)-crcSize], castagnoli) != d.sources[i].sum {
+			return damaged("packet of %q is not the one the dictionary lists", p.Source)
 		}
 	}
 	return nil
