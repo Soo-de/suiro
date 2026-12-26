@@ -12,9 +12,8 @@ import (
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/packed"
 )
-
-const defaultPageLimit = 200
 
 // Store keeps analyses and reads in memory. Create it with New.
 type Store struct {
@@ -43,16 +42,10 @@ type record struct {
 	// every read decodes its own copy.
 	data      []byte
 	createdAt time.Time
-	// paths and ends serve Paths.
-	paths []model.Path
-	ends  map[model.EndpointKey]end
-}
-
-// end is what a PathFilter asks about one end of a path.
-type end struct {
-	// namespace is set for a workload only.
-	namespace  string
-	nodeGroups []string
+	// set and endpoints serve Paths. The set's packets are in ascending
+	// source order.
+	set       model.PathSet
+	endpoints []model.Endpoint
 }
 
 type pullRequestKey struct {
@@ -100,12 +93,8 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 // newRecord copies a into a record and returns the decoded copy, without the
 // paths, as well.
 func newRecord(a model.Analysis) (*record, model.Analysis, error) {
-	pathData, err := json.Marshal(a.Paths)
+	set, err := packed.Pack(a)
 	if err != nil {
-		return nil, model.Analysis{}, err
-	}
-	var paths []model.Path
-	if err := json.Unmarshal(pathData, &paths); err != nil {
 		return nil, model.Analysis{}, err
 	}
 	a.ID, a.CreatedAt, a.Paths = 0, time.Time{}, nil
@@ -117,24 +106,7 @@ func newRecord(a model.Analysis) (*record, model.Analysis, error) {
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return nil, model.Analysis{}, err
 	}
-	return &record{data: data, paths: paths, ends: endsOf(saved.Endpoints)}, saved, nil
-}
-
-func endsOf(endpoints []model.Endpoint) map[model.EndpointKey]end {
-	ends := make(map[model.EndpointKey]end, len(endpoints))
-	for _, e := range endpoints {
-		var x end
-		if e.Kind == model.EndpointKindWorkload {
-			x.namespace = e.Namespace
-		}
-		for _, c := range e.Classes {
-			if c.NodeGroup != "" {
-				x.nodeGroups = append(x.nodeGroups, c.NodeGroup)
-			}
-		}
-		ends[e.Key] = x
-	}
-	return ends
+	return &record{data: data, set: set, endpoints: saved.Endpoints}, saved, nil
 }
 
 // index makes id the latest of whatever a counts for; s.mu is held.
@@ -216,10 +188,8 @@ func (s *Store) LatestPullRequest(ctx context.Context, environment, repoURL stri
 // canonical order, after p.After. A zero p.Limit means 200. It errors on a
 // negative limit, and with store.ErrNotFound on an unknown ID.
 //
-// Finding the start costs O(log paths). Each scanned path then costs map
-// lookups and a pass over f's lists and its ends' node groups. The scan
-// stops at the first kept path past the page, and stays within f.Source's
-// paths when that is set.
+// Every call opens the analysis's dictionary; the packets it then reads and
+// the rows it decodes are those of packed.Analysis.Page.
 func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error) {
 	if err := done(ctx); err != nil {
 		return store.PathPage{}, err
@@ -231,75 +201,34 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 	if err != nil {
 		return store.PathPage{}, err
 	}
-	limit := cmp.Or(p.Limit, defaultPageLimit)
-
-	page := store.PathPage{Paths: []model.Path{}}
-	for _, path := range r.paths[start(r.paths, f.Source, p.After):] {
-		if f.Source != "" && path.Key.Source != f.Source {
-			break
+	a, err := packed.Open(r.endpoints, r.set)
+	if err != nil {
+		return store.PathPage{}, fmt.Errorf("memory: analysis %d: %w", id, err)
+	}
+	page, err := a.Page(f, p, func(sources []model.EndpointKey) ([]model.PathPacket, error) {
+		if err := done(ctx); err != nil {
+			return nil, err
 		}
-		if !r.keeps(f, path) {
-			continue
-		}
-		if len(page.Paths) == limit {
-			page.More = true
-			break
-		}
-		path.Reasons = slices.Clone(path.Reasons)
-		page.Paths = append(page.Paths, path)
+		return r.packets(sources), nil
+	})
+	if err != nil {
+		return store.PathPage{}, fmt.Errorf("memory: analysis %d: %w", id, err)
 	}
 	return page, nil
 }
 
-// start is the index of the first path after the key after and, when source
-// is set, not before that source's paths.
-func start(paths []model.Path, source model.EndpointKey, after model.PathKey) int {
-	next, found := slices.BinarySearchFunc(paths, after, func(p model.Path, k model.PathKey) int {
-		// PathKey order, as package model states it.
-		return cmp.Or(
-			cmp.Compare(p.Key.Source, k.Source),
-			cmp.Compare(p.Key.Destination, k.Destination),
-			cmp.Compare(p.Key.Ports.Protocol, k.Ports.Protocol),
-			cmp.Compare(p.Key.Ports.From, k.Ports.From),
-		)
-	})
-	if found {
-		next++
+// packets returns the record's packets of sources, leaving out those it lacks.
+func (r *record) packets(sources []model.EndpointKey) []model.PathPacket {
+	out := make([]model.PathPacket, 0, len(sources))
+	for _, source := range sources {
+		at, found := slices.BinarySearchFunc(r.set.Packets, source, func(p model.PathPacket, k model.EndpointKey) int {
+			return cmp.Compare(p.Source, k)
+		})
+		if found {
+			out = append(out, r.set.Packets[at])
+		}
 	}
-	if source == "" {
-		return next
-	}
-	first, _ := slices.BinarySearchFunc(paths, source, func(p model.Path, k model.EndpointKey) int {
-		return cmp.Compare(p.Key.Source, k)
-	})
-	return max(next, first)
-}
-
-// keeps reports whether every set field of f holds for p.
-func (r *record) keeps(f store.PathFilter, p model.Path) bool {
-	k := p.Key
-	source, destination := r.ends[k.Source], r.ends[k.Destination]
-	inNamespaces := func(e end) bool {
-		return e.namespace != "" && slices.Contains(f.Namespaces, e.namespace)
-	}
-	inNodeGroups := func(e end) bool {
-		return slices.ContainsFunc(e.nodeGroups, func(g string) bool { return slices.Contains(f.NodeGroups, g) })
-	}
-	return (len(f.Namespaces) == 0 || inNamespaces(source) || inNamespaces(destination)) &&
-		(len(f.NodeGroups) == 0 || inNodeGroups(source) || inNodeGroups(destination)) &&
-		(len(f.SourceNamespaces) == 0 || slices.Contains(f.SourceNamespaces, source.namespace) && source.namespace != "") &&
-		(len(f.DestinationNamespaces) == 0 || slices.Contains(f.DestinationNamespaces, destination.namespace) && destination.namespace != "") &&
-		(f.Endpoint == "" || k.Source == f.Endpoint || k.Destination == f.Endpoint) &&
-		(f.Source == "" || k.Source == f.Source) &&
-		(f.Destination == "" || k.Destination == f.Destination) &&
-		(f.Ports == nil || overlap(*f.Ports, k.Ports)) &&
-		(len(f.Verdicts) == 0 || slices.Contains(f.Verdicts, p.Verdict))
-}
-
-// overlap reports whether the filter's ports and a path's share a port.
-func overlap(filter, path model.PortRange) bool {
-	return (filter.Protocol == model.ProtocolAll || filter.Protocol == path.Protocol) &&
-		filter.From <= path.To && path.From <= filter.To
+	return out
 }
 
 func (s *Store) record(id model.AnalysisID) (*record, error) {
