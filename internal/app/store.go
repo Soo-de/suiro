@@ -18,6 +18,9 @@ type liveStore interface {
 	store.AnalysisStore
 }
 
+// Only a store that pings gates readiness.
+var _ pinger = (*postgres.Store)(nil)
+
 // openLiveStore returns the store live.DatabaseURL selects and the function
 // that closes it: PostgreSQL, opened and migrated, or an in-memory store when
 // the URL is empty. Neither its error nor its log lines quote the URL.

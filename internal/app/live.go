@@ -45,10 +45,11 @@ func serveLive(ctx context.Context, cfg config.Server, git rpc.Collector, clock 
 }
 
 // liveParts is the Service to run, the API to serve and what closes the store
-// under both.
+// under both. db is nil when the store is in memory.
 type liveParts struct {
 	svc        *inputs.Service
 	handler    http.Handler
+	db         pinger
 	closeStore func()
 }
 
@@ -114,7 +115,8 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		"git_collector", live.GitCollectorAddr, "cluster_profile_file", live.ClusterProfileFile,
 		"environments", svc.Environments())
 	built = true
-	return liveParts{svc: svc, handler: h, closeStore: closeStore}, nil
+	db, _ := st.(pinger)
+	return liveParts{svc: svc, handler: h, db: db, closeStore: closeStore}, nil
 }
 
 // runLive listens on addr and serves the handler beside the Service until ctx
@@ -133,7 +135,8 @@ func runLive(ctx context.Context, addr string, parts liveParts, log *slog.Logger
 			log.ErrorContext(runCtx, "inputs service stopped", "err", err)
 		}
 	}()
-	err = serve(runCtx, ln, serverHandler(runCtx, parts.handler, log), log)
+	h := withHealth(serverHandler(runCtx, parts.handler, log), parts.db, log)
+	err = serve(runCtx, ln, h, log)
 	cancel()
 	<-ran
 	return err
