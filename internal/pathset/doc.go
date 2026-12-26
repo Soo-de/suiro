@@ -9,7 +9,8 @@
 // Accidental damage is an error, never a shorter or different result: both kinds
 // of bytes carry a checksum, the dictionary lists the checksum of each of its
 // packets, a packet is checked whole before any of it is returned, and Walk
-// requires every packet listed. Bytes crafted on purpose are another matter:
+// requires every packet listed. Both also name their analysis, so that packets
+// are never read with the dictionary of another. Bytes crafted on purpose are another matter:
 // they can say anything, and what they cost to read is bounded only by the
 // limit of 256 MiB on a decompressed body, which may expand to many times that
 // in memory. The format has a number (Format), stored by the caller beside the

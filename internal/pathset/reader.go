@@ -12,6 +12,7 @@ import (
 // use. What it hands out shares memory with it and between rows (reasons, class
 // pair lists, addresses), so callers must not modify any of it.
 type Dictionary struct {
+	identity  identity
 	endpoints []model.EndpointKey
 	classes   []model.PlacementClass
 	results   []result
@@ -61,6 +62,7 @@ func Open(format int, dictionary []byte) (*Dictionary, error) {
 	}
 	d := &Dictionary{}
 	r := &decoder{b: body}
+	d.identity = r.identity()
 	d.endpoints = list(r, 1, func() model.EndpointKey { return model.EndpointKey(r.string()) })
 	d.classes = list(r, 6, func() model.PlacementClass { return decodeClass(r) })
 	d.results = list(r, 4, func() result {
@@ -230,13 +232,19 @@ func (r *reader) decode(d *Dictionary, p Packet) error {
 	if err != nil {
 		return err
 	}
+	b := &decoder{b: body}
+	switch id := b.identity(); {
+	case b.err != nil:
+		return b.err
+	case id != d.identity:
+		return damaged("packet of another analysis")
+	}
 	if checksum(p.Data) != want.sum {
 		return damaged("not the packet the dictionary lists")
 	}
 	r.paths, r.changes, r.pairs = r.paths[:0], r.changes[:0], r.pairs[:0]
 	clear(r.built)
 
-	b := &decoder{b: body}
 	if i := b.number(len(d.endpoints)); b.err == nil && d.endpoints[i] != p.Source {
 		return damaged("holds source %q", d.endpoints[i])
 	}
