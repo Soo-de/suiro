@@ -3,11 +3,11 @@
 // the connection's search_path. The package logs nothing, and no error it
 // returns carries the connection string or its password.
 //
-// An analysis is stored as one JSON document without its paths, the dictionary
-// of its packed paths and changes, and one compressed packet per source endpoint
-// (see package pathset), all written in one transaction. A page of paths reads
-// only the packets of sources that can match, and the dictionaries opened last
-// are kept in memory.
+// An analysis is stored as one JSON document without its paths and changes, the
+// dictionary that packs them and one compressed packet per source endpoint (see
+// package pathset), all written in one transaction. A page of paths reads only
+// the packets of sources that can match, and the dictionaries opened last are
+// kept in memory.
 //
 // A read is one row, and its objects and problems are one body kept once per
 // digest.

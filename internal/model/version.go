@@ -26,7 +26,7 @@ package model
 // build does not know counts as LevelInput (see LevelOf).
 const (
 	// SchemaVersion is the stored Analysis JSON this build writes.
-	SchemaVersion = 1
+	SchemaVersion = 2
 	// AlgorithmVersion is the analysis this build performs.
 	AlgorithmVersion = 1
 )

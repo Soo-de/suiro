@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/packed"
 )
@@ -59,8 +60,8 @@ func encodeAnalysis(a model.Analysis) (analysisRows, error) {
 	if err != nil {
 		return analysisRows{}, err
 	}
-	// The paths are in the set.
-	a.ID, a.CreatedAt, a.Paths = 0, time.Time{}, nil
+	// The paths and changes are in the set.
+	a.ID, a.CreatedAt, a.Paths, a.Changes = 0, time.Time{}, nil, nil
 	document, err := json.Marshal(a)
 	return analysisRows{document: document, set: set}, err
 }
@@ -95,12 +96,12 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 	return id, err
 }
 
-// selectAnalysis reads one analysis without its paths.
+// selectAnalysis reads one analysis without its paths and changes.
 const selectAnalysis = `SELECT a.id, a.created_at, a.document FROM analyses a `
 
-// Analysis returns the analysis with this ID, without its paths, or
+// Analysis returns the analysis with this ID, without its paths and changes, or
 // store.ErrNotFound. It costs one query of one row. The Latest methods leave
-// the paths out too.
+// them out too.
 func (s *Store) Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error) {
 	if err := done(ctx); err != nil {
 		return model.Analysis{}, err
@@ -175,7 +176,7 @@ func (s *Store) load(ctx context.Context, query string, args ...any) (model.Anal
 	if err := json.Unmarshal(document, &a); err != nil {
 		return model.Analysis{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
 	}
-	a.ID, a.CreatedAt, a.Paths = model.AnalysisID(id), created.UTC(), nil
+	a.ID, a.CreatedAt = model.AnalysisID(id), created.UTC()
 	return a, nil
 }
 
@@ -222,6 +223,51 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 	return page, nil
 }
 
+// PathSet returns the paths and changes of analysis id in packed form. It errors
+// with store.ErrNotFound on an unknown ID, and when a packet is missing, altered
+// or not of this analysis. It reads the whole set in one snapshot, opens the
+// dictionary and checks every packet against it, decoding no rows.
+func (s *Store) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet, error) {
+	if err := done(ctx); err != nil {
+		return model.PathSet{}, err
+	}
+	var set model.PathSet
+	// One snapshot, so that a concurrent delete cannot look like damage.
+	snapshot := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err := pgx.BeginTxFunc(ctx, s.pool, snapshot, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT path_format, path_dictionary FROM analyses WHERE id = $1`, int64(id)).
+			Scan(&set.Format, &set.Dictionary)
+		if err != nil {
+			return err
+		}
+		// A failed query reports its error through the rows.
+		rows, _ := tx.Query(ctx,
+			`SELECT source, body FROM analysis_path_sets WHERE analysis_id = $1 ORDER BY source`, int64(id))
+		set.Packets, err = pgx.CollectRows(rows, scanPacket)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
+		return model.PathSet{}, fmt.Errorf("postgres: analysis %d: %w", id, store.ErrNotFound)
+	}
+	if err != nil {
+		return model.PathSet{}, fail(ctx, "path set", err)
+	}
+	dictionary, err := pathset.Open(set.Format, set.Dictionary)
+	if err == nil {
+		err = dictionary.Verify(set.Packets)
+	}
+	if err != nil {
+		return model.PathSet{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
+	}
+	return set, nil
+}
+
+func scanPacket(row pgx.CollectableRow) (model.PathPacket, error) {
+	var source, body []byte
+	err := row.Scan(&source, &body)
+	return model.PathPacket{Source: model.EndpointKey(source), Data: body}, err
+}
+
 // openAnalysis loads and opens the dictionary of analysis id.
 func (s *Store) openAnalysis(ctx context.Context, id model.AnalysisID) (*packed.Analysis, error) {
 	var (
@@ -260,11 +306,7 @@ func (s *Store) packets(ctx context.Context, id model.AnalysisID, sources []mode
 	// A failed query reports its error through the rows.
 	rows, _ := s.pool.Query(ctx,
 		`SELECT source, body FROM analysis_path_sets WHERE analysis_id = $1 AND source = ANY($2)`, int64(id), keys)
-	packets, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.PathPacket, error) {
-		var source, body []byte
-		err := row.Scan(&source, &body)
-		return model.PathPacket{Source: model.EndpointKey(source), Data: body}, err
-	})
+	packets, err := pgx.CollectRows(rows, scanPacket)
 	if err != nil {
 		return nil, fail(ctx, "paths", err)
 	}

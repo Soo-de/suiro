@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
 	"github.com/Soo-de/suiro/internal/store/storetest"
 )
 
-// The four header reads return everything but the paths, and do so without
+// The four header reads return everything but the paths and changes, and do so without
 // the packets table: it is renamed away before they run.
 func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 	s, url := testOpen(t)
@@ -23,6 +24,16 @@ func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 	pr.PullRequest = &model.PullRequest{RepoURL: repo, Number: 7, HeadSHA: "head", MergeSHA: "merge", TargetBranch: "main"}
 	baselineID := testPGSave(t, s, baseline)
 	prID := testPGSave(t, s, pr)
+
+	set, err := s.PathSet(t.Context(), baselineID)
+	if err != nil {
+		t.Fatalf("PathSet: %v", err)
+	}
+	_, changes, err := pathset.Unpack(set)
+	if err != nil {
+		t.Fatalf("Unpack: %v", err)
+	}
+	testPGWantSame(t, "changes", changes, baseline.Changes)
 
 	conn := pgtest.Conn(t, url)
 	if _, err := conn.Exec(context.Background(), "ALTER TABLE analysis_path_sets RENAME TO analysis_path_sets_away"); err != nil {
@@ -55,7 +66,7 @@ func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 			t.Errorf("%s: Paths holds %d paths, want nil", c.name, len(got.Paths))
 		}
 		want := c.saved
-		want.ID, want.CreatedAt, want.Paths = c.id, got.CreatedAt, nil
+		want.ID, want.CreatedAt, want.Paths, want.Changes = c.id, got.CreatedAt, nil, nil
 		if g, w := testPGJSON(t, got), testPGJSON(t, want); g != w {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, g, w)
 		}

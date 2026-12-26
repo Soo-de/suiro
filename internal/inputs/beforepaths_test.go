@@ -14,37 +14,41 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 )
 
-// testBeforeStore hands out at most size paths a page, so that a stored
-// baseline spans many pages, and can spoil one page read.
+// testBeforeStore counts the PathSet reads and can spoil one. It hands out at
+// most size paths a page, which only the reads a test makes itself notice.
 type testBeforeStore struct {
 	store.AnalysisStore
 	size int
 
 	mu      sync.Mutex
 	calls   int
-	spoilAt int // the Paths call to spoil, counted from the arming
-	spoil   store.PathPage
-	err     error
+	spoilAt int // the PathSet call to spoil, counted from the arming
+	spoil   func(model.PathSet) (model.PathSet, error)
 }
 
 func (s *testBeforeStore) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error) {
-	s.mu.Lock()
-	s.calls++
-	spoiled, page, err := s.calls == s.spoilAt, s.spoil, s.err
-	s.mu.Unlock()
-	if spoiled {
-		return page, err
-	}
 	if p.Limit == 0 || p.Limit > s.size {
 		p.Limit = s.size
 	}
 	return s.AnalysisStore.Paths(ctx, id, f, p)
 }
 
-func (s *testBeforeStore) arm(at int, page store.PathPage, err error) {
+func (s *testBeforeStore) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet, error) {
+	s.mu.Lock()
+	s.calls++
+	spoiled, spoil := s.calls == s.spoilAt, s.spoil
+	s.mu.Unlock()
+	set, err := s.AnalysisStore.PathSet(ctx, id)
+	if spoiled && err == nil {
+		return spoil(set)
+	}
+	return set, err
+}
+
+func (s *testBeforeStore) arm(at int, spoil func(model.PathSet) (model.PathSet, error)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls, s.spoilAt, s.spoil, s.err = 0, at, page, err
+	s.calls, s.spoilAt, s.spoil = 0, at, spoil
 }
 
 func (s *testBeforeStore) reads() int {
@@ -99,7 +103,7 @@ func testBeforeFirst(t *testing.T) testBeforeRun {
 	lr.quiesce(t)
 	paths := testBeforeAll(t, inner, first.ID)
 	if len(paths) < 3 {
-		t.Fatalf("the first baseline has %d paths; the test needs several pages", len(paths))
+		t.Fatalf("the first baseline has %d paths; the test needs several sources", len(paths))
 	}
 	return testBeforeRun{lr: lr, w: w, pages: pages, inner: inner, first: first, paths: paths}
 }
@@ -127,9 +131,9 @@ func (r testBeforeRun) wantWhole(t *testing.T, b model.Bundle) {
 	}
 }
 
-func TestServiceBeforeCarriesEveryPathOfManyPages(t *testing.T) {
+func TestServiceBeforeCarriesEveryPath(t *testing.T) {
 	r := testBeforeFirst(t)
-	r.pages.arm(0, store.PathPage{}, nil)
+	r.pages.arm(0, nil)
 	r.change(t)
 	b := r.lr.untilAnalysis(t)
 	saved := r.lr.awaitSave(t)
@@ -137,8 +141,8 @@ func TestServiceBeforeCarriesEveryPathOfManyPages(t *testing.T) {
 		t.Fatalf("SaveAnalysis: %v", saved.err)
 	}
 	r.wantWhole(t, b)
-	if n := r.pages.reads(); n != len(r.paths) {
-		t.Errorf("%d page reads for %d paths of one per page", n, len(r.paths))
+	if n := r.pages.reads(); n != 1 {
+		t.Errorf("%d path set reads, want 1", n)
 	}
 
 	// The same comparison made directly, with the whole previous result.
@@ -168,21 +172,25 @@ func TestServiceBeforeCarriesEveryPathOfManyPages(t *testing.T) {
 
 func TestServiceBeforePathReadErrorPostponesTheRun(t *testing.T) {
 	boom := errors.New("disk on fire")
+	fail := func(err error) func(model.PathSet) (model.PathSet, error) {
+		return func(model.PathSet) (model.PathSet, error) { return model.PathSet{}, err }
+	}
 	tests := []struct {
-		name string
-		at   int
-		page store.PathPage
-		err  error
+		name  string
+		spoil func(model.PathSet) (model.PathSet, error)
+		err   error
 	}{
-		{"first page", 1, store.PathPage{}, boom},
-		{"second page", 2, store.PathPage{}, boom},
-		{"not found on a later page", 2, store.PathPage{}, store.ErrNotFound},
-		{"empty page with More", 2, store.PathPage{More: true}, nil},
+		{"store failure", fail(boom), boom},
+		{"not found", fail(store.ErrNotFound), store.ErrNotFound},
+		{"a packet missing", func(s model.PathSet) (model.PathSet, error) {
+			s.Packets = s.Packets[1:]
+			return s, nil
+		}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := testBeforeFirst(t)
-			r.pages.arm(tt.at, tt.page, tt.err)
+			r.pages.arm(1, tt.spoil)
 			r.change(t)
 
 			tm := testLoopRetryWait(t, r.lr, testLoopFireUntilLog(t, r.lr, "baseline postponed", 1))

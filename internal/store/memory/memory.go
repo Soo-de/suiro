@@ -38,11 +38,11 @@ var _ store.ReadStore = (*Store)(nil)
 
 // record is one saved analysis; it never changes once it is in the store.
 type record struct {
-	// data is the analysis as JSON, without ID, CreatedAt and Paths, so that
-	// every read decodes its own copy.
+	// data is the analysis as JSON, without ID, CreatedAt, Paths and Changes,
+	// so that every read decodes its own copy.
 	data      []byte
 	createdAt time.Time
-	// set and endpoints serve Paths. The set's packets are in ascending
+	// set and endpoints serve Paths and PathSet. The set's packets are in ascending
 	// source order.
 	set       model.PathSet
 	endpoints []model.Endpoint
@@ -91,13 +91,13 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 }
 
 // newRecord copies a into a record and returns the decoded copy, without the
-// paths, as well.
+// paths and changes, as well.
 func newRecord(a model.Analysis) (*record, model.Analysis, error) {
 	set, err := packed.Pack(a)
 	if err != nil {
 		return nil, model.Analysis{}, err
 	}
-	a.ID, a.CreatedAt, a.Paths = 0, time.Time{}, nil
+	a.ID, a.CreatedAt, a.Paths, a.Changes = 0, time.Time{}, nil, nil
 	data, err := json.Marshal(a)
 	if err != nil {
 		return nil, model.Analysis{}, err
@@ -125,8 +125,8 @@ func (s *Store) index(id model.AnalysisID, a model.Analysis) {
 	}
 }
 
-// Analysis returns the analysis with this ID, without its paths, or
-// store.ErrNotFound. The Latest methods leave the paths out too.
+// Analysis returns the analysis with this ID, without its paths and changes, or
+// store.ErrNotFound. The Latest methods leave them out too.
 func (s *Store) Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error) {
 	if err := done(ctx); err != nil {
 		return model.Analysis{}, err
@@ -215,6 +215,25 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 		return store.PathPage{}, fmt.Errorf("memory: analysis %d: %w", id, err)
 	}
 	return page, nil
+}
+
+// PathSet returns a copy of the paths and changes of analysis id in packed
+// form, or store.ErrNotFound.
+func (s *Store) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet, error) {
+	if err := done(ctx); err != nil {
+		return model.PathSet{}, err
+	}
+	r, err := s.record(id)
+	if err != nil {
+		return model.PathSet{}, err
+	}
+	set := r.set
+	set.Dictionary = slices.Clone(set.Dictionary)
+	set.Packets = slices.Clone(set.Packets)
+	for i := range set.Packets {
+		set.Packets[i].Data = slices.Clone(set.Packets[i].Data)
+	}
+	return set, nil
 }
 
 // packets returns the record's packets of sources, leaving out those it lacks.
