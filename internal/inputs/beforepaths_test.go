@@ -1,0 +1,258 @@
+package inputs_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Soo-de/suiro/internal/inputs"
+	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
+)
+
+// testBeforeStore hands out at most size paths a page, so that a stored
+// baseline spans many pages, and can spoil one page read.
+type testBeforeStore struct {
+	store.AnalysisStore
+	size int
+
+	mu      sync.Mutex
+	calls   int
+	spoilAt int // the Paths call to spoil, counted from the arming
+	spoil   store.PathPage
+	err     error
+}
+
+func (s *testBeforeStore) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error) {
+	s.mu.Lock()
+	s.calls++
+	spoiled, page, err := s.calls == s.spoilAt, s.spoil, s.err
+	s.mu.Unlock()
+	if spoiled {
+		return page, err
+	}
+	if p.Limit == 0 || p.Limit > s.size {
+		p.Limit = s.size
+	}
+	return s.AnalysisStore.Paths(ctx, id, f, p)
+}
+
+func (s *testBeforeStore) arm(at int, page store.PathPage, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls, s.spoilAt, s.spoil, s.err = 0, at, page, err
+}
+
+func (s *testBeforeStore) reads() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls
+}
+
+// testBeforeAll reads every path of id from s, unspoiled.
+func testBeforeAll(t *testing.T, s store.AnalysisStore, id model.AnalysisID) []model.Path {
+	t.Helper()
+	page, err := s.Paths(context.Background(), id, store.PathFilter{}, store.Page{Limit: 1 << 20})
+	if err != nil || page.More {
+		t.Fatalf("Paths(%d): More = %t, error = %v", id, page.More, err)
+	}
+	return page.Paths
+}
+
+func testBeforeJSON(t *testing.T, v any) string {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	return string(data)
+}
+
+type testBeforeRun struct {
+	lr    *testLoopRun
+	w     *fakeWatch
+	pages *testBeforeStore
+	inner store.AnalysisStore
+	first model.Analysis
+	paths []model.Path // of first
+}
+
+// testBeforeFirst runs the loop over two applications until the first
+// baseline is saved.
+func testBeforeFirst(t *testing.T) testBeforeRun {
+	t.Helper()
+	h := testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod")))
+	inner := h.analyses.AnalysisStore
+	pages := &testBeforeStore{AnalysisStore: inner, size: 1}
+	h.analyses.AnalysisStore = pages
+	lr := h.startLoop(t)
+	w := h.git.nextWatch(t)
+	lr.publish(t, w, testRebuildRead(t, "prod/t/a", nil, "a"), 1)
+	lr.propagate()
+	lr.publish(t, w, testRebuildRead(t, "prod/t/b", nil, "b"), 1)
+	lr.propagate()
+	first := lr.firstBaseline(t)
+	lr.quiesce(t)
+	paths := testBeforeAll(t, inner, first.ID)
+	if len(paths) < 3 {
+		t.Fatalf("the first baseline has %d paths; the test needs several pages", len(paths))
+	}
+	return testBeforeRun{lr: lr, w: w, pages: pages, inner: inner, first: first, paths: paths}
+}
+
+func (r testBeforeRun) change(t *testing.T) {
+	t.Helper()
+	r.lr.publish(t, r.w, testRebuildRead(t, "prod/t/a", nil, "other"), 2)
+	r.lr.propagate()
+}
+
+// wantWhole checks that b is compared with all of the first baseline.
+func (r testBeforeRun) wantWhole(t *testing.T, b model.Bundle) {
+	t.Helper()
+	if b.Before == nil || b.Before.ID != r.first.ID {
+		t.Fatalf("Before = %+v, want baseline %d", b.Before, r.first.ID)
+	}
+	if got, want := testBeforeJSON(t, b.Before.Paths), testBeforeJSON(t, r.paths); got != want {
+		t.Errorf("Before has %d paths, want all %d in stored order:\ngot  %s\nwant %s",
+			len(b.Before.Paths), len(r.paths), got, want)
+	}
+	for _, p := range b.Problems {
+		if p.Reason == model.ReasonBeforeOutdated {
+			t.Errorf("Bundle carries %+v", p)
+		}
+	}
+}
+
+func TestServiceBeforeCarriesEveryPathOfManyPages(t *testing.T) {
+	r := testBeforeFirst(t)
+	r.pages.arm(0, store.PathPage{}, nil)
+	r.change(t)
+	b := r.lr.untilAnalysis(t)
+	saved := r.lr.awaitSave(t)
+	if saved.err != nil {
+		t.Fatalf("SaveAnalysis: %v", saved.err)
+	}
+	r.wantWhole(t, b)
+	if n := r.pages.reads(); n != len(r.paths) {
+		t.Errorf("%d page reads for %d paths of one per page", n, len(r.paths))
+	}
+
+	// The same comparison made directly, with the whole previous result.
+	before := r.first
+	before.Paths = r.paths
+	b.Before = &before
+	want, err := r.lr.h.analyzer.Analyze(context.Background(), b)
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if len(want.Changes) == 0 {
+		t.Fatal("the change makes no difference; the test proves nothing")
+	}
+	got := saved.analysis
+	for name, pair := range map[string][2]any{
+		"changes": {got.Changes, want.Changes}, "findings": {got.Findings, want.Findings},
+		"problems": {got.Problems, want.Problems},
+	} {
+		if g, w := testBeforeJSON(t, pair[0]), testBeforeJSON(t, pair[1]); g != w {
+			t.Errorf("%s:\ngot  %s\nwant %s", name, g, w)
+		}
+	}
+	if got.Base != r.first.ID {
+		t.Errorf("Base = %d, want %d", got.Base, r.first.ID)
+	}
+}
+
+func TestServiceBeforePathReadErrorPostponesTheRun(t *testing.T) {
+	boom := errors.New("disk on fire")
+	tests := []struct {
+		name string
+		at   int
+		page store.PathPage
+		err  error
+	}{
+		{"first page", 1, store.PathPage{}, boom},
+		{"second page", 2, store.PathPage{}, boom},
+		{"not found on a later page", 2, store.PathPage{}, store.ErrNotFound},
+		{"empty page with More", 2, store.PathPage{More: true}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := testBeforeFirst(t)
+			r.pages.arm(tt.at, tt.page, tt.err)
+			r.change(t)
+
+			tm := testLoopRetryWait(t, r.lr, testLoopFireUntilLog(t, r.lr, "baseline postponed", 1))
+			if n := r.lr.an.callCount(); n != 1 {
+				t.Fatalf("Analyze called %d times, want only the first baseline's", n)
+			}
+			if n := len(r.lr.st.saves()); n != 1 {
+				t.Fatalf("%d saves, want only the first baseline's", n)
+			}
+			logged := r.lr.logs.named("baseline postponed")[0]
+			if logged.level != slog.LevelWarn || logged.attrs["environment"] != "prod" {
+				t.Errorf("record = %v, want a Warn naming prod", logged)
+			}
+			if errors.Is(tt.err, boom) && !strings.Contains(logged.attrs["err"], "disk on fire") {
+				t.Errorf("record = %v, want the error", logged)
+			}
+
+			// The spoiled call is past, so the retry reads everything.
+			testLoopFireUntilCall(t, r.lr, tm)
+			saved := r.lr.awaitSave(t)
+			if saved.err != nil || saved.analysis.Base != r.first.ID {
+				t.Errorf("saved Base = %d, error %v; want %d", saved.analysis.Base, saved.err, r.first.ID)
+			}
+			r.wantWhole(t, r.lr.an.calls()[1])
+		})
+	}
+}
+
+// A baseline analyzed again for this build is compared with all its paths too.
+func TestServiceBeforeAnalyzedAgainCarriesEveryPath(t *testing.T) {
+	var inner store.AnalysisStore
+	lr, w, _, snaps := testLoopStale(t, true, func(c *inputs.Config) {
+		inner = c.AnalysisStore
+		c.AnalysisStore = &testBeforeStore{AnalysisStore: inner, size: 1}
+	})
+	lr.publish(t, w, testRebuildRead(t, "prod/t/a", nil, "other"), 2)
+	lr.propagate()
+	lr.publish(t, w, snaps[1], 1)
+	lr.propagate()
+
+	lr.untilAnalysis(t)
+	again := lr.awaitSave(t)
+	lr.an.awaitCall(t)
+	next := lr.awaitSave(t)
+	if again.err != nil || next.err != nil {
+		t.Fatalf("save errors: %v, %v", again.err, next.err)
+	}
+	want := testBeforeAll(t, inner, again.id)
+	if len(want) < 3 {
+		t.Fatalf("the re-analysis has %d paths", len(want))
+	}
+	second := lr.an.calls()[1]
+	if second.Before == nil || second.Before.ID != again.id {
+		t.Fatalf("Before = %+v, want the re-analysis %d", second.Before, again.id)
+	}
+	if g, w := testBeforeJSON(t, second.Before.Paths), testBeforeJSON(t, want); g != w {
+		t.Errorf("Before.Paths:\ngot  %s\nwant %s", g, w)
+	}
+}
+
+// Path detail is computed from an analysis as the store returns it.
+func TestRebuildTakesAnAnalysisWithoutPaths(t *testing.T) {
+	h, r := testRebuildTwo(t, nil)
+	header, err := h.analyses.Analysis(context.Background(), r.analysis.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if header.Paths != nil {
+		t.Fatalf("Analysis returned %d paths, want nil", len(header.Paths))
+	}
+	b := testRebuildOK(t, h, h.open(t), header)
+	testRebuildSame(t, b, r)
+}
