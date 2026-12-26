@@ -11,7 +11,7 @@ import (
 )
 
 // The four header reads return everything but the paths, and do so without
-// the paths table: it is renamed away before they run.
+// the packets table: it is renamed away before they run.
 func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 	s, url := testOpen(t)
 	const repo = "https://github.com/example/shop"
@@ -25,11 +25,11 @@ func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 	prID := testPGSave(t, s, pr)
 
 	conn := pgtest.Conn(t, url)
-	if _, err := conn.Exec(context.Background(), "ALTER TABLE analysis_paths RENAME TO analysis_paths_away"); err != nil {
+	if _, err := conn.Exec(context.Background(), "ALTER TABLE analysis_path_sets RENAME TO analysis_path_sets_away"); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
 	if _, err := s.Paths(t.Context(), baselineID, store.PathFilter{}, store.Page{}); err == nil {
-		t.Fatal("Paths still works without the paths table; the test proves nothing")
+		t.Fatal("Paths still works without the packets table; the test proves nothing")
 	}
 
 	ctx := t.Context()
