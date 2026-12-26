@@ -2,7 +2,6 @@ package pathset
 
 import (
 	"fmt"
-	"hash/crc32"
 	"net/netip"
 	"slices"
 
@@ -209,10 +208,12 @@ func (d *Dictionary) Verify(packets []Packet) error {
 		return err
 	}
 	for i, p := range order {
-		data := p.Data
-		if len(data) < 1+crcSize || data[0] != kindPacket || checksum(data) != d.sources[i].sum ||
-			crc32.Checksum(data[:len(data)-crcSize], castagnoli) != d.sources[i].sum {
-			return damaged("packet of %q is not the one the dictionary lists", p.Source)
+		_, err := unseal(kindPacket, p.Data)
+		if err == nil && checksum(p.Data) != d.sources[i].sum {
+			err = damaged("not the one the dictionary lists")
+		}
+		if err != nil {
+			return fmt.Errorf("packet of %q: %w", p.Source, err)
 		}
 	}
 	return nil
@@ -247,8 +248,8 @@ type reader struct {
 	// pathsOnly leaves changes unbuilt; they are decoded all the same.
 	pathsOnly bool
 	in        inflater
-	paths   []model.Path
-	changes []model.Change
+	paths     []model.Path
+	changes   []model.Change
 	// pairs backs the class pair lists, built once per effect and packet: rows
 	// that share an effect share them, so a packet never expands to more pairs
 	// than its dictionary holds.
