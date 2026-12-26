@@ -11,7 +11,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 )
 
-// listPaths answers one page of paths. It makes one paged store read; the whole
+// listPaths answers one page of paths. It makes one paged store read; the
 // analysis is read in addition only when the page is empty, because a failed
 // analysis has no paths and every endpoint named in the filter is an end of a
 // returned path.
