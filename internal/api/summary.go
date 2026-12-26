@@ -8,11 +8,10 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// Summarize returns a's getAnalysis body, its paths counted per group pair.
-// Every list in the result is non-nil and Edges are sorted by source group,
-// then destination group (see AnalysisSummary.Edges). Cost: O(endpoints +
-// paths + edges·log edges).
-func Summarize(a model.Analysis) AnalysisSummary {
+// Summarize returns a's getAnalysis body with edges as its Edges, as
+// EdgeCounter.Edges returns them. It reads nothing from a.Paths. Every list in
+// the result is non-nil.
+func Summarize(a model.Analysis, edges []Edge) AnalysisSummary {
 	return AnalysisSummary{
 		ID:               a.ID,
 		Kind:             a.Kind,
@@ -29,7 +28,7 @@ func Summarize(a model.Analysis) AnalysisSummary {
 		Limits:           a.Limits,
 		Unexamined:       nonNil(a.Unexamined),
 		Endpoints:        nonNil(a.Endpoints),
-		Edges:            countEdges(a),
+		Edges:            nonNil(edges),
 		Findings:         nonNil(a.Findings),
 		Problems:         nonNil(a.Problems),
 	}
@@ -44,44 +43,62 @@ func nonNil[S ~[]E, E any](s S) S {
 
 type edgeKey struct{ source, destination EdgeGroup }
 
-// countEdges counts a's paths per (source group, destination group).
-func countEdges(a model.Analysis) []Edge {
-	namespaces := make(map[model.EndpointKey]string, len(a.Endpoints))
-	for _, e := range a.Endpoints {
+// EdgeCounter counts paths per (source group, destination group), so that they
+// can be counted in parts without being held together.
+type EdgeCounter struct {
+	// namespaces holds the group of the endpoints that are in one.
+	namespaces map[model.EndpointKey]string
+	counts     map[edgeKey]*VerdictCounts
+}
+
+// NewEdgeCounter returns a counter that groups ends by endpoints: a workload
+// by its namespace, every other end by its own key.
+func NewEdgeCounter(endpoints []model.Endpoint) *EdgeCounter {
+	namespaces := make(map[model.EndpointKey]string, len(endpoints))
+	for _, e := range endpoints {
 		if e.Kind == model.EndpointKindWorkload && e.Namespace != "" {
 			namespaces[e.Key] = e.Namespace
 		}
 	}
-	groupOf := func(k model.EndpointKey) EdgeGroup {
-		if ns, ok := namespaces[k]; ok {
-			return EdgeGroup{Namespace: ns}
-		}
-		return EdgeGroup{Endpoint: k}
-	}
+	return &EdgeCounter{namespaces: namespaces, counts: map[edgeKey]*VerdictCounts{}}
+}
 
-	counts := map[edgeKey]*VerdictCounts{}
-	for _, p := range a.Paths {
-		key := edgeKey{groupOf(p.Key.Source), groupOf(p.Key.Destination)}
-		c := counts[key]
-		if c == nil {
-			c = &VerdictCounts{}
-			counts[key] = c
+// Add counts paths. It may be called any number of times, with paths in any
+// grouping and order; it keeps none of them.
+func (c *EdgeCounter) Add(paths []model.Path) {
+	for _, p := range paths {
+		key := edgeKey{c.groupOf(p.Key.Source), c.groupOf(p.Key.Destination)}
+		v := c.counts[key]
+		if v == nil {
+			v = &VerdictCounts{}
+			c.counts[key] = v
 		}
 		switch p.Verdict {
 		case model.Allow:
-			c.Allow++
+			v.Allow++
 		case model.Deny:
-			c.Deny++
+			v.Deny++
 		case model.PlacementDependent:
-			c.Placement++
+			v.Placement++
 		default:
-			c.Unknown++
+			v.Unknown++
 		}
 	}
+}
 
-	edges := make([]Edge, 0, len(counts))
-	for _, k := range slices.SortedFunc(maps.Keys(counts), compareEdgeKeys) {
-		edges = append(edges, Edge{Source: k.source, Destination: k.destination, Verdicts: *counts[k]})
+func (c *EdgeCounter) groupOf(k model.EndpointKey) EdgeGroup {
+	if ns, ok := c.namespaces[k]; ok {
+		return EdgeGroup{Namespace: ns}
+	}
+	return EdgeGroup{Endpoint: k}
+}
+
+// Edges returns the counts so far, sorted as AnalysisSummary.Edges documents;
+// never nil.
+func (c *EdgeCounter) Edges() []Edge {
+	edges := make([]Edge, 0, len(c.counts))
+	for _, k := range slices.SortedFunc(maps.Keys(c.counts), compareEdgeKeys) {
+		edges = append(edges, Edge{Source: k.source, Destination: k.destination, Verdicts: *c.counts[k]})
 	}
 	return edges
 }

@@ -101,7 +101,7 @@ func TestListPathsDirectionalFiltersReachTheStore(t *testing.T) {
 // namespace-to-namespace edge of the summary and compares verdict counts.
 func TestListPathsMatchesSummaryEdges(t *testing.T) {
 	s := newHandlerSetup(t, handlerLister{})
-	sum := api.Summarize(storetest.Lab())
+	sum := summarizeWhole(storetest.Lab())
 	seen := 0
 	for _, e := range sum.Edges {
 		if e.Source.Namespace == "" || e.Destination.Namespace == "" {

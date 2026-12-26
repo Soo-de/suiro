@@ -24,5 +24,7 @@ func (h *handler) getAnalysis(w http.ResponseWriter, r *http.Request) {
 		h.readFailed(w, r, op, err)
 		return
 	}
-	h.writeJSON(w, op, http.StatusOK, Summarize(a))
+	edges := NewEdgeCounter(a.Endpoints)
+	edges.Add(a.Paths)
+	h.writeJSON(w, op, http.StatusOK, Summarize(a, edges.Edges()))
 }
