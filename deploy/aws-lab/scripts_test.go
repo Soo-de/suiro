@@ -2,7 +2,9 @@ package awslab
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -488,5 +490,154 @@ func TestLabTemplateLeavesNothingBehind(t *testing.T) {
 	}
 	if !slices.Equal(databases, []string{"Database"}) {
 		t.Errorf("database instances: %v", databases)
+	}
+}
+
+// fakeKubectl has a client, a restricted source and two servers; the ports answer in different ways.
+const fakeKubectl = `#!/usr/bin/env bash
+case "$*" in
+*"get deployments,daemonsets"*) echo daemonset.apps/client ;;
+*"get nodes"*) printf 'node-1\tapp\nnode-2\tdata\nnode-3\tapp\n' ;;
+*" wait "*) [ -z "${FAKE_NOT_READY:-}" ] || exit 1 ;;
+*"get pods"*conditions*) printf 'client-x\tTrue\nstandalone-b\tFalse\nserver-app-q\t\n' ;;
+*"get pods"*)
+	if [ -n "${FAKE_PODS:-}" ]; then
+		printf '%b' "$FAKE_PODS"
+		exit 0
+	fi
+	printf 'client\tclient-x\t10.42.1.5\tnode-1\nbehind-service\tbehind-y\t10.42.2.9\tnode-2\n'
+	printf 'egress-service-port\tegress-z\t10.42.3.7\tnode-1\n'
+	;;
+*"get service"*) echo 172.20.0.9 ;;
+*" exec "*:8080*) ;;
+*" exec "*:9090*) echo TIMEOUT >&2; exit 1 ;;
+*" exec "*:7070*) echo REFUSED >&2; exit 1 ;;
+*" exec "*) printf 'DNS: "no such host"\ncommand terminated\\\n' >&2; exit 1 ;;
+esac
+`
+
+func TestProbeWritesOneMeasurementPerLine(t *testing.T) {
+	l := newLab(t)
+	l.tool("kubectl", fakeKubectl)
+	l.tool("sleep", "#!/usr/bin/env bash\necho \"sleep $*\" >>\"$FAKE_LOG\"\n")
+	dir := filepath.Join(l.home, "probe")
+	out, code := l.run("", "probe.sh", dir)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "probe.jsonl")) //nolint:gosec // written by the script under test
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int][]string{}
+	for _, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+		var m struct {
+			Round, Port                                                               int
+			Source, SourceGroup, Destination, DestinationIP, DestinationGroup, Result string
+			Raw, Time                                                                 string
+		}
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Fatalf("%v: %s", err, line)
+		}
+		if m.SourceGroup != "app" || m.Time == "" {
+			t.Errorf("source group or time: %s", line)
+		}
+		if m.Result == "other" && !strings.Contains(m.Raw, `"no such host"`) {
+			t.Errorf("raw text lost: %s", line)
+		}
+		got[m.Round] = append(got[m.Round], fmt.Sprintf("%s>%s %s %s:%d %s",
+			m.Source, m.Destination, m.DestinationGroup, m.DestinationIP, m.Port, m.Result))
+	}
+	want := []string{
+		"client>behind-service data 10.42.2.9:8080 open",
+		"client>behind-service data 10.42.2.9:9090 timeout",
+		"client>behind-service data 10.42.2.9:7070 refused",
+		"client>behind-service-service  172.20.0.9:80 other",
+		"client>database  database.example.internal:5432 other",
+		"client>internet  1.1.1.1:443 other",
+		"egress-service-port>behind-service data 10.42.2.9:8080 open",
+		"egress-service-port>behind-service-service  172.20.0.9:80 other",
+	}
+	for round := 1; round <= 2; round++ {
+		if !slices.Equal(got[round], want) {
+			t.Errorf("round %d:\n%s\nwant:\n%s", round, strings.Join(got[round], "\n"), strings.Join(want, "\n"))
+		}
+	}
+	if len(got) != 2 {
+		t.Errorf("%d rounds, want 2", len(got))
+	}
+	if !slices.Contains(l.calls(), "sleep 30") {
+		t.Errorf("no pause between the rounds: %v", l.calls())
+	}
+	// The one application source is at 10.42.1.5; the pod in 10.42.3.0/24 does not reach for the database.
+	_, missing, _ := strings.Cut(out, "Planned placements that did not occur:")
+	for text, listed := range map[string]bool{
+		"application pod with an address in 10.42.1.0/24": false,
+		"application pod with an address in 10.42.3.0/24": true,
+		"application pod in zone b":                       true,
+		"hostNetwork pod":                                 true,
+	} {
+		if strings.Contains(missing, text) != listed {
+			t.Errorf("%q listed as missing: want %v:\n%s", text, listed, out)
+		}
+	}
+}
+
+func TestProbeCountsOnlyApplicationNodesAsPlacements(t *testing.T) {
+	const host = `host-network\th\t10.42.1.4\tnode-1\n`
+	cases := []struct {
+		name, pods string
+		missing    []string
+	}{
+		{
+			name: "only the data node has the third subnet and zone b",
+			pods: host + `client\ta\t10.42.1.5\tnode-1\nclient\tb\t10.42.3.5\tnode-2\nclient\tc\t10.42.2.5\tnode-2\n`,
+			missing: []string{
+				"application pod with an address in 10.42.3.0/24",
+				"application pod in zone b",
+			},
+		},
+		{
+			name: "all on application nodes",
+			pods: host + `client\ta\t10.42.1.5\tnode-1\nstandalone-a\tb\t10.42.3.5\tnode-1\nclient\tc\t10.42.2.5\tnode-3\n`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := newLab(t, "FAKE_PODS="+c.pods)
+			l.tool("kubectl", fakeKubectl)
+			l.tool("sleep", "#!/usr/bin/env bash\n")
+			out, code := l.run("", "probe.sh", filepath.Join(l.home, "probe"))
+			if code != 0 {
+				t.Fatalf("exit %d:\n%s", code, out)
+			}
+			_, listed, some := strings.Cut(out, "Planned placements that did not occur:\n")
+			if all := strings.Contains(out, "All planned placements occurred."); all != (c.missing == nil) || some == all {
+				t.Fatalf("summary:\n%s", out)
+			}
+			var got []string
+			for _, line := range strings.Split(strings.TrimSpace(listed), "\n") {
+				if line != "" {
+					got = append(got, strings.TrimSpace(line))
+				}
+			}
+			if !slices.Equal(got, c.missing) {
+				t.Errorf("missing %q, want %q", got, c.missing)
+			}
+		})
+	}
+}
+
+func TestProbeNamesThePodsThatAreNotReady(t *testing.T) {
+	l := newLab(t, "FAKE_NOT_READY=1")
+	l.tool("kubectl", fakeKubectl)
+	out, code := l.run("", "probe.sh", filepath.Join(l.home, "probe"))
+	if code == 0 {
+		t.Fatalf("exit 0:\n%s", out)
+	}
+	for _, want := range []string{"pods not ready: standalone-b server-app-q\n", "kubectl delete namespace suiro-lab-probe"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
 	}
 }

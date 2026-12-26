@@ -1,0 +1,15 @@
+# The probe workloads. probe.sh applies them and measures who reaches whom.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: suiro-lab-probe
+
+resources:
+  - namespace.yaml
+  - workloads.yaml
+  - networkpolicies.yaml
+
+images:
+  - name: agnhost
+    newName: registry.k8s.io/e2e-test-images/agnhost
+    digest: sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85

@@ -1,0 +1,353 @@
+# One per node, so that every placement of a client is measured. With server-app it also covers the
+# same-node case on every application node.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: client
+spec:
+  selector:
+    matchLabels: {workload: client}
+  template:
+    metadata:
+      labels: {workload: client}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [pause]
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+---
+# One per application node, which puts a server in both zones.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: server-app
+spec:
+  selector:
+    matchLabels: {workload: server-app}
+  template:
+    metadata:
+      labels: {workload: server-app}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {group: app}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [porter]
+          env:
+            - {name: SERVE_PORT_8080, value: ok}
+            - {name: SERVE_PORT_9090, value: ok}
+            - {name: SERVE_PORT_7070, value: ok}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server-data
+spec:
+  selector:
+    matchLabels: {workload: server-data}
+  template:
+    metadata:
+      labels: {workload: server-data}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {group: data}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [porter]
+          env:
+            - {name: SERVE_PORT_8080, value: ok}
+            - {name: SERVE_PORT_9090, value: ok}
+            - {name: SERVE_PORT_7070, value: ok}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: restricted
+spec:
+  selector:
+    matchLabels: {workload: restricted}
+  template:
+    metadata:
+      labels: {workload: restricted}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {group: app}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [porter]
+          env:
+            - {name: SERVE_PORT_8080, value: ok}
+            - {name: SERVE_PORT_9090, value: ok}
+            - {name: SERVE_PORT_7070, value: ok}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: behind-service
+spec:
+  selector:
+    matchLabels: {workload: behind-service}
+  template:
+    metadata:
+      labels: {workload: behind-service}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {group: app}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [porter]
+          env:
+            - {name: SERVE_PORT_8080, value: ok}
+            - {name: SERVE_PORT_9090, value: ok}
+            - {name: SERVE_PORT_7070, value: ok}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: behind-service
+spec:
+  selector: {workload: behind-service}
+  ports:
+    - {port: 80, targetPort: 8080}
+---
+# The two sources of behind-service whose egress is restricted to one port each.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egress-container-port
+spec:
+  selector:
+    matchLabels: {workload: egress-container-port}
+  template:
+    metadata:
+      labels: {workload: egress-container-port}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {group: app}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [pause]
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egress-service-port
+spec:
+  selector:
+    matchLabels: {workload: egress-service-port}
+  template:
+    metadata:
+      labels: {workload: egress-service-port}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {group: app}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [pause]
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+---
+# Two pods without a controller. The VPC CNI treats names that agree up to the last hyphen as one
+# workload, so on one node a policy for the first may also reach the second.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: standalone-a
+  labels: {workload: standalone-a}
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  nodeSelector: {group: app}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: agnhost
+      image: agnhost
+      args: [porter]
+      env:
+        - {name: SERVE_PORT_8080, value: ok}
+        - {name: SERVE_PORT_9090, value: ok}
+        - {name: SERVE_PORT_7070, value: ok}
+      readinessProbe:
+        tcpSocket: {port: 8080}
+      resources:
+        requests: {cpu: 5m, memory: 16Mi}
+        limits: {memory: 64Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+        readOnlyRootFilesystem: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: standalone-b
+  labels: {workload: standalone-b}
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels: {workload: standalone-a}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: agnhost
+      image: agnhost
+      args: [porter]
+      env:
+        - {name: SERVE_PORT_8080, value: ok}
+        - {name: SERVE_PORT_9090, value: ok}
+        - {name: SERVE_PORT_7070, value: ok}
+      readinessProbe:
+        tcpSocket: {port: 8080}
+      resources:
+        requests: {cpu: 5m, memory: 16Mi}
+        limits: {memory: 64Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+        readOnlyRootFilesystem: true
+---
+# On the node's own address, so the one in zone a always sends from 10.42.1.0/24.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: host-network
+spec:
+  selector:
+    matchLabels: {workload: host-network}
+  template:
+    metadata:
+      labels: {workload: host-network}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector: {group: app}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agnhost
+          image: agnhost
+          args: [porter]
+          env:
+            - {name: SERVE_PORT_8080, value: ok}
+            - {name: SERVE_PORT_9090, value: ok}
+            - {name: SERVE_PORT_7070, value: ok}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
