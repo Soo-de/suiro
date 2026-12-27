@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+
+	"github.com/Soo-de/suiro/internal/store"
 )
 
 // Codes of Error.Code written by the handlers.
@@ -18,6 +20,7 @@ const (
 	codeAnalysisFailed      = "analysis-failed"
 	codeEndpointNotFound    = "endpoint-not-found"
 	codePathNotFound        = "path-not-found"
+	codeMapExpired          = "map-expired"
 	codeExplainGone         = "explain-unavailable"
 	codeExplainTimeout      = "explain-timeout"
 	codeRouteNotFound       = "route-not-found"
@@ -70,6 +73,17 @@ func (h *handler) readFailed(w http.ResponseWriter, r *http.Request, op string, 
 		return
 	}
 	h.internalError(w, op, err)
+}
+
+// analysisReadFailed is readFailed for a read of one analysis, where an expired
+// map is an expected answer: 410, not logged.
+func (h *handler) analysisReadFailed(w http.ResponseWriter, r *http.Request, op string, err error) {
+	if errors.Is(err, store.ErrMapExpired) {
+		h.writeProblem(w, http.StatusGone, codeMapExpired,
+			"The full map of this analysis was removed because of its age. Its summary is still in the list of analyses.")
+		return
+	}
+	h.readFailed(w, r, op, err)
 }
 
 // internalError logs err and answers a 500 that does not reveal it.

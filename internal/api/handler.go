@@ -16,9 +16,10 @@ import (
 
 // AnalysisReader reads stored analyses. Analysis and Paths return an error
 // wrapping store.ErrNotFound for an unknown id, which the handlers answer
-// with 404; any other error is a 500, except a cancellation of the request's
-// own context, which is answered with nothing. Analyses never returns
-// store.ErrNotFound: nothing to list is an empty page.
+// with 404, and one wrapping store.ErrMapExpired for a map removed because of
+// its age, answered with 410; any other error is a 500, except a cancellation
+// of the request's own context, which is answered with nothing. Analyses
+// returns neither: nothing to list is an empty page.
 type AnalysisReader interface {
 	Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error)
 	Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error)

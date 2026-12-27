@@ -192,6 +192,8 @@ paths:
               examples:
                 analysisNotFound:
                   $ref: "#/components/examples/AnalysisNotFound"
+        "410":
+          $ref: "#/components/responses/MapExpired"
         "500":
           $ref: "#/components/responses/InternalError"
   /api/v1/analyses/{id}/paths:
@@ -321,6 +323,8 @@ paths:
                   $ref: "#/components/examples/EndpointNotFound"
         "409":
           $ref: "#/components/responses/AnalysisFailed"
+        "410":
+          $ref: "#/components/responses/MapExpired"
         "500":
           $ref: "#/components/responses/InternalError"
   /api/v1/analyses/{id}/paths/detail:
@@ -393,7 +397,8 @@ paths:
           description: >-
             `explain-unavailable`: the detail can no longer be computed, because
             the reads behind the analysis were deleted or it was made by another
-            version.
+            version. `map-expired`: the full map of the analysis was removed
+            because of its age.
           content:
             application/problem+json:
               schema:
@@ -401,6 +406,8 @@ paths:
               examples:
                 explainUnavailable:
                   $ref: "#/components/examples/ExplainUnavailable"
+                mapExpired:
+                  $ref: "#/components/examples/MapExpired"
         "500":
           $ref: "#/components/responses/InternalError"
         "503":
@@ -451,6 +458,17 @@ components:
           examples:
             analysisFailed:
               $ref: "#/components/examples/FailedAnalysisHasNoPaths"
+    MapExpired:
+      description: >-
+        `map-expired`: the full map of the analysis was removed because of its
+        age; the list of analyses still has its summary.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            mapExpired:
+              $ref: "#/components/examples/MapExpired"
     InternalError:
       description: "`internal-error`: unexpected failure."
       content:
@@ -780,7 +798,7 @@ components:
           description: >-
             Stable code for programs. Known values: invalid-parameter,
             scope-required, analysis-not-found, endpoint-not-found,
-            path-not-found, analysis-failed, explain-unavailable,
+            path-not-found, analysis-failed, map-expired, explain-unavailable,
             explain-timeout, environment-not-found, route-not-found,
             method-not-allowed, internal-error.
 
@@ -2136,6 +2154,15 @@ components:
           "status": 410,
           "detail": "The detail of analysis 42 can no longer be computed.",
           "code": "explain-unavailable"
+        }
+    MapExpired:
+      value:
+        {
+          "type": "about:blank",
+          "title": "Gone",
+          "status": 410,
+          "detail": "The full map of this analysis was removed because of its age. Its summary is still in the list of analyses.",
+          "code": "map-expired"
         }
     ExplainTimeout:
       value:
