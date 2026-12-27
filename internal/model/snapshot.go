@@ -24,8 +24,9 @@ type Digest string
 // Snapshot is one complete read of a ReadKey as a collector publishes it.
 //
 // Only complete reads become snapshots. A read that fails part way
-// (throttling, network) is not published; the previous snapshot stays and
-// the source reports SourceReadError. A read that completes but finds the
+// (throttling, network) is not published; the previous snapshot stays. The
+// source reports SourceReadError, for git-collector perhaps only after more
+// failures (see SourceConnected). A read that completes but finds the
 // content unusable (a render error, an unmergeable pull request, a missing
 // path) is published with no Objects and an input-level Problem, because
 // that is the true state of the revision and must not look clean.
