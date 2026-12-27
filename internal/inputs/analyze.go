@@ -11,16 +11,27 @@ import (
 	"github.com/Soo-de/suiro/internal/pathset"
 )
 
-// analyze runs the analyzer on b under the Service's one slot and the
-// analysis deadline. It returns ctx.Err() when ctx ends while waiting for the
-// slot; the deadline starts only once the slot is taken.
-func (s *Service) analyze(ctx context.Context, b model.Bundle) (model.Analysis, error) {
+// takeSlot waits for a slot, in the order of asking: the runtime queues the
+// senders of a full channel. It reports false, holding none, once ctx is done or
+// stopping returns an error; after true the caller frees it with <-s.slot.
+func (s *Service) takeSlot(ctx context.Context, stopping func() error) bool {
 	select {
 	case s.slot <- struct{}{}:
 	case <-ctx.Done():
-		return model.Analysis{}, ctx.Err()
+		return false
 	}
-	defer func() { <-s.slot }()
+	// Both cases may have been ready at once. A stop also cancels the workers
+	// one by one, so another's slot can come free before ctx is done.
+	if ctx.Err() != nil || stopping() != nil {
+		<-s.slot
+		return false
+	}
+	return true
+}
+
+// analyze runs the analyzer on b under the analysis deadline. The caller holds
+// a slot.
+func (s *Service) analyze(ctx context.Context, b model.Bundle) (model.Analysis, error) {
 	actx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	return s.analyzer.Analyze(actx, b)

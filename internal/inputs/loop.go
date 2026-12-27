@@ -22,6 +22,9 @@ type worker struct {
 	sig    chan struct{} // cap 1; the environment's View may have changed
 	cancel context.CancelFunc
 	done   chan struct{} // closed when the goroutine has returned
+	// stopping is Err of the context all workers derive from, which is set
+	// before any of theirs.
+	stopping func() error
 }
 
 // signal tells the worker that its environment changed, without blocking.
