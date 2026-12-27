@@ -45,16 +45,15 @@ func packetsAnswer(t *testing.T, s store.AnalysisStore, id model.AnalysisID) str
 
 func TestPacketsReturnedValuesAreTheCallers(t *testing.T) {
 	s := memory.New(time.Now)
-	a := packetsLab()
-	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
+	saved := packetsLab().ToModel(t)
+	id, err := s.SaveAnalysis(t.Context(), saved)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := packetsAnswer(t, s, id)
 
 	// The saved value, then what each read returned.
-	a.Paths[5].Reasons[0] = model.ReasonAnalysisTimeout
-	a.Changes[0].After = model.Deny
+	storetest.ScribbleSet(saved.Paths)
 	page, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{})
 	if err != nil {
 		t.Fatal(err)
@@ -69,11 +68,7 @@ func TestPacketsReturnedValuesAreTheCallers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clear(set.Dictionary)
-	for _, p := range set.Packets {
-		clear(p.Data)
-	}
-	clear(set.Packets)
+	storetest.ScribbleSet(set)
 
 	if got := packetsAnswer(t, s, id); got != want {
 		t.Errorf("a later read changed:\ngot  %s\nwant %s", got, want)

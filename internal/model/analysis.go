@@ -88,13 +88,13 @@ type Bundle struct {
 	// Rules are the forbidden paths and hygiene checks in force.
 	Rules RuleSet `json:"rules"`
 	// Before is the before side: for a pull request the baseline in force,
-	// for a baseline the previous one; nil on first install, when Changes is
-	// empty and every finding that is not satisfied is New. Before is never
+	// for a baseline the previous one; nil on first install, when there are no
+	// changes and every finding that is not satisfied is New. Before is never
 	// compared when it was made with another SchemaVersion or
 	// AlgorithmVersion or, for a pull request, rests on another aws read than
 	// Snapshots holds: inputs first analyzes that baseline again, with this
 	// build and the Bundle's aws read, and when it cannot it raises
-	// ReasonBeforeOutdated, on which core leaves Changes empty and marks New,
+	// ReasonBeforeOutdated, on which core gives no changes and marks New,
 	// as with no before side, every finding that is not satisfied. Core
 	// re-checks the current Rules against Before (see Finding.New). Like
 	// every stored analysis it holds path summaries and the endpoints
@@ -102,16 +102,17 @@ type Bundle struct {
 	// read. Core errors on a compared Before that has no ID, another
 	// SchemaVersion or AlgorithmVersion, a status other than done or partial,
 	// paths of a pair that do not partition both protocols' ports or disagree
-	// on SameNode, or that fails Analysis.Validate: inputs marks such a
-	// Before outdated instead.
-	Before *Analysis `json:"before,omitempty"`
+	// on SameNode, or that fails pathset.Validate, as one whose Paths were not
+	// read does: inputs marks such a Before outdated instead. It is no part of
+	// the Bundle's JSON.
+	Before *Analysis `json:"-"`
 	// Fingerprint identifies what the Bundle yields: ComputeFingerprint of
 	// the Bundle under the analyzer's Limits. inputs skips the analysis when
 	// the latest analysis of the same baseline or pull request has this
 	// fingerprint and a finished status (see package inputs). Two Bundles
 	// with the same fingerprint give the same endpoints, paths and findings,
-	// and for a pull request the same Changes too; a baseline's Base,
-	// Changes and the New mark of its findings follow its own Before. Kind,
+	// and for a pull request the same changes too; a baseline's Base,
+	// changes and the New mark of its findings follow its own Before. Kind,
 	// Environment and the pull request's identity are part of it, so a
 	// baseline never shares a fingerprint with a pull request analysis, nor
 	// one pull request with another, however alike their inputs; so are
@@ -161,8 +162,8 @@ type SnapshotRef struct {
 type Analysis struct {
 	ID AnalysisID `json:"id,omitempty"`
 	// Base is Before's ID when Before is compared; 0 when there was no
-	// before side or it was outdated (ReasonBeforeOutdated), and Changes is
-	// then empty.
+	// before side or it was outdated (ReasonBeforeOutdated), and Paths then
+	// holds no changes.
 	Base        AnalysisID     `json:"base,omitempty"`
 	Kind        AnalysisKind   `json:"kind"`
 	Environment string         `json:"environment"`
@@ -183,6 +184,12 @@ type Analysis struct {
 	// source of each value.
 	Profile   ClusterProfile `json:"profile"`
 	Endpoints []Endpoint     `json:"endpoints"`
+	// Paths are the paths, with the changes from the before side beside them,
+	// packed (see package pathset). The zero PathSet means they were not read,
+	// as in what a store's reads return, never that there are none: a set
+	// without rows still has its Format and Dictionary. They are no part of the
+	// JSON.
+	//
 	// Paths are computed for every ordered pair of two different endpoints
 	// with at least one workload end, except from a link-local network, and
 	// from the internet and external private networks to AWS resources,
@@ -192,8 +199,7 @@ type Analysis struct {
 	// from a link-local network, or from an endpoint to itself.
 	// Expectations leave those pairs out (see ExpectationStatus), and
 	// Unexamined lists them (UnexaminedPairs).
-	Paths      []Path       `json:"paths"`
-	Changes    []Change     `json:"changes,omitempty"`
+	Paths      PathSet      `json:"-"`
 	Findings   []Finding    `json:"findings,omitempty"`
 	Problems   []Problem    `json:"problems,omitempty"`
 	Unexamined []Unexamined `json:"unexamined"`
@@ -202,13 +208,15 @@ type Analysis struct {
 	Limits Limits `json:"limits"`
 }
 
-// PathSet is the packed form of one analysis's paths and changes, which stores
-// keep and hand over. Only package pathset writes and reads its bytes.
+// PathSet is the packed form of one analysis's paths and changes. Only package
+// pathset writes and reads its bytes. The zero PathSet holds no analysis and
+// cannot be read.
 type PathSet struct {
 	// Format numbers the byte layout of Dictionary and Packets.
 	Format     int
 	Dictionary []byte
-	// Packets holds one packet for every source that has a path or a change.
+	// Packets holds one packet for every source that has a path or a change, in
+	// strictly ascending source order.
 	Packets []PathPacket
 }
 
@@ -257,11 +265,10 @@ type Limits struct {
 	Evaluations int `json:"evaluations"`
 }
 
-// Validate reports the first broken invariant of a, or nil: every path's
-// Outcomes is empty or has one letter per class pair of the path, not all
-// the same, and agrees with its Verdict and Reasons as Verdict defines,
-// and every list is in canonical order with no two entries tied, identical
-// problems aside (see the package comment).
+// Validate reports the first broken invariant of everything in a but its paths
+// and changes, or nil: every list is in canonical order with no two entries
+// tied, identical problems aside (see the package comment). It does not look at
+// Paths, not even whether they were read; pathset.Validate checks them too.
 func (a Analysis) Validate() error {
 	return within(checkAnalysis(a), "model: analysis")
 }

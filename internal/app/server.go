@@ -15,6 +15,7 @@ import (
 	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/core"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 )
@@ -97,7 +98,7 @@ func (s *bundleSet) load(ctx context.Context, fsys fs.FS, name string, analyses 
 	if err != nil {
 		return err
 	}
-	read, err := readBundle(bytes.NewReader(data))
+	read, hadBefore, err := readBundle(bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -105,7 +106,7 @@ func (s *bundleSet) load(ctx context.Context, fsys fs.FS, name string, analyses 
 	if err != nil {
 		return err
 	}
-	if read.Before != nil {
+	if hadBefore {
 		log.WarnContext(ctx, "bundle mode ignores the before side", "file", name)
 	}
 	result, err := s.analyzer.Analyze(ctx, b)
@@ -113,6 +114,10 @@ func (s *bundleSet) load(ctx context.Context, fsys fs.FS, name string, analyses 
 		return err
 	}
 	id, err := analyses.SaveAnalysis(ctx, result)
+	if err != nil {
+		return err
+	}
+	rows, err := pathset.Open(result.Paths.Format, result.Paths.Dictionary)
 	if err != nil {
 		return err
 	}
@@ -128,7 +133,7 @@ func (s *bundleSet) load(ctx context.Context, fsys fs.FS, name string, analyses 
 	s.baselines[saved.Environment] = refs
 	s.sources[saved.Environment] = bundleSources(b)
 	log.InfoContext(ctx, "analyzed bundle", "file", name, "analysis", id, "environment", saved.Environment,
-		"kind", saved.Kind, "status", saved.Status, "paths", len(result.Paths))
+		"kind", saved.Kind, "status", saved.Status, "paths", rows.Totals().Paths)
 	return nil
 }
 

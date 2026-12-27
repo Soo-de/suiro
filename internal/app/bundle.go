@@ -36,25 +36,30 @@ func localAnalyzer() (core.Analyzer, error) {
 // ordering rule of model.Bundle or model.Snapshot, carries another contract
 // version or a wrong digest, or lacks a snapshot for a source without an
 // input-level problem naming it. What core refuses itself is left to core.
-func readBundle(r io.Reader) (model.Bundle, error) {
+// hadBefore reports whether the file holds a before side, which must have known
+// fields only as well and is left out of the bundle.
+func readBundle(r io.Reader) (b model.Bundle, hadBefore bool, err error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
-		return model.Bundle{}, err
+		return model.Bundle{}, false, err
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	var b model.Bundle
-	if err := d.Decode(&b); err != nil {
-		return model.Bundle{}, fmt.Errorf("not a bundle: %w", err)
+	var file struct {
+		model.Bundle
+		Before *analysisDocument `json:"before"`
+	}
+	if err := d.Decode(&file); err != nil {
+		return model.Bundle{}, false, fmt.Errorf("not a bundle: %w", err)
 	}
 	var rest json.RawMessage
 	if err := d.Decode(&rest); !errors.Is(err, io.EOF) {
-		return model.Bundle{}, errors.New("not a bundle: data follows the JSON value")
+		return model.Bundle{}, false, errors.New("not a bundle: data follows the JSON value")
 	}
-	if err := checkBundle(b); err != nil {
-		return model.Bundle{}, err
+	if err := checkBundle(file.Bundle); err != nil {
+		return model.Bundle{}, false, err
 	}
-	return b, nil
+	return file.Bundle, file.Before != nil, nil
 }
 
 // checkBundle returns the first rule of readBundle that b breaks.
@@ -142,14 +147,13 @@ func checkUnread(b model.Bundle, read map[model.SourceID]bool) error {
 var errNoEnvironment = errors.New("bundle has no environment")
 
 // serverBundle is b as bundle mode analyzes it under l, as environment: with
-// its profile and rules, without its before side, and with this build's tool
-// version and fingerprint. It errors on an empty environment.
+// its profile and rules, and with this build's tool version and fingerprint. It
+// errors on an empty environment.
 func serverBundle(b model.Bundle, environment string, l model.Limits) (model.Bundle, error) {
 	if environment == "" {
 		return model.Bundle{}, errNoEnvironment
 	}
 	b.Environment = environment
-	b.Before = nil
 	b.ToolVersion = version.Version
 	var err error
 	if b.Fingerprint, err = model.ComputeFingerprint(b, l); err != nil {
@@ -158,24 +162,22 @@ func serverBundle(b model.Bundle, environment string, l model.Limits) (model.Bun
 	return b, nil
 }
 
-// localBundle is b as local mode analyzes it under l: without rules and
-// before side, with profile in place of b's (none when nil), and with this
-// build's tool version and fingerprint. ignored reports whether b carried a
-// profile, rules or a before side.
+// localBundle is b as local mode analyzes it under l: without rules, with
+// profile in place of b's (none when nil), and with this build's tool version
+// and fingerprint. ignored reports whether b carried a profile or rules.
 func localBundle(b model.Bundle, l model.Limits, profile *model.ClusterProfile) (local model.Bundle, ignored bool, err error) {
 	carried, err := json.Marshal(b.Profile)
 	if err != nil {
 		return model.Bundle{}, false, err
 	}
 	ignored = string(carried) != "{}" || b.Rules.Version != 0 ||
-		len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0 || b.Before != nil
+		len(b.Rules.Forbidden)+len(b.Rules.Hygiene) > 0
 	local = b
 	local.Profile = model.ClusterProfile{}
 	if profile != nil {
 		local.Profile = *profile
 	}
 	local.Rules = model.RuleSet{}
-	local.Before = nil
 	local.ToolVersion = version.Version
 	local.Fingerprint, err = model.ComputeFingerprint(local, l)
 	if err != nil {

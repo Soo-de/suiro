@@ -185,10 +185,6 @@ func TestServiceBeforePathReadErrorPostponesTheRun(t *testing.T) {
 	}{
 		{"store failure", fail(boom), boom},
 		{"not found", fail(store.ErrNotFound), store.ErrNotFound},
-		{"a packet missing", func(s model.PathSet) (model.PathSet, error) {
-			s.Packets = s.Packets[1:]
-			return s, nil
-		}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,6 +216,30 @@ func TestServiceBeforePathReadErrorPostponesTheRun(t *testing.T) {
 			r.wantWhole(t, r.lr.an.calls()[1])
 		})
 	}
+}
+
+// A previous result whose rows cannot all be read is not compared with: its inputs
+// are analyzed again, and that result, whole, is the before side.
+func TestServiceUnreadableBeforeIsAnalyzedAgain(t *testing.T) {
+	r := testBeforeFirst(t)
+	r.pages.arm(1, func(s model.PathSet) (model.PathSet, error) {
+		s.Packets = s.Packets[1:]
+		return s, nil
+	})
+	r.change(t)
+	r.lr.untilAnalysis(t)
+	again := r.lr.awaitSave(t)
+	r.lr.an.awaitCall(t)
+	next := r.lr.awaitSave(t)
+	if again.err != nil || next.err != nil {
+		t.Fatalf("save errors: %v, %v", again.err, next.err)
+	}
+	if again.analysis.Base != 0 || next.analysis.Base != again.id {
+		t.Errorf("Bases = %d, %d; want 0 and the re-analysis %d", again.analysis.Base, next.analysis.Base, again.id)
+	}
+	// The inputs are those of the first baseline, so the paths are too.
+	r.first.ID = again.id
+	r.wantWhole(t, r.lr.an.calls()[2])
 }
 
 // A baseline analyzed again for this build is compared with all its paths too.

@@ -68,16 +68,6 @@ func pairRun(paths []model.Path) (run, rest []model.Path) {
 	return paths[:n], paths[n:]
 }
 
-// sourceRun splits the leading run of paths of source, which may be empty,
-// off paths.
-func sourceRun(paths []model.Path, source model.EndpointKey) (run, rest []model.Path) {
-	n := 0
-	for n < len(paths) && paths[n].Key.Source == source {
-		n++
-	}
-	return paths[:n], paths[n:]
-}
-
 func classesByKey(endpoints []model.Endpoint) map[model.EndpointKey][]model.PlacementClass {
 	m := make(map[model.EndpointKey][]model.PlacementClass, len(endpoints))
 	for _, e := range endpoints {

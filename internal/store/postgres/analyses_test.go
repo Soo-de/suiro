@@ -392,29 +392,36 @@ func TestAnalysisKeepsNULCharacters(t *testing.T) {
 	check("LatestBaseline", latest)
 }
 
+// Paths that were not read are refused; an analysis without paths is saved, and its
+// reads still say "not read".
 func TestAnalysisNilAndEmptyPaths(t *testing.T) {
 	s, _ := testOpen(t)
-	for name, paths := range map[string][]model.Path{
-		"nil":   nil,
-		"empty": {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			a := storetest.Failed()
-			a.Environment, a.Paths = name, paths
-			id := testPGSave(t, s, a)
-			if got := testPGJSON(t, testPGRead(t, s, id).Paths); got != "null" {
-				t.Errorf("Analysis: paths = %s, want null", got)
-			}
-			latest, err := s.LatestBaselineAttempt(t.Context(), name)
-			if err != nil {
-				t.Fatalf("LatestBaselineAttempt: %v", err)
-			}
-			if got := testPGJSON(t, latest.Paths); got != "null" {
-				t.Errorf("LatestBaselineAttempt: paths = %s, want null", got)
-			}
-			testPGWantPage(t, s, id, store.PathFilter{}, store.Page{}, nil, false)
-		})
-	}
+	t.Run("nil", func(t *testing.T) {
+		a := storetest.Failed()
+		a.Environment, a.Paths = "nil", nil
+		if _, err := s.SaveAnalysis(t.Context(), a.ToModel(t)); err == nil {
+			t.Error("SaveAnalysis: no error")
+		}
+		if _, err := s.LatestBaselineAttempt(t.Context(), "nil"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("LatestBaselineAttempt after the refused save: %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("empty", func(t *testing.T) {
+		a := storetest.Failed()
+		a.Environment, a.Paths = "empty", []model.Path{}
+		id := testPGSave(t, s, a)
+		if got := testPGJSON(t, testutil.List(t, testPGRead(t, s, id)).Paths); got != "null" {
+			t.Errorf("Analysis: paths = %s, want null", got)
+		}
+		latest, err := s.LatestBaselineAttempt(t.Context(), "empty")
+		if err != nil {
+			t.Fatalf("LatestBaselineAttempt: %v", err)
+		}
+		if got := testPGJSON(t, testutil.List(t, latest).Paths); got != "null" {
+			t.Errorf("LatestBaselineAttempt: paths = %s, want null", got)
+		}
+		testPGWantPage(t, s, id, store.PathFilter{}, store.Page{}, nil, false)
+	})
 }
 
 // testPGWantRows checks how many rows each analysis table holds.

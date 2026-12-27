@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 )
 
 // compared returns b.Before when the analysis compares it, and nil when
@@ -26,30 +27,41 @@ func compared(b model.Bundle) *model.Analysis {
 // checkBefore errors when a cannot serve as the before side. The error is
 // plain on purpose: ErrVersion tells callers a Bundle's own versions are not
 // this build's, while a Before of another version is for inputs to mark
-// outdated. Cost O(endpoints + paths).
-func checkBefore(a *model.Analysis) error {
-	fail := func(format string, args ...any) error {
-		return fmt.Errorf("before side %d: %s", a.ID, fmt.Sprintf(format, args...))
+// outdated. It returns the opened dictionary of a's paths. Cost: unpacking every
+// row twice, O(endpoints + paths + changes).
+func checkBefore(a *model.Analysis) (*pathset.Dictionary, error) {
+	fail := func(format string, args ...any) (*pathset.Dictionary, error) {
+		return nil, fmt.Errorf("before side %d: %s", a.ID, fmt.Sprintf(format, args...))
 	}
 	switch {
 	case a.ID == 0:
-		return errors.New("before side has no ID")
+		return nil, errors.New("before side has no ID")
 	case a.SchemaVersion != model.SchemaVersion || a.AlgorithmVersion != model.AlgorithmVersion:
 		return fail("schema %d, algorithm %d", a.SchemaVersion, a.AlgorithmVersion)
 	case a.Status != model.AnalysisDone && a.Status != model.AnalysisPartial:
 		return fail("status %q", a.Status)
 	}
-	if err := a.Validate(); err != nil {
+	if err := pathset.Validate(*a); err != nil {
 		return fail("%v", err)
 	}
-	return checkPairs(a.Paths, fail)
+	d, err := pathset.Open(a.Paths.Format, a.Paths.Dictionary)
+	if err != nil {
+		return fail("%v", err)
+	}
+	err = d.Walk(a.Paths.Packets, func(_ model.EndpointKey, paths []model.Path, _ []model.Change) error {
+		return checkPairs(paths)
+	})
+	if err != nil {
+		return fail("%v", err)
+	}
+	return d, nil
 }
 
-// checkPairs errors unless the paths of every pair cover tcp and udp, each
-// 0-65535 in contiguous ranges, and no other protocol, and agree on
-// SameNode. Validate checks neither; the port cut relies on the first and
-// the class pair indexes, built once per pair, on the second.
-func checkPairs(paths []model.Path, fail func(string, ...any) error) error {
+// checkPairs errors unless the paths of every pair of one source cover tcp and
+// udp, each 0-65535 in contiguous ranges, and no other protocol, and agree on
+// SameNode. pathset.Validate checks neither; the port cut relies on the first
+// and the class pair indexes, built once per pair, on the second.
+func checkPairs(paths []model.Path) error {
 	protocols := [...]model.Protocol{model.ProtocolTCP, model.ProtocolUDP}
 	for i := 0; i < len(paths); {
 		k := paths[i].Key
@@ -58,11 +70,11 @@ func checkPairs(paths []model.Path, fail func(string, ...any) error) error {
 		j := i
 		for ; j < len(paths) && paths[j].Key.Source == k.Source && paths[j].Key.Destination == k.Destination; j++ {
 			if paths[j].SameNode != paths[i].SameNode {
-				return fail("paths of %s → %s disagree on SameNode", k.Source, k.Destination)
+				return fmt.Errorf("paths of %s → %s disagree on SameNode", k.Source, k.Destination)
 			}
 			r := paths[j].Key.Ports
 			if at >= len(protocols) || r.Protocol != protocols[at] || uint32(r.From) != next || r.To < r.From {
-				return fail("paths of %s → %s do not partition the ports", k.Source, k.Destination)
+				return fmt.Errorf("paths of %s → %s do not partition the ports", k.Source, k.Destination)
 			}
 			if r.To == lastPort {
 				at, next = at+1, 0
@@ -71,7 +83,7 @@ func checkPairs(paths []model.Path, fail func(string, ...any) error) error {
 			}
 		}
 		if at != len(protocols) {
-			return fail("paths of %s → %s do not partition the ports", k.Source, k.Destination)
+			return fmt.Errorf("paths of %s → %s do not partition the ports", k.Source, k.Destination)
 		}
 		i = j
 	}

@@ -84,7 +84,7 @@ func fingerprintBundle() model.Bundle {
 			Forbidden: []model.Expectation{{ID: "builtin.a", Kind: model.ExpectForbidden}},
 			Hygiene:   []model.HygieneRule{{ID: "h", Check: model.CheckHostNetworkPod}},
 		},
-		Before:           &model.Analysis{ID: 4, Fingerprint: sha("before"), ToolVersion: "v0.1.0", Paths: []model.Path{}},
+		Before:           &model.Analysis{ID: 4, Fingerprint: sha("before"), ToolVersion: "v0.1.0", Paths: model.PathSet{Format: 1, Dictionary: []byte("d")}},
 		Fingerprint:      sha("stale"),
 		ToolVersion:      "v0.2.0",
 		SchemaVersion:    model.SchemaVersion,
@@ -419,7 +419,7 @@ func TestComputeFingerprintLeavesOperands(t *testing.T) {
 		b.Profile.LinkLocalNetworks[0].Prefixes = nil
 		b.Profile.KeptTagKeys = nil
 		b.Rules.Forbidden, b.Rules.Hygiene = nil, nil
-		b.Before.Paths = nil
+		b.Before.Paths = model.PathSet{}
 		return b
 	}
 	tests := []struct {

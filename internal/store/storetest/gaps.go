@@ -60,9 +60,7 @@ func testCanceledInvalidSave(t *testing.T, open opener) {
 	s := open(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	a := Lab()
-	a.Paths[1], a.Paths[2] = a.Paths[2], a.Paths[1]
-	if _, err := s.SaveAnalysis(ctx, a.ToModel(t)); !errors.Is(err, context.Canceled) {
+	if _, err := s.SaveAnalysis(ctx, sourcesOutOfOrder().ToModel(t)); !errors.Is(err, context.Canceled) {
 		t.Errorf("SaveAnalysis: error = %v, want context.Canceled", err)
 	}
 	_, err := s.LatestBaseline(t.Context(), "lab")
@@ -86,10 +84,12 @@ func testSeveralNodeGroups(t *testing.T, open opener) {
 
 func testPagesAfterChange(t *testing.T, open opener) {
 	s := open(t)
-	a := Lab()
-	id := save(t, s, a)
-	a.Paths[0].Verdict = model.Allow
-	a.Paths[5].Reasons[0] = model.ReasonAnalysisTimeout
+	saved := Lab().ToModel(t)
+	id, err := s.SaveAnalysis(t.Context(), saved)
+	if err != nil {
+		t.Fatalf("SaveAnalysis: %v", err)
+	}
+	ScribbleSet(saved.Paths)
 	wantPage(t, s, id, store.PathFilter{}, store.Page{Limit: 100}, false, 1, 2, 3, 4, 5, 6, 7, 8, 9)
 }
 

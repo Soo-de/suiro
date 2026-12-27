@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 )
 
 // analyze runs the analyzer on b under the Service's one slot and the
@@ -29,7 +30,7 @@ func (s *Service) analyze(ctx context.Context, b model.Bundle) (model.Analysis, 
 // finish: the Bundle's header, inputs, profile and problems, no endpoints,
 // paths or unexamined pairs, and l as its limits. timedOut adds
 // model.ReasonAnalysisTimeout to the problems.
-func failedRecord(b model.Bundle, l model.Limits, timeout time.Duration, timedOut bool) model.Analysis {
+func failedRecord(b model.Bundle, l model.Limits, timeout time.Duration, timedOut bool) (model.Analysis, error) {
 	refs := make([]model.SnapshotRef, len(b.Snapshots))
 	for i, snap := range b.Snapshots {
 		refs[i] = model.SnapshotRef{Key: snap.Key, Revision: snap.Revision, Digest: snap.Digest}
@@ -46,7 +47,7 @@ func failedRecord(b model.Bundle, l model.Limits, timeout time.Duration, timedOu
 	if len(problems) == 0 {
 		problems = nil
 	}
-	return model.Analysis{
+	a := model.Analysis{
 		Kind:             b.Kind,
 		Environment:      b.Environment,
 		PullRequest:      b.PullRequest,
@@ -59,11 +60,13 @@ func failedRecord(b model.Bundle, l model.Limits, timeout time.Duration, timedOu
 		Inputs:           refs,
 		Profile:          b.Profile,
 		Endpoints:        []model.Endpoint{},
-		Paths:            []model.Path{},
 		Unexamined:       []model.Unexamined{},
 		Problems:         problems,
 		Limits:           l,
 	}
+	var err error
+	a.Paths, err = pathset.Pack(a, nil, nil)
+	return a, err
 }
 
 // saveFailed logs why Analyze of b failed and stores the failed record. It
@@ -78,7 +81,11 @@ func (s *Service) saveFailed(ctx context.Context, b model.Bundle, err error) {
 	} else {
 		s.log.Error("baseline failed", "environment", b.Environment, "err", err)
 	}
-	if _, err := s.analyses.SaveAnalysis(ctx, failedRecord(b, s.limits, s.timeout, timedOut)); err != nil && ctx.Err() == nil {
+	record, err := failedRecord(b, s.limits, s.timeout, timedOut)
+	if err == nil {
+		_, err = s.analyses.SaveAnalysis(ctx, record)
+	}
+	if err != nil && ctx.Err() == nil {
 		s.log.Error("saving the failed baseline failed", "environment", b.Environment, "err", err)
 	}
 }

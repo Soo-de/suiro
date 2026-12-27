@@ -2,8 +2,10 @@ package core
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 )
 
 // windowPairs is the most pairs evaluated before their sources are compared
@@ -11,19 +13,19 @@ import (
 const windowPairs = 1 << 16
 
 // run takes steps 4 to 6 over every computed pair and hands each source that
-// has paths on either side to emit, in key order: its paths, empty for a
-// source only the before side has, and its changes, both in path order. paths
-// is valid only during the call. c is nil when no before side is compared, and
-// g is left ready to close.
+// has a path or a change to emit, in key order: its paths, empty for a source
+// only the before side has, and its changes, both in path order. paths is valid
+// only during the call. before is empty and c nil when no before side is
+// compared, and g is left ready to close.
 //
 // Pairs are evaluated in parallel, a window of whole sources at a time, and
-// only one window of paths is held; which pairs are cut off does not depend on
-// scheduling. run returns one problem per limit reached, or the error of ctx
-// once it is done or of emit. Beyond the pairs' own cost (see spans) and those
-// of comparer.source and judging.visit it is O(endpoints² + paths on both
-// sides).
+// only one window of paths and one source of before are held; which pairs are cut
+// off does not depend on scheduling. run returns one problem per limit reached, or
+// the error of ctx once it is done, of reading before or of emit. Beyond the
+// pairs' own cost (see spans) and those of comparer.source, judging.visit and emit
+// it is O(endpoints² + paths on both sides).
 func (p *prepared) run(
-	ctx context.Context, limits model.Limits, before []model.Path, c *comparer, g *judging,
+	ctx context.Context, limits model.Limits, before beforeRows, c *comparer, g *judging,
 	emit func(source model.EndpointKey, paths []model.Path, changes []model.Change) error,
 ) ([]sourced, error) {
 	pairs := p.computedPairs()
@@ -110,10 +112,34 @@ func (p *prepared) window(ctx context.Context, pairs []pair, cut []bool, limits 
 	return mostRanges, nil
 }
 
+// beforeRows are the packed paths of the before side's sources still to come, in
+// ascending order.
+type beforeRows struct {
+	dictionary *pathset.Dictionary
+	packets    []model.PathPacket
+}
+
+// next is the first source still to come; ok is false when none is left.
+func (b *beforeRows) next() (source model.EndpointKey, ok bool) {
+	if len(b.packets) == 0 {
+		return "", false
+	}
+	return b.packets[0].Source, true
+}
+
+// take unpacks the paths of source if it is the next one, else returns none.
+func (b *beforeRows) take(source model.EndpointKey) ([]model.Path, error) {
+	if next, ok := b.next(); !ok || next != source {
+		return nil, nil
+	}
+	paths, err := b.dictionary.ReadPaths(b.packets[0])
+	b.packets = b.packets[1:]
+	return paths, err
+}
+
 // walk compares, judges and emits the sources of both sides in key order.
 type walk struct {
-	// before are Before's paths of the sources still to come.
-	before   []model.Path
+	before   beforeRows
 	comparer *comparer
 	judging  *judging
 	emit     func(model.EndpointKey, []model.Path, []model.Change) error
@@ -122,8 +148,12 @@ type walk struct {
 // source takes the source keyed key with its after paths, and first every
 // source sorting before it that only the before side has.
 func (w *walk) source(ctx context.Context, key model.EndpointKey, after []model.Path) error {
-	for len(w.before) > 0 && w.before[0].Key.Source < key {
-		if err := w.next(ctx, w.before[0].Key.Source, nil); err != nil {
+	for {
+		gone, ok := w.before.next()
+		if !ok || gone >= key {
+			break
+		}
+		if err := w.next(ctx, gone, nil); err != nil {
 			return err
 		}
 	}
@@ -132,23 +162,36 @@ func (w *walk) source(ctx context.Context, key model.EndpointKey, after []model.
 
 // finish takes the sources that are left, which only the before side has.
 func (w *walk) finish(ctx context.Context) error {
-	for len(w.before) > 0 {
-		if err := w.next(ctx, w.before[0].Key.Source, nil); err != nil {
+	for {
+		gone, ok := w.before.next()
+		if !ok {
+			return nil
+		}
+		if err := w.next(ctx, gone, nil); err != nil {
 			return err
 		}
 	}
-	return nil
 }
 
 func (w *walk) next(ctx context.Context, key model.EndpointKey, after []model.Path) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	rows := sourceRows{source: key, after: after}
-	rows.before, w.before = sourceRun(w.before, key)
+	before, err := w.before.take(key)
+	if err != nil {
+		return fmt.Errorf("before side: %w", err)
+	}
+	// A packet of the before side may hold changes only.
+	if len(before) == 0 && len(after) == 0 {
+		return nil
+	}
+	rows := sourceRows{source: key, before: before, after: after}
 	if w.comparer != nil {
 		rows.changes = w.comparer.source(rows.before, after)
 	}
 	w.judging.visit(rows)
+	if len(after) == 0 && len(rows.changes) == 0 {
+		return nil
+	}
 	return w.emit(key, after, rows.changes)
 }

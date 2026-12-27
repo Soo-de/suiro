@@ -75,11 +75,7 @@ func pagesSet(t *testing.T, a testutil.Listed) model.PathSet {
 	if err := a.Validate(); err != nil {
 		t.Fatalf("the fixture is invalid: %v", err)
 	}
-	set, err := packed.Pack(a.ToModel(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return set
+	return a.ToModel(t).Paths
 }
 
 func pagesOpen(t *testing.T, a testutil.Listed, set model.PathSet) *packed.Analysis {
@@ -422,10 +418,13 @@ func TestPagesLimits(t *testing.T) {
 	}
 }
 
-func TestPagesPackRefusesInvalidUTF8Keys(t *testing.T) {
+func TestCheckKeysRefusesInvalidUTF8(t *testing.T) {
 	a := storetest.Lab()
+	if err := packed.CheckKeys(a.Endpoints); err != nil {
+		t.Errorf("CheckKeys of valid keys: %v", err)
+	}
 	a.Endpoints[3].Key += "\xff"
-	if _, err := packed.Pack(a.ToModel(t)); err == nil {
-		t.Error("Pack: no error")
+	if err := packed.CheckKeys(a.Endpoints); err == nil {
+		t.Error("CheckKeys: no error")
 	}
 }

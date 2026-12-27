@@ -9,7 +9,7 @@ import (
 )
 
 // Summarize returns a's getAnalysis body with edges as its Edges, as
-// EdgeCounter.Edges returns them. It reads nothing from a.Paths. Every list in
+// EdgeCounter.Edges returns them. It does not read a.Paths. Every list in
 // the result is non-nil.
 func Summarize(a model.Analysis, edges []Edge) AnalysisSummary {
 	return AnalysisSummary{

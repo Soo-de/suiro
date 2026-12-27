@@ -65,17 +65,16 @@ type ReadRecord struct {
 // Newest means the largest ID.
 //
 // Analysis and the Latest methods return everything SaveAnalysis stored except
-// the paths and changes. Their nil model.Analysis.Paths and Changes mean "not
-// read", never "has none": PathSet returns both, and Paths pages through the
-// paths.
+// the paths and changes. Their zero model.Analysis.Paths means "not read", never
+// "has none": PathSet returns both, and Paths pages through the paths.
 type AnalysisStore interface {
-	// SaveAnalysis stores a and returns its new ID, larger than every
-	// earlier one. a's ID and CreatedAt are ignored: the store sets
-	// CreatedAt from its clock as it allocates the ID, in UTC to the
+	// SaveAnalysis stores a, which must pass pathset.Validate, and returns its
+	// new ID, larger than every earlier one. a's ID and CreatedAt are
+	// ignored: the store sets CreatedAt from its clock as it allocates the ID, in UTC to the
 	// microsecond, so CreatedAt follows ID order while the clock does not
 	// go back. It refuses an endpoint key that is not valid UTF-8.
 	SaveAnalysis(ctx context.Context, a model.Analysis) (model.AnalysisID, error)
-	// Analysis returns analysis id with nil Paths and Changes, or ErrNotFound.
+	// Analysis returns analysis id with the zero Paths, or ErrNotFound.
 	Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error)
 	// LatestBaseline returns the environment's newest baseline whose status
 	// is AnalysisDone or AnalysisPartial.

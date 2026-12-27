@@ -60,8 +60,9 @@
 // be rebuilt: the profile through the admin part, and the namespaces of a git
 // source without a usable read from one walk along the Before links from the
 // Bundle's Before, with no memory kept between runs. A stored baseline of
-// another schema or algorithm is analyzed again, under its own limits and with
-// no Before, before it is compared with; one whose Bundle takes namespaces from
+// another schema or algorithm, or whose paths and changes cannot be read or break
+// an invariant, is analyzed again, under its own limits and with no Before,
+// before it is compared with; one whose Bundle takes namespaces from
 // an earlier baseline is not, because that re-analysis could not be rebuilt,
 // and the Bundle then carries model.ReasonBeforeOutdated.
 //

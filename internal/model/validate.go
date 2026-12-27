@@ -265,45 +265,7 @@ func checkAnalysis(a Analysis) error {
 	if err := each("endpoints", a.Endpoints, checkEndpointLists); err != nil {
 		return err
 	}
-	if err := each("findings", a.Findings, checkFindingLists); err != nil {
-		return err
-	}
-	return checkRows(a)
-}
-
-// checkRows checks the paths and changes of a, source by source.
-func checkRows(a Analysis) error {
-	check := NewRowCheck(a.Endpoints)
-	paths, changes := a.Paths, a.Changes
-	var previous EndpointKey
-	for first := true; len(paths) > 0 || len(changes) > 0; first = false {
-		// The next source is the lower of the two lists' heads.
-		var source EndpointKey
-		switch {
-		case len(changes) == 0:
-			source = paths[0].Key.Source
-		case len(paths) == 0:
-			source = changes[0].Key.Source
-		default:
-			source = min(paths[0].Key.Source, changes[0].Key.Source)
-		}
-		if !first && source <= previous {
-			return fmt.Errorf("source %q after %q: out of order", source, previous)
-		}
-		previous = source
-		n, m := 0, 0
-		for n < len(paths) && paths[n].Key.Source == source {
-			n++
-		}
-		for m < len(changes) && changes[m].Key.Source == source {
-			m++
-		}
-		if err := check.Source(paths[:n], changes[:m]); err != nil {
-			return err
-		}
-		paths, changes = paths[n:], changes[m:]
-	}
-	return nil
+	return each("findings", a.Findings, checkFindingLists)
 }
 
 // ascending errors unless every item sorts strictly after the one before it.

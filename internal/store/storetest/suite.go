@@ -220,11 +220,9 @@ func testSaveAndRead(t *testing.T, open opener) {
 	})
 	t.Run("invalid analysis", func(t *testing.T) {
 		s := open(t)
-		a := Lab()
-		a.Paths[1], a.Paths[2] = a.Paths[2], a.Paths[1]
-		_, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
+		_, err := s.SaveAnalysis(t.Context(), sourcesOutOfOrder().ToModel(t))
 		if err == nil || errors.Is(err, store.ErrNotFound) {
-			t.Errorf("SaveAnalysis of paths out of order: error = %v, want one that is not ErrNotFound", err)
+			t.Errorf("SaveAnalysis of sources out of order: error = %v, want one that is not ErrNotFound", err)
 		}
 		_, err = s.LatestBaseline(t.Context(), "lab")
 		wantNotFound(t, "LatestBaseline after a rejected save", err)
@@ -242,7 +240,8 @@ func copySample() testutil.Listed {
 	return a
 }
 
-// scribble changes a in place, through every kind of reference it holds.
+// scribble changes a in place, through every kind of reference its header and its
+// listed paths hold.
 func scribble(a testutil.Listed) {
 	a.PullRequest.Number = 99
 	a.Profile.NamespaceLabels["shop"]["team"] = "changed"
@@ -257,9 +256,16 @@ func scribble(a testutil.Listed) {
 func testCopies(t *testing.T, open opener) {
 	t.Run("the saved value", func(t *testing.T) {
 		s := open(t)
+		// The header of saved shares its memory with a, and its packed rows are
+		// its own.
 		a := copySample()
-		id := save(t, s, a)
+		saved := a.ToModel(t)
+		id, err := s.SaveAnalysis(t.Context(), saved)
+		if err != nil {
+			t.Fatalf("SaveAnalysis: %v", err)
+		}
 		scribble(a)
+		ScribbleSet(saved.Paths)
 		wantStored(t, s, read(t, s, id), copySample(), id)
 	})
 
@@ -314,6 +320,16 @@ func testCopies(t *testing.T, open opener) {
 			t.Fatalf("Paths: %v", err)
 		}
 		wantPaths(t, again.Paths, Lab().Paths)
+	})
+	t.Run("the result of PathSet", func(t *testing.T) {
+		s := open(t)
+		id := save(t, s, Lab())
+		set, err := s.PathSet(t.Context(), id)
+		if err != nil {
+			t.Fatalf("PathSet: %v", err)
+		}
+		ScribbleSet(set)
+		wantStored(t, s, read(t, s, id), Lab(), id)
 	})
 }
 

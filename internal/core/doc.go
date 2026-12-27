@@ -25,7 +25,7 @@
 //     outcome, apply input-level reasons over everything else, and keep
 //     only the path's summary (model.Path);
 //  5. compare with the Bundle's Before by class pair outcomes into
-//     Changes, from the stored summaries alone (see model.Change);
+//     changes, from the stored summaries alone (see model.Change);
 //  6. evaluate the Bundle's rules and the required expectations of the
 //     fragments (each source's, at the revision its snapshot read) into
 //     Findings, resolving selectors over the endpoints, and mark New as
@@ -33,13 +33,13 @@
 //
 // Steps 4 to 6 run together over a window of whole sources at a time: its pairs
 // are evaluated in parallel, then each source, in key order, is compared and
-// judged and its paths dropped. So besides the Before and the result, only one
-// window of paths is held, and for a moment a second copy of the result's list
-// each time it outgrows its room.
+// judged, and its paths and changes packed into the result. So besides the Before
+// and the result, both packed, only one window of paths and the Before's paths of
+// one source are held.
 //
 // Explain takes steps 1 to 4 for one path and keeps its chains. It reads
-// neither Before nor Rules, since neither changes a path; it errors wherever
-// Analyze does.
+// neither Before nor Rules, since neither changes a path, beyond checking them;
+// it errors wherever Analyze does.
 // shadowed-acl-rule checks Network ACLs, which only an aws snapshot holds:
 // this build reads none (it errors on an aws source), so the check yields
 // nothing and Unexamined lists cloud-layer.
@@ -58,5 +58,5 @@
 //
 // This build takes steps 1 to 6. A Before is compared unless the Bundle's
 // Problems hold model.ReasonBeforeOutdated; when it is not, as with no
-// Before, Base is 0, Changes is empty and every finding is New.
+// Before, Base is 0, there are no changes and every finding is New.
 package core
