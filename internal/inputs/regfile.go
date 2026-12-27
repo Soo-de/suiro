@@ -194,6 +194,9 @@ func (c *fieldCheck) helm(render model.RenderKind, h model.HelmSource) {
 	}
 	for i, p := range h.Parameters {
 		c.trimmed(fmt.Sprintf("helm.parameters[%d].name", i), p.Name)
-		c.trimmed(fmt.Sprintf("helm.parameters[%d].value", i), p.Value)
+		// Not quoted: the message is logged, and the value may be a secret.
+		if strings.TrimSpace(p.Value) != p.Value {
+			c.add("helm.parameters[%d].value starts or ends with a space", i)
+		}
 	}
 }

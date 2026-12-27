@@ -107,7 +107,8 @@ type HelmSource struct {
 	Parameters []HelmParameter `json:"parameters,omitempty"`
 }
 
-// HelmParameter is one --set (or --set-string, with ForceString) value.
+// HelmParameter is one --set (or --set-string, with ForceString) value. The
+// value is plain text in the registration file and so no place for a secret.
 type HelmParameter struct {
 	Name        string `json:"name"`
 	Value       string `json:"value"`

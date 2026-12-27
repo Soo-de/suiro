@@ -166,6 +166,14 @@ func TestEnvIDSurroundingSpaceRefused(t *testing.T) {
 					t.Fatalf("%s = %+v, want %q refused", file, f, v[key])
 				}
 				want := strconv.Quote(v[key]) + " starts or ends with a space"
+				// A parameter value may be a secret by mistake, so its
+				// refusal names the field alone.
+				if key == "parameterValue" {
+					field, want = "helm.parameters[0].value", " starts or ends with a space"
+					if strings.Contains(f.Refused, "v1") {
+						t.Errorf("Refused %q repeats the parameter value", f.Refused)
+					}
+				}
 				for _, part := range strings.Split(f.Refused, "; ") {
 					if before, _, ok := strings.Cut(part, want); ok && strings.Contains(before, field) {
 						return
@@ -174,6 +182,32 @@ func TestEnvIDSurroundingSpaceRefused(t *testing.T) {
 				t.Errorf("Refused %q, want a part %q after the field %q", f.Refused, want, field)
 			})
 		}
+	}
+}
+
+// The refusal is logged too, so neither may repeat a parameter value.
+func TestEnvIDRefusedParameterValueIsNotLogged(t *testing.T) {
+	const marker = "marker-4f9c1a"
+	v := testEnvIDValues()
+	v["parameterValue"] = marker + " "
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	testRegDirPut(t, h, "teams/app.yaml", testEnvIDFiles(v)["app.yaml"])
+	h.open(t)
+
+	f := testRegDirReadsFile(t, h, "teams/app.yaml")
+	if want := "helm.parameters[0].value starts or ends with a space"; !strings.Contains(f.Refused, want) {
+		t.Errorf("Refused %q, want %q", f.Refused, want)
+	}
+	if len(h.logs.named("registration file refused")) != 1 {
+		t.Fatalf("setup: records = %v, want one refusal", fakeAllRecords(h.logs))
+	}
+	for _, r := range fakeAllRecords(h.logs) {
+		if strings.Contains(r.String(), marker) {
+			t.Errorf("logged the parameter value: %v", r)
+		}
+	}
+	if strings.Contains(f.Refused, marker) {
+		t.Errorf("Refused %q repeats the parameter value", f.Refused)
 	}
 }
 
