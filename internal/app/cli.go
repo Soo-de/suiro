@@ -75,6 +75,8 @@ func RunCLI(ctx context.Context, cfg config.CLI, args []string, stdout, stderr i
 		return runRemote(ctx, cfg, pathsCommand, args[1:], stdout, stderr)
 	case "explain":
 		return runRemote(ctx, cfg, explainCommand, args[1:], stdout, stderr)
+	case "analyses":
+		return runRemote(ctx, cfg, analysesCommand, args[1:], stdout, stderr)
 	case "version":
 		if _, err := fmt.Fprintln(stdout, version.Version); err != nil {
 			return fail(stderr, err)
@@ -110,6 +112,7 @@ Commands that read a running server's results (see suiro <command> -h):
   summary       print an analysis: status, path counts, findings, problems
   paths         list one page of an analysis's paths in a scope
   explain       print one path's chains
+  analyses      list the stored analyses, newest first
 `)
 	return err
 }

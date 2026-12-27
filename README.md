@@ -68,6 +68,7 @@ bin/suiro environments
 bin/suiro summary --environment lab
 bin/suiro paths --environment lab --namespace payments
 bin/suiro explain --environment lab --path "<a row's key from suiro paths>"
+bin/suiro analyses --environment lab --limit 20
 ```
 
 Local mode analyzes in process: `bin/suiro analyze --bundle bin/bundles/<scenario>.json` (`make bundles` writes the

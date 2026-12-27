@@ -127,6 +127,33 @@ Exit codes:
   4  pending: the environment has no analysis yet, so it is not clean
 `
 
+const analysesHelp = `Usage: suiro analyses [--environment <name>] [--kind baseline|pr] [--repo <url>]
+                      [--pull-request <n>] [--limit <n>] [--cursor <next>]
+                      [--server <url>] [--format table|json]
+
+Lists the analyses a running server has stored, newest first, one short row
+each: its paths counted by verdict and its new findings. Every filter given
+must hold. When more analyses follow, stderr says how to read the next page.
+
+The counts are "-" for an analysis that is neither done nor partial, which
+is never clean. NEW FINDINGS is "not compared" when there was no previous
+result to compare with.
+
+Flags:
+  --environment <name>    analyses of this environment
+  --kind baseline|pr      analyses of this kind
+  --repo <url>            analyses of pull requests on this repository
+  --pull-request <n>      analyses of pull requests with this number
+  --limit <n>             analyses per page, 1 to 1000 (default 200)
+  --cursor <next>         the next page, as stderr gave it; the other flags
+                          must stay the same
+` + remoteServerFlags + `
+Exit codes:
+  0  the list is printed
+  2  usage error, or no result: the server cannot be reached or answers
+     with an error
+`
+
 type remoteFlags struct {
 	server, format        string
 	environment, analysis string           // as given
@@ -135,6 +162,8 @@ type remoteFlags struct {
 	// The scope, filters and page of paths, as given.
 	namespaces, verdicts                                stringsFlag
 	endpoint, source, destination, ports, limit, cursor string
+	// The filters of analyses that are its own, as given.
+	kind, repo, pullRequest string
 
 	path string        // explain's --path as given
 	key  model.PathKey // path parsed
@@ -248,6 +277,24 @@ var explainCommand = remoteCommand{
 	help:  explainHelp,
 	parse: parseExplainFlags,
 	run:   runExplain,
+}
+
+var analysesCommand = remoteCommand{
+	help:  analysesHelp,
+	parse: parseAnalysesFlags,
+	run:   runAnalyses,
+}
+
+// parseAnalysesFlags leaves every value to the server, as parsePathsFlags does.
+func parseAnalysesFlags(args []string) (remoteFlags, error) {
+	return parseRemoteFlags("analyses", args, false, func(set *flag.FlagSet, f *remoteFlags) {
+		set.StringVar(&f.environment, "environment", "", "")
+		set.StringVar(&f.kind, "kind", "", "")
+		set.StringVar(&f.repo, "repo", "", "")
+		set.StringVar(&f.pullRequest, "pull-request", "", "")
+		set.StringVar(&f.limit, "limit", "", "")
+		set.StringVar(&f.cursor, "cursor", "", "")
+	})
 }
 
 // parsePathsFlags requires a scope. The server checks the values of the
@@ -484,6 +531,31 @@ func runExplain(ctx context.Context, c *serverClient, f remoteFlags, stdout, std
 		return fail(stderr, err)
 	}
 	writePartialNote(stderr, s.Status, s.Problems, d.Reasons)
+	return nil
+}
+
+func runAnalyses(ctx context.Context, c *serverClient, f remoteFlags, stdout, stderr io.Writer) error {
+	q := url.Values{}
+	for name, value := range map[string]string{
+		"environment": f.environment, "kind": f.kind, "repoURL": f.repo, "pullRequest": f.pullRequest,
+		"limit": f.limit, "cursor": f.cursor,
+	} {
+		if value != "" {
+			q.Set(name, value)
+		}
+	}
+	list, body, err := fetch[api.AnalysisList](ctx, c, q, "analyses")
+	if err != nil {
+		return serverFail(stderr, err)
+	}
+	err = writeAnswer(stdout, f.format, body, func(w io.Writer) error { return writeAnalysesTable(w, list.Items) })
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if list.Next != "" {
+		_, _ = fmt.Fprintf(stderr, "suiro: more analyses follow; for the next page use --cursor %s with the same other flags\n",
+			plain(list.Next))
+	}
 	return nil
 }
 
