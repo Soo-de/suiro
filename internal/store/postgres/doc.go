@@ -12,6 +12,13 @@
 // Each save also writes a short record to analysis_records, the counts a list
 // shows, so that listing opens no document.
 //
+// A save that carries a model.Transition also writes, in the same transaction,
+// an event for a baseline status other than the previous one and an event with
+// the endpoints added and the verdicts that changed, packed one row per source.
+// When they could not be compared, that event holds neither, and its list of
+// added endpoints is NULL rather than empty. The record names the baseline that
+// was in force, so earlier verdicts can be walked back to without the maps.
+//
 // A read is one row, and its objects and problems are one body kept once per
 // digest.
 //

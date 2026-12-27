@@ -64,8 +64,8 @@ func encodeAnalysis(a model.Analysis) ([]byte, error) {
 	return json.Marshal(a)
 }
 
-// insertAnalysis writes a, with document as its JSON, and its short record with
-// counts, and returns the new ID.
+// insertAnalysis writes a, with document as its JSON, its short record with
+// counts and its events, and returns the new ID.
 func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis, document []byte,
 	counts store.AnalysisCounts,
 ) (int64, error) {
@@ -97,14 +97,21 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 	if err != nil {
 		return 0, err
 	}
+	var previous any
+	if t := a.Transition; t != nil && t.From != 0 {
+		previous = int64(t.From)
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO analysis_records
 		(id, environment, kind, status, pr_repo_url, pr_number, created_at, tool_version, compared,
-		paths_allow, paths_deny, paths_placement, paths_unknown, new_findings)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+		paths_allow, paths_deny, paths_placement, paths_unknown, new_findings, previous_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		id, []byte(a.Environment), string(a.Kind), string(a.Status), repoURL, number, created,
 		[]byte(a.ToolVersion), a.Base != 0,
-		counts.Allow, counts.Deny, counts.Placement, counts.Unknown, counts.NewFindings)
-	return id, err
+		counts.Allow, counts.Deny, counts.Placement, counts.Unknown, counts.NewFindings, previous)
+	if err != nil {
+		return 0, err
+	}
+	return id, insertEvents(ctx, tx, id, created, a)
 }
 
 // selectAnalysis reads one analysis without its paths and changes.

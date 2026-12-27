@@ -31,6 +31,7 @@ func TestAnalysisStore(t *testing.T, open func(t *testing.T) store.AnalysisStore
 	t.Run("concurrency", func(t *testing.T) { testConcurrency(t, open) })
 	t.Run("gaps", func(t *testing.T) { testGaps(t, open) })
 	t.Run("list", func(t *testing.T) { testList(t, open) })
+	t.Run("events are not read", func(t *testing.T) { testEventsAreNotRead(t, open) })
 }
 
 func save(t *testing.T, s store.AnalysisStore, a testutil.Listed) model.AnalysisID {
@@ -374,6 +375,21 @@ func testCanceled(t *testing.T, open opener) {
 		_, err = s.LatestBaseline(t.Context(), "lab")
 		wantNotFound(t, "LatestBaseline", err)
 	})
+}
+
+// A Transition is for the events: saving it succeeds and no read gives it back.
+func testEventsAreNotRead(t *testing.T, open opener) {
+	s := open(t)
+	a := Lab()
+	a.Transition = &model.Transition{Incomparable: true, Causes: []model.Cause{{Kind: model.CauseUnknown}}}
+	id := save(t, s, a)
+	if got := read(t, s, id); got.Transition != nil {
+		t.Errorf("Analysis gives a Transition: %+v", got.Transition)
+	}
+	latest, err := s.LatestBaseline(t.Context(), "lab")
+	if err != nil || latest.Transition != nil {
+		t.Errorf("LatestBaseline: Transition %+v, %v", latest.Transition, err)
+	}
 }
 
 const exampleRepo = "https://github.com/example/shop"

@@ -65,15 +65,18 @@ type ReadRecord struct {
 	LastCompleteReadAt time.Time
 }
 
-// AnalysisStore keeps analyses with their paths, changes and findings. An
+// AnalysisStore keeps analyses with their paths, changes and findings, and as
+// events what each changed. An
 // analysis is stored once it has finished, failed ones included. inputs
 // decides whether to skip an analysis from LatestBaseline and
 // LatestPullRequest (see package inputs).
 // Newest means the largest ID.
 //
 // Analysis and the Latest methods return everything SaveAnalysis stored except
-// the paths and changes. Their zero model.Analysis.Paths means "not read", never
-// "has none": PathSet returns both, and Paths pages through the paths.
+// the paths, changes and Transition. Their zero model.Analysis.Paths means "not
+// read", never "has none": PathSet returns both, and Paths pages through the
+// paths. A Transition (its causes, added endpoints and verdicts) is saved as
+// events, with the analysis or not at all, and is never returned.
 type AnalysisStore interface {
 	// SaveAnalysis stores a, which must pass pathset.Validate, and returns its
 	// new ID, larger than every earlier one. a's ID and CreatedAt are
