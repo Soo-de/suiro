@@ -40,7 +40,8 @@ type Store interface {
 // The latest read of a key is the last one saved, whatever its read times.
 type ReadStore interface {
 	// SaveRead records a complete read. When the latest read of the same key
-	// has the same digest, only its LastCompleteReadAt moves.
+	// has the same digest and contract version, only its LastCompleteReadAt
+	// moves.
 	SaveRead(ctx context.Context, s model.Snapshot) error
 	// LatestReads returns the latest record of every ReadKey, for inputs to
 	// compare with what collectors announce after a restart.

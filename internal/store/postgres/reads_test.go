@@ -329,13 +329,31 @@ func TestReadsUnchangedDigestMovesOnlyLastComplete(t *testing.T) {
 	want(testPGReadTime(10))
 
 	later := testPGReadOf(t, key, "rev-2", testPGSecondBody, 20)
-	later.ContractVersion = 99
 	testPGSaveReads(t, s, later)
 	want(testPGReadTime(20))
 
 	// Set, not max: an earlier finish time replaces a later one.
 	testPGSaveReads(t, s, testPGReadOf(t, key, "rev-0", testPGSecondBody, 5))
 	want(testPGReadTime(5))
+
+	// The same digest of another contract version is a new read over the one body.
+	other := testPGReadOf(t, key, "rev-3", testPGSecondBody, 30)
+	other.ContractVersion = 99
+	testPGSaveReads(t, s, other)
+	again := testPGReadOf(t, key, "rev-4", testPGSecondBody, 40)
+	again.ContractVersion = 99
+	testPGSaveReads(t, s, again)
+	r := testPGRecord(t, s)
+	if r.Revision != "rev-3" || r.ContractVersion != 99 || r.Digest != first.Digest ||
+		!r.ReadAt.Equal(testPGReadTime(30)) || !r.LastCompleteReadAt.Equal(testPGReadTime(40)) {
+		t.Errorf("latest = %+v, want rev-3 of contract 99, read at 30 and last complete at 40", r)
+	}
+	got := testPGSnapshot(t, s, key, first.Digest)
+	if got.Revision != "rev-3" || got.ContractVersion != 99 {
+		t.Errorf("snapshot = rev %q of contract %d, want rev-3 of 99", got.Revision, got.ContractVersion)
+	}
+	testPGWantKeyOrder(t, s, key, first.Digest, []string{"a", "b"})
+	testPGWantReadRows(t, url, 2, 1)
 }
 
 func TestReadsLatestInByteOrder(t *testing.T) {
@@ -400,7 +418,8 @@ func TestReadsKeptAsGiven(t *testing.T) {
 	}
 }
 
-// The version stored is the read's own: neither this build's, nor that of a later save.
+// The version stored is the read's own, not this build's; the same digest under
+// another version is a read of its own, and the newest of its digest.
 func TestReadsSnapshotKeepsContractVersion(t *testing.T) {
 	s, _ := testOpen(t)
 	key := model.ReadKey{Source: "shop/a"}
@@ -410,17 +429,13 @@ func TestReadsSnapshotKeepsContractVersion(t *testing.T) {
 	testPGWantRead(t, testPGSnapshot(t, s, key, older.Digest), older)
 
 	// An unchanged digest, read under this build's version.
-	testPGSaveReads(t, s, testPGReadOf(t, key, "rev-2", testPGBody, 2))
-	got := testPGSnapshot(t, s, key, older.Digest)
-	if got.ContractVersion != 99 {
-		t.Errorf("contract version after an unchanged read = %d, want 99", got.ContractVersion)
-	}
+	current := testPGReadOf(t, key, "rev-2", testPGBody, 2)
+	testPGSaveReads(t, s, current)
+	testPGWantRead(t, testPGSnapshot(t, s, key, older.Digest), current)
 
 	newer := testPGReadOf(t, key, "rev-3", `{"kind":"Other"}`, 3)
 	testPGSaveReads(t, s, newer)
-	if got := testPGSnapshot(t, s, key, older.Digest); got.ContractVersion != 99 {
-		t.Errorf("contract version of the older read = %d, want 99", got.ContractVersion)
-	}
+	testPGWantRead(t, testPGSnapshot(t, s, key, older.Digest), current)
 	testPGWantRead(t, testPGSnapshot(t, s, key, newer.Digest), newer)
 }
 

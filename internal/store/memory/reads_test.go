@@ -216,7 +216,6 @@ func TestReadsRecordTimes(t *testing.T) {
 	want(testReadTime(1), testReadTime(1))
 
 	second := testRead(t, key, "rev-2", testReadBody, 2)
-	second.ContractVersion = 99
 	testSaveRead(t, s, second)
 	want(testReadTime(1), testReadTime(2))
 	// Only LastCompleteReadAt moved: the read itself is still the first one.
@@ -228,6 +227,16 @@ func TestReadsRecordTimes(t *testing.T) {
 	// The last value set wins, even when it is earlier.
 	testSaveRead(t, s, testRead(t, key, "rev-0", testReadBody, 0))
 	want(testReadTime(1), testReadTime(0))
+
+	// The same digest of another contract version is a new read.
+	other := testRead(t, key, "rev-3", testReadBody, 3)
+	other.ContractVersion = 99
+	testSaveRead(t, s, other)
+	want(testReadTime(3), testReadTime(3))
+	testWantRead(t, testSnapshot(t, s, key, first.Digest), other)
+	if r := testRecord(t, s); r.Revision != "rev-3" || r.ContractVersion != 99 {
+		t.Errorf("record = %+v, want revision rev-3 of contract 99", r)
+	}
 }
 
 func TestReadsLatestMeansLastSaved(t *testing.T) {

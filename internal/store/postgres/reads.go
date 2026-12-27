@@ -29,8 +29,8 @@ type encodedRead struct {
 }
 
 // SaveRead records snap, with its times to the microsecond. When the key's
-// last saved read has the same digest, only that read's LastCompleteReadAt is
-// set, to snap.ReadFinishedAt; otherwise a read is added. The first body saved
+// last saved read has the same digest and contract version, only that read's
+// LastCompleteReadAt is set, to snap.ReadFinishedAt; otherwise a read is added. The first body saved
 // under a digest is the one kept. It stores nothing and errors when an object
 // body is not valid JSON.
 func (s *Store) SaveRead(ctx context.Context, snap model.Snapshot) error {
@@ -74,16 +74,17 @@ func saveRead(ctx context.Context, tx pgx.Tx, snap model.Snapshot, encoded encod
 		return err
 	}
 	var (
-		last   int64
-		digest []byte
+		last    int64
+		digest  []byte
+		version int
 	)
-	err := tx.QueryRow(ctx, `SELECT id, digest FROM reads WHERE source = $1 AND pull_request = $2
-		ORDER BY id DESC LIMIT 1`, source, number).Scan(&last, &digest)
+	err := tx.QueryRow(ctx, `SELECT id, digest, contract_version FROM reads WHERE source = $1 AND pull_request = $2
+		ORDER BY id DESC LIMIT 1`, source, number).Scan(&last, &digest, &version)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
 	finished := snap.ReadFinishedAt.Truncate(time.Microsecond)
-	if err == nil && string(digest) == string(snap.Digest) {
+	if err == nil && string(digest) == string(snap.Digest) && version == snap.ContractVersion {
 		_, err = tx.Exec(ctx, `UPDATE reads SET last_complete_at = $2 WHERE id = $1`, last, finished)
 		return err
 	}
