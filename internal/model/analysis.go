@@ -73,10 +73,10 @@ type Bundle struct {
 	// repeats.
 	UsedNamespaces map[SourceID][]string `json:"usedNamespaces,omitempty"`
 	// Problems are what inputs found before analysis: no complete read yet
-	// (ReasonSourceUnread), a read older than the last attempt
-	// (ReasonSourceStale), an ignored snapshot (ReasonContractVersionUnknown,
-	// ReasonDigestMismatch), a reason code this build does not know
-	// (ReasonCodeUnknown), registrations that overlap
+	// (ReasonSourceUnread), a held read of a source that reports an error
+	// (ReasonSourceStale), an ignored snapshot
+	// (ReasonContractVersionUnknown, ReasonDigestMismatch), a reason code
+	// this build does not know (ReasonCodeUnknown), registrations that overlap
 	// (ReasonRegistrationOverlap), a Before it could not analyze again
 	// (ReasonBeforeOutdated). The Subject is the SourceID each is about,
 	// except for ReasonBeforeOutdated, whose Subject is Before's ID. Sorted
