@@ -12,27 +12,28 @@ import (
 // The fields are written out because their order is the order of the keys; apart
 // from the two lists they are those of model.Analysis, with the same tags.
 type analysisDocument struct {
-	ID               model.AnalysisID     `json:"id,omitempty"`
-	Base             model.AnalysisID     `json:"base,omitempty"`
-	Kind             model.AnalysisKind   `json:"kind"`
-	Environment      string               `json:"environment"`
-	PullRequest      *model.PullRequest   `json:"pullRequest,omitempty"`
-	Status           model.AnalysisStatus `json:"status"`
-	Fingerprint      model.Digest         `json:"fingerprint"`
-	ToolVersion      string               `json:"toolVersion"`
-	SchemaVersion    int                  `json:"schemaVersion"`
-	AlgorithmVersion int                  `json:"algorithmVersion"`
-	RuleSetVersion   int64                `json:"ruleSetVersion"`
-	CreatedAt        time.Time            `json:"createdAt,omitzero"`
-	Inputs           []model.SnapshotRef  `json:"inputs"`
-	Profile          model.ClusterProfile `json:"profile"`
-	Endpoints        []model.Endpoint     `json:"endpoints"`
-	Paths            []model.Path         `json:"paths"`
-	Changes          []model.Change       `json:"changes,omitempty"`
-	Findings         []model.Finding      `json:"findings,omitempty"`
-	Problems         []model.Problem      `json:"problems,omitempty"`
-	Unexamined       []model.Unexamined   `json:"unexamined"`
-	Limits           model.Limits         `json:"limits"`
+	ID               model.AnalysisID            `json:"id,omitempty"`
+	Base             model.AnalysisID            `json:"base,omitempty"`
+	Kind             model.AnalysisKind          `json:"kind"`
+	Environment      string                      `json:"environment"`
+	PullRequest      *model.PullRequest          `json:"pullRequest,omitempty"`
+	Status           model.AnalysisStatus        `json:"status"`
+	Fingerprint      model.Digest                `json:"fingerprint"`
+	ToolVersion      string                      `json:"toolVersion"`
+	SchemaVersion    int                         `json:"schemaVersion"`
+	AlgorithmVersion int                         `json:"algorithmVersion"`
+	RuleSetVersion   int64                       `json:"ruleSetVersion"`
+	CreatedAt        time.Time                   `json:"createdAt,omitzero"`
+	Inputs           []model.SnapshotRef         `json:"inputs"`
+	UsedNamespaces   map[model.SourceID][]string `json:"usedNamespaces,omitempty"`
+	Profile          model.ClusterProfile        `json:"profile"`
+	Endpoints        []model.Endpoint            `json:"endpoints"`
+	Paths            []model.Path                `json:"paths"`
+	Changes          []model.Change              `json:"changes,omitempty"`
+	Findings         []model.Finding             `json:"findings,omitempty"`
+	Problems         []model.Problem             `json:"problems,omitempty"`
+	Unexamined       []model.Unexamined          `json:"unexamined"`
+	Limits           model.Limits                `json:"limits"`
 }
 
 // newAnalysisDocument unpacks a. Paths is never nil, and the document shares
@@ -59,6 +60,7 @@ func newAnalysisDocument(a model.Analysis) (analysisDocument, error) {
 		RuleSetVersion:   a.RuleSetVersion,
 		CreatedAt:        a.CreatedAt,
 		Inputs:           a.Inputs,
+		UsedNamespaces:   a.UsedNamespaces,
 		Profile:          a.Profile,
 		Endpoints:        a.Endpoints,
 		Paths:            paths,

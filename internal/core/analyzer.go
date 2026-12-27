@@ -244,6 +244,7 @@ func (a *analyzer) envelope(b model.Bundle) model.Analysis {
 		RuleSetVersion:   b.Rules.Version,
 		Limits:           a.opts.Limits,
 		Inputs:           make([]model.SnapshotRef, 0, len(b.Snapshots)),
+		UsedNamespaces:   b.UsedNamespaces,
 		Endpoints:        []model.Endpoint{},
 		// Sorted by value.
 		Unexamined: []model.Unexamined{
