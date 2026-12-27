@@ -245,15 +245,16 @@ func testParallelYAML(envs ...string) string {
 
 func testParallelSource(env string) model.SourceID { return model.SourceID(env + "/t/" + env) }
 
-// testParallelRun starts the loop of h, every load recorded and every Analyze
-// held.
-func testParallelRun(t *testing.T, h *testServiceHarness, mods ...func(*inputs.Config)) *testParallel {
+// testParallelRun starts the loop of h with limit slots, every load recorded
+// and every Analyze held.
+func testParallelRun(t *testing.T, h *testServiceHarness, limit int, mods ...func(*inputs.Config)) *testParallel {
 	t.Helper()
 	p := &testParallel{
 		loads: testNewLoads(),
 		an:    &testHeld{Analyzer: h.analyzer, calls: make(chan *testHeldCall, 100)},
 	}
 	all := append([]func(*inputs.Config){func(c *inputs.Config) {
+		c.ParallelAnalyses = limit
 		c.Analyzer = p.an
 		c.AnalysisStore = testLoadAnalyses{c.AnalysisStore, p.loads}
 		c.ReadStore = testLoadReads{c.ReadStore, p.loads}
@@ -267,9 +268,9 @@ func testParallelRun(t *testing.T, h *testServiceHarness, mods ...func(*inputs.C
 	return p
 }
 
-func testParallelStart(t *testing.T, envs []string, mods ...func(*inputs.Config)) *testParallel {
+func testParallelStart(t *testing.T, limit int, envs []string, mods ...func(*inputs.Config)) *testParallel {
 	t.Helper()
-	return testParallelRun(t, testServiceSetup(t, testParallelYAML(envs...)), mods...)
+	return testParallelRun(t, testServiceSetup(t, testParallelYAML(envs...)), limit, mods...)
 }
 
 // ask publishes a read of env's source and fires its worker's quiet waits, so
@@ -307,8 +308,47 @@ func testWantNoLoads(t *testing.T, got []string, what string) {
 	}
 }
 
+func TestParallelAnalysesLimit(t *testing.T) {
+	for name, tt := range map[string]struct {
+		limit int
+		envs  []string
+	}{
+		"one at a time": {1, []string{"a", "b"}},
+		"two at once":   {2, []string{"a", "b", "c"}},
+		"three at once": {3, []string{"a", "b", "c", "d"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := testParallelStart(t, tt.limit, tt.envs)
+			var held []*testHeldCall
+			for _, env := range tt.envs[:tt.limit] {
+				p.ask(t, env)
+				held = append(held, p.an.nextOf(t, env))
+			}
+			last := tt.envs[tt.limit]
+			mark := p.loads.mark()
+			p.ask(t, last)
+			p.an.none(t)
+			testWantNoLoads(t, p.loads.since(mark), "while "+last+" waits")
+
+			held[0].release()
+			c := p.an.nextOf(t, last)
+			for _, kind := range []string{"latest:", "snapshot:", "profile:"} {
+				if !slices.Contains(p.loads.since(mark), kind+last) {
+					t.Errorf("%s%s was not loaded after it got its turn: %v", kind, last, p.loads.since(mark))
+				}
+			}
+			c.release()
+			p.an.releaseAll()
+			p.awaitSaves(t, len(tt.envs))
+			if got := p.an.mostAtOnce(); got != tt.limit {
+				t.Errorf("%d Analyze calls at most at once, want %d", got, tt.limit)
+			}
+		})
+	}
+}
+
 func TestParallelWaitingEnvironmentsRunInTheOrderTheyAsked(t *testing.T) {
-	p := testParallelStart(t, []string{"a", "b", "c", "d", "e"})
+	p := testParallelStart(t, 1, []string{"a", "b", "c", "d", "e"})
 	order := []string{"a", "c", "e", "b", "d"}
 	p.ask(t, order[0])
 	running := p.an.nextOf(t, order[0])
@@ -325,7 +365,7 @@ func TestParallelWaitingEnvironmentsRunInTheOrderTheyAsked(t *testing.T) {
 }
 
 func TestParallelWaitingEnvironmentAnalyzesTheReadHeldAtItsTurn(t *testing.T) {
-	p := testParallelStart(t, []string{"a", "b"})
+	p := testParallelStart(t, 1, []string{"a", "b"})
 	p.ask(t, "a")
 	first := p.an.nextOf(t, "a")
 	old := fakeSnapshot(t, testParallelSource("b"), "x")
@@ -347,7 +387,7 @@ func TestParallelWaitingEnvironmentAnalyzesTheReadHeldAtItsTurn(t *testing.T) {
 }
 
 func TestParallelStopWhileWaiting(t *testing.T) {
-	p := testParallelStart(t, []string{"a", "b", "c", "d"})
+	p := testParallelStart(t, 1, []string{"a", "b", "c", "d"})
 	p.ask(t, "a")
 	p.an.nextOf(t, "a")
 	mark := p.loads.mark()
@@ -368,7 +408,7 @@ func TestParallelStopWhileWaiting(t *testing.T) {
 }
 
 func TestParallelRemovedWhileWaiting(t *testing.T) {
-	p := testParallelStart(t, []string{"a", "b", "c"})
+	p := testParallelStart(t, 1, []string{"a", "b", "c"})
 	p.ask(t, "a")
 	first := p.an.nextOf(t, "a")
 	mark := p.loads.mark()
@@ -408,7 +448,7 @@ func (h testHoldLog) Handle(ctx context.Context, r slog.Record) error {
 // the changed environments, so holding that line keeps every worker's ctx live.
 func TestParallelRemovedWaiterGetsTheSlotBeforeItsCancel(t *testing.T) {
 	release := make(chan struct{})
-	p := testParallelStart(t, []string{"a", "b", "c"}, func(c *inputs.Config) {
+	p := testParallelStart(t, 1, []string{"a", "b", "c"}, func(c *inputs.Config) {
 		c.Log = slog.New(testHoldLog{c.Log.Handler(), "registrations reloaded", release})
 	})
 	// Runs before the loop is stopped, which waits for the held reload.
@@ -440,7 +480,7 @@ func TestParallelRemovedWaiterGetsTheSlotBeforeItsCancel(t *testing.T) {
 }
 
 func TestParallelRemovedWhileRunningFreesItsSlot(t *testing.T) {
-	p := testParallelStart(t, []string{"a", "b"})
+	p := testParallelStart(t, 1, []string{"a", "b"})
 	p.ask(t, "a")
 	p.an.nextOf(t, "a")
 	p.ask(t, "b")
@@ -454,7 +494,7 @@ func TestParallelRemovedWhileRunningFreesItsSlot(t *testing.T) {
 }
 
 func TestParallelNoSourcesTakesNoSlot(t *testing.T) {
-	p := testParallelStart(t, []string{"a"})
+	p := testParallelStart(t, 1, []string{"a"})
 	p.ask(t, "a")
 	first := p.an.nextOf(t, "a")
 
@@ -521,7 +561,7 @@ func TestParallelEveryEndOfARunFreesTheSlot(t *testing.T) {
 			if name == "timed out" {
 				mods = append(mods, func(c *inputs.Config) { c.AnalysisTimeout = 500 * time.Millisecond })
 			}
-			p := testParallelStart(t, []string{"prod", "dev"}, mods...)
+			p := testParallelStart(t, 1, []string{"prod", "dev"}, mods...)
 			gate := testParallelPrepare(t, p)
 			gate.end <- nil
 			end(t, p, p.an.nextOf(t, "prod"))
@@ -532,7 +572,7 @@ func TestParallelEveryEndOfARunFreesTheSlot(t *testing.T) {
 }
 
 func TestParallelPostponedRunFreesTheSlot(t *testing.T) {
-	p := testParallelStart(t, []string{"prod", "dev"})
+	p := testParallelStart(t, 1, []string{"prod", "dev"})
 	gate := testParallelPrepare(t, p)
 	gate.end <- errors.New("disk on fire")
 	fakeAwaitLog(t, p.lr.logs, "baseline postponed", 1)
@@ -542,7 +582,7 @@ func TestParallelPostponedRunFreesTheSlot(t *testing.T) {
 }
 
 func TestParallelSkippedRunFreesTheSlot(t *testing.T) {
-	p := testParallelStart(t, []string{"prod", "dev"})
+	p := testParallelStart(t, 1, []string{"prod", "dev"})
 	p.ask(t, "prod")
 	p.an.nextOf(t, "prod").release()
 	p.awaitSaves(t, 1)
@@ -577,7 +617,7 @@ func TestParallelOutdatedBaselineKeepsOneSlot(t *testing.T) {
 	testRebuildEdit(t, h, r, func(a *model.Analysis) {
 		a.AlgorithmVersion, a.Fingerprint = model.AlgorithmVersion+1, fp
 	})
-	p := testParallelRun(t, h)
+	p := testParallelRun(t, h, 1)
 
 	p.askWith(t, testRebuildRead(t, testParallelSource("prod"), nil, "other"), 2)
 	again := p.an.nextOf(t, "prod")
@@ -603,7 +643,7 @@ func TestParallelOutdatedBaselineKeepsOneSlot(t *testing.T) {
 // The deadline starts at the Analyze call, whatever waiting and loading took.
 func TestParallelDeadlineStartsAtTheAnalyzeCall(t *testing.T) {
 	const timeout = 800 * time.Millisecond
-	p := testParallelStart(t, []string{"prod", "dev"}, func(c *inputs.Config) { c.AnalysisTimeout = timeout })
+	p := testParallelStart(t, 1, []string{"prod", "dev"}, func(c *inputs.Config) { c.AnalysisTimeout = timeout })
 	p.an.deaf = true
 	p.ask(t, "prod")
 	first := p.an.nextOf(t, "prod")
@@ -623,20 +663,60 @@ func TestParallelDeadlineStartsAtTheAnalyzeCall(t *testing.T) {
 }
 
 func TestParallelRebuildNeedsNoSlot(t *testing.T) {
-	h := testServiceSetup(t, testParallelYAML("a", "b", "kept"))
-	r := testRebuildStore(t, h, testRebuildCase{env: "kept", snaps: []model.Snapshot{
-		testRebuildRead(t, testParallelSource("kept"), nil, "ns-n"),
-	}})
-	p := testParallelRun(t, h, func(c *inputs.Config) { c.ProfileStore, c.RuleStore = nil, nil })
-	p.ask(t, "a")
-	p.an.nextOf(t, "a")
-	done := make(chan error, 1)
-	a := r.analysis.ToModel(t)
-	go func() {
-		_, err := p.lr.svc.Rebuild(context.Background(), a)
-		done <- err
-	}()
-	if err := fakeAwait(t, done, "Rebuild while every slot is held"); err != nil {
-		t.Errorf("Rebuild = %v", err)
+	for name, limit := range map[string]int{"one slot": 1, "two slots": 2} {
+		t.Run(name, func(t *testing.T) {
+			envs := []string{"a", "b", "kept"}
+			h := testServiceSetup(t, testParallelYAML(envs...))
+			r := testRebuildStore(t, h, testRebuildCase{env: "kept", snaps: []model.Snapshot{
+				testRebuildRead(t, testParallelSource("kept"), nil, "ns-n"),
+			}})
+			p := testParallelRun(t, h, limit, func(c *inputs.Config) { c.ProfileStore, c.RuleStore = nil, nil })
+			for _, env := range envs[:limit] {
+				p.ask(t, env)
+				p.an.nextOf(t, env)
+			}
+			done := make(chan error, 1)
+			a := r.analysis.ToModel(t)
+			go func() {
+				_, err := p.lr.svc.Rebuild(context.Background(), a)
+				done <- err
+			}()
+			if err := fakeAwait(t, done, "Rebuild while every slot is held"); err != nil {
+				t.Errorf("Rebuild = %v", err)
+			}
+		})
+	}
+}
+
+func TestNewServiceParallelAnalyses(t *testing.T) {
+	const want = "inputs: Config.ParallelAnalyses must be at least 1"
+	for _, n := range []int{0, -1, -100} {
+		h := testServiceSetup(t, testServiceYAML())
+		svc, err := h.try(func(c *inputs.Config) { c.ParallelAnalyses = n })
+		if err == nil || err.Error() != want {
+			t.Errorf("New with %d = %v, want %q", n, err, want)
+		}
+		if svc != nil {
+			t.Errorf("New with %d returned a Service", n)
+		}
+	}
+	for _, n := range []int{1, 2, 16, 17, 1000} {
+		h := testServiceSetup(t, testServiceYAML())
+		h.open(t, func(c *inputs.Config) { c.ParallelAnalyses = n })
+	}
+}
+
+func TestNewServiceParallelAnalysesIsCheckedLast(t *testing.T) {
+	for want, mod := range map[string]func(*inputs.Config){
+		"inputs: Config.AnalysisStore is required":           func(c *inputs.Config) { c.AnalysisStore = nil },
+		"inputs: Config.Analyzer is required":                func(c *inputs.Config) { c.Analyzer = nil },
+		"inputs: Config.AnalysisTimeout must be positive":    func(c *inputs.Config) { c.AnalysisTimeout = 0 },
+		"inputs: every Config.Limits field must be positive": func(c *inputs.Config) { c.Limits.Rules = 0 },
+	} {
+		h := testServiceSetup(t, testServiceYAML())
+		_, err := h.try(mod, func(c *inputs.Config) { c.ParallelAnalyses = 0 })
+		if err == nil || err.Error() != want {
+			t.Errorf("New = %v, want %q", err, want)
+		}
 	}
 }

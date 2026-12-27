@@ -48,6 +48,7 @@ type LiveMode struct {
 	Heartbeat          time.Duration // must match the collectors'
 	AnalysisTimeout    time.Duration
 	AnalysisLimits     model.Limits
+	ParallelAnalyses   int
 	// DatabaseURL is the PostgreSQL connection string (URL or key=value) with
 	// its password; never logged. "" keeps results in memory.
 	DatabaseURL string
@@ -148,6 +149,10 @@ const (
 	defaultPortRangeLimit  = 64
 	defaultEvaluationLimit = 5000000
 
+	defaultParallelAnalyses = 2
+	// maxParallelAnalyses keeps a typo from loading every environment at once.
+	maxParallelAnalyses = 16
+
 	// These repeat the bounds gitcollector enforces (service.go, reader.go),
 	// so a bad value is a config error with exit status 2, not a start error.
 	minGitPollInterval = 30 * time.Second
@@ -213,6 +218,9 @@ func loadLiveMode(env Lookup, registrations string) (*LiveMode, error) {
 		return nil, err
 	}
 	if live.AnalysisTimeout, err = getDuration(env, "SUIRO_ANALYSIS_TIMEOUT", defaultAnalysisTimeout); err != nil {
+		return nil, err
+	}
+	if live.ParallelAnalyses, err = getInt(env, "SUIRO_PARALLEL_ANALYSES", defaultParallelAnalyses, 1, maxParallelAnalyses); err != nil {
 		return nil, err
 	}
 	for _, l := range []struct {

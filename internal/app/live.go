@@ -93,6 +93,7 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		Analyzer:         analyzer,
 		Limits:           live.AnalysisLimits,
 		AnalysisTimeout:  live.AnalysisTimeout,
+		ParallelAnalyses: live.ParallelAnalyses,
 		Log:              log.With("component", "inputs"),
 		Clock:            clock,
 	})

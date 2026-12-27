@@ -70,6 +70,8 @@ database:
       limits: {memory: 1Gi}
 
 server:
+  # SUIRO_PARALLEL_ANALYSES: environments analyzed at the same time, 1 to 16.
+  parallelAnalyses: 2
   # Extra environment variables of the server container.
   env: {}
   resources:

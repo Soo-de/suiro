@@ -35,8 +35,11 @@ type Config struct {
 	Analyzer        core.Analyzer      // required
 	Limits          model.Limits       // the limits Analyzer was built with; every field > 0
 	AnalysisTimeout time.Duration      // > 0; one Analyze call's budget
-	Log             *slog.Logger       // nil = discard; also given to Reads
-	Clock           Clock              // nil = system clock; also given to Reads
+	// ParallelAnalyses is how many environments are analyzed at the same time;
+	// the others wait in the order they asked, holding no data. At least 1.
+	ParallelAnalyses int
+	Log              *slog.Logger // nil = discard; also given to Reads
+	Clock            Clock        // nil = system clock; also given to Reads
 }
 
 // Service analyzes the registered sources and gives a stored analysis its
@@ -56,7 +59,7 @@ type Service struct {
 
 	running atomic.Bool
 	// slot holds one token per baseline run that may load and analyze (see
-	// takeSlot); the whole Service runs one at a time.
+	// takeSlot); its capacity is Config.ParallelAnalyses.
 	slot chan struct{}
 	wake chan struct{} // cap 1; tells the supervisor that pending changed
 
@@ -67,7 +70,8 @@ type Service struct {
 
 // New checks c and builds a Reads over its registrations folder, starting
 // nothing. It errors on a missing AnalysisStore or Analyzer, a non-positive
-// AnalysisTimeout or Limits field, and with NewReads' errors, unwrapped.
+// AnalysisTimeout or Limits field, a ParallelAnalyses under 1, and with
+// NewReads' errors, unwrapped.
 func New(ctx context.Context, c Config) (*Service, error) {
 	switch {
 	case c.AnalysisStore == nil:
@@ -78,6 +82,8 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		return nil, errors.New("inputs: Config.AnalysisTimeout must be positive")
 	case !positiveLimits(c.Limits):
 		return nil, errors.New("inputs: every Config.Limits field must be positive")
+	case c.ParallelAnalyses < 1:
+		return nil, errors.New("inputs: Config.ParallelAnalyses must be at least 1")
 	}
 	log := cmp.Or(c.Log, slog.New(slog.DiscardHandler))
 	profiles := maps.Clone(c.Profiles)
@@ -96,7 +102,7 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		timeout:      c.AnalysisTimeout,
 		log:          log,
 		clock:        clock,
-		slot:         make(chan struct{}, 1),
+		slot:         make(chan struct{}, c.ParallelAnalyses),
 		wake:         make(chan struct{}, 1),
 		pending:      make(map[string]bool),
 	}
