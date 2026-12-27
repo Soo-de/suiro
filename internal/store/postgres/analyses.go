@@ -1,10 +1,12 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,6 +21,8 @@ const (
 	// lockSaveAnalysis is the advisory lock that serializes saves: each takes
 	// its ID and reads its clock while holding it ("suiroana").
 	lockSaveAnalysis int64 = 0x7375_6972_6f61_6e61
+	// defaultAnalysisLimit is the page size of Analyses for a zero limit.
+	defaultAnalysisLimit = 200
 )
 
 // SaveAnalysis stores a in one transaction and returns its new ID. It stores
@@ -29,7 +33,8 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 	if err := done(ctx); err != nil {
 		return 0, err
 	}
-	if err := pathset.Validate(a); err != nil {
+	counts, err := packed.Validate(a)
+	if err != nil {
 		return 0, fmt.Errorf("postgres: save analysis: %w", err)
 	}
 	if err := packed.CheckKeys(a.Endpoints); err != nil {
@@ -43,7 +48,7 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 	var id int64
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		id, err = s.insertAnalysis(ctx, tx, a, document)
+		id, err = s.insertAnalysis(ctx, tx, a, document, counts)
 		return err
 	})
 	if err != nil {
@@ -59,8 +64,11 @@ func encodeAnalysis(a model.Analysis) ([]byte, error) {
 	return json.Marshal(a)
 }
 
-// insertAnalysis writes a, with document as its JSON, and returns the new ID.
-func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis, document []byte) (int64, error) {
+// insertAnalysis writes a, with document as its JSON, and its short record with
+// counts, and returns the new ID.
+func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis, document []byte,
+	counts store.AnalysisCounts,
+) (int64, error) {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockSaveAnalysis); err != nil {
 		return 0, err
 	}
@@ -86,6 +94,16 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 		pgx.CopyFromSlice(len(packets), func(i int) ([]any, error) {
 			return []any{id, []byte(packets[i].Source), packets[i].Data}, nil
 		}))
+	if err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO analysis_records
+		(id, environment, kind, status, pr_repo_url, pr_number, created_at, tool_version, compared,
+		paths_allow, paths_deny, paths_placement, paths_unknown, new_findings)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+		id, []byte(a.Environment), string(a.Kind), string(a.Status), repoURL, number, created,
+		[]byte(a.ToolVersion), a.Base != 0,
+		counts.Allow, counts.Deny, counts.Placement, counts.Unknown, counts.NewFindings)
 	return id, err
 }
 
@@ -148,6 +166,82 @@ func (s *Store) LatestPullRequest(ctx context.Context, environment, repoURL stri
 			repoURL, number, environment, store.ErrNotFound)
 	}
 	return a, err
+}
+
+// selectRecords lists short records; a NULL parameter filters nothing.
+const selectRecords = `SELECT id, created_at, environment, kind, status, pr_repo_url, pr_number,
+		tool_version, compared,
+		paths_allow, paths_deny, paths_placement, paths_unknown, new_findings
+	FROM analysis_records
+	WHERE ($1::bigint IS NULL OR id < $1)
+		AND ($2::bytea IS NULL OR environment = $2)
+		AND ($3::text IS NULL OR kind = $3)
+		AND ($4::bytea IS NULL OR pr_repo_url = $4)
+		AND ($5::bigint IS NULL OR pr_number = $5)
+		AND (NOT $6 OR status IN ('done', 'partial'))
+	ORDER BY id DESC LIMIT $7`
+
+// Analyses returns the short records f keeps, newest first, below before; 0
+// starts at the newest. A zero limit means 200, and a negative one is an error.
+// It costs one query of analysis_records alone.
+func (s *Store) Analyses(ctx context.Context, f store.AnalysisFilter, before model.AnalysisID, limit int) (store.AnalysisPage, error) {
+	if err := done(ctx); err != nil {
+		return store.AnalysisPage{}, err
+	}
+	if limit < 0 {
+		return store.AnalysisPage{}, errors.New("postgres: negative analysis limit")
+	}
+	limit = cmp.Or(limit, defaultAnalysisLimit)
+
+	var below, environment, kind, repoURL, number any
+	if before != 0 {
+		below = int64(before)
+	}
+	if f.Environment != "" {
+		environment = []byte(f.Environment)
+	}
+	if f.Kind != "" {
+		kind = string(f.Kind)
+	}
+	if f.RepoURL != "" {
+		repoURL = []byte(f.RepoURL)
+	}
+	if f.PullRequest != 0 {
+		number = int64(f.PullRequest)
+	}
+	// One row more than asked for says whether more follow.
+	fetch := int64(min(limit, math.MaxInt-1)) + 1
+	// A failed query reports its error through the rows.
+	rows, _ := s.pool.Query(ctx, selectRecords, below, environment, kind, repoURL, number, f.Completed, fetch)
+	records, err := pgx.CollectRows(rows, scanListed)
+	if err != nil {
+		return store.AnalysisPage{}, fail(ctx, "list analyses", err)
+	}
+	page := store.AnalysisPage{Records: records}
+	if len(records) > limit {
+		page.Records, page.More = records[:limit], true
+	}
+	return page, nil
+}
+
+// scanListed reads one row of selectRecords.
+func scanListed(row pgx.CollectableRow) (store.AnalysisRecord, error) {
+	var (
+		r                                 store.AnalysisRecord
+		id                                int64
+		environment, repoURL, toolVersion []byte
+		kind, status                      string
+		number                            *int64
+	)
+	err := row.Scan(&id, &r.CreatedAt, &environment, &kind, &status, &repoURL, &number,
+		&toolVersion, &r.Compared, &r.Allow, &r.Deny, &r.Placement, &r.Unknown, &r.NewFindings)
+	r.ID, r.CreatedAt = model.AnalysisID(id), r.CreatedAt.UTC()
+	r.Environment, r.Kind, r.Status = string(environment), model.AnalysisKind(kind), model.AnalysisStatus(status)
+	r.RepoURL, r.ToolVersion = string(repoURL), string(toolVersion)
+	if number != nil {
+		r.PullRequest = int(*number)
+	}
+	return r, err
 }
 
 // load runs a selectAnalysis query. It returns pgx.ErrNoRows bare, for the

@@ -173,10 +173,12 @@ func TestLoadMigrationsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(got) != 3 || got[0].version != 1 || got[0].name != "0001_initial.sql" || got[0].sql == "" ||
+	if len(got) != 4 || got[0].version != 1 || got[0].name != "0001_initial.sql" || got[0].sql == "" ||
 		got[1].version != 2 || got[1].name != "0002_path_sets.sql" || got[1].sql == "" ||
-		got[2].version != 3 || got[2].name != "0003_used_namespaces.sql" || got[2].sql == "" {
-		t.Errorf("migrations = %d, want 0001_initial.sql, 0002_path_sets.sql and 0003_used_namespaces.sql", len(got))
+		got[2].version != 3 || got[2].name != "0003_used_namespaces.sql" || got[2].sql == "" ||
+		got[3].version != 4 || got[3].name != "0004_analysis_list.sql" || got[3].sql == "" {
+		t.Errorf("migrations = %d, want 0001_initial.sql, 0002_path_sets.sql, 0003_used_namespaces.sql "+
+			"and 0004_analysis_list.sql", len(got))
 	}
 }
 
@@ -240,12 +242,12 @@ func TestOpenBadSetChangesNothing(t *testing.T) {
 func TestMigrateEmptySchema(t *testing.T) {
 	_, url := testOpen(t)
 	conn := pgtest.Conn(t, url)
-	want := []string{"analyses", "analysis_path_sets", "read_bodies", "reads", "schema_migrations"}
+	want := []string{"analyses", "analysis_path_sets", "analysis_records", "read_bodies", "reads", "schema_migrations"}
 	if got := testPGTables(t, conn); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3"}) {
-		t.Errorf("versions = %v, want [1 2 3]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4"}) {
+		t.Errorf("versions = %v, want [1 2 3 4]", got)
 	}
 }
 
@@ -303,7 +305,7 @@ func TestMigrateConcurrentOpens(t *testing.T) {
 		set  fs.FS
 		want []string
 	}{
-		"the build's set": {migrations.FS, []string{"1", "2", "3"}},
+		"the build's set": {migrations.FS, []string{"1", "2", "3", "4"}},
 		"a slow set":      {slow, []string{"1", "2"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -387,11 +389,11 @@ func TestOpenNewerSchema(t *testing.T) {
 	if !errors.Is(err, ErrSchemaTooNew) {
 		t.Errorf("error = %v, want ErrSchemaTooNew", err)
 	}
-	if !strings.Contains(err.Error(), "58") || !strings.Contains(err.Error(), "3") {
-		t.Errorf("error %q does not name versions 58 and 3", err)
+	if !strings.Contains(err.Error(), "58") || !strings.Contains(err.Error(), "4") {
+		t.Errorf("error %q does not name versions 58 and 4", err)
 	}
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "58"}) {
-		t.Errorf("versions = %v, want [1 2 3 58]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "58"}) {
+		t.Errorf("versions = %v, want [1 2 3 4 58]", got)
 	}
 }
 

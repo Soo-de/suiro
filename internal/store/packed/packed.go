@@ -30,6 +30,36 @@ func CheckKeys(endpoints []model.Endpoint) error {
 	return nil
 }
 
+// Validate errors when a fails pathset.Validate, which unpacks every row, and
+// otherwise returns a's counts, taken in the same pass. A failed analysis
+// counts nothing.
+func Validate(a model.Analysis) (store.AnalysisCounts, error) {
+	var c store.AnalysisCounts
+	err := pathset.ValidateEach(a, func(paths []model.Path) {
+		for _, p := range paths {
+			switch p.Verdict {
+			case model.Allow:
+				c.Allow++
+			case model.Deny:
+				c.Deny++
+			case model.PlacementDependent:
+				c.Placement++
+			default:
+				c.Unknown++
+			}
+		}
+	})
+	if err != nil || a.Status == model.AnalysisFailed {
+		return store.AnalysisCounts{}, err
+	}
+	for _, f := range a.Findings {
+		if f.New {
+			c.NewFindings++
+		}
+	}
+	return c, nil
+}
+
 // Analysis is one analysis opened for reading its paths. It is immutable and
 // safe for concurrent use.
 type Analysis struct {
