@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -88,13 +90,13 @@ type testBeforeRun struct {
 
 // testBeforeFirst runs the loop over two applications until the first
 // baseline is saved.
-func testBeforeFirst(t *testing.T) testBeforeRun {
+func testBeforeFirst(t *testing.T, mods ...func(*inputs.Config)) testBeforeRun {
 	t.Helper()
 	h := testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod")))
 	inner := h.analyses.AnalysisStore
 	pages := &testBeforeStore{AnalysisStore: inner, size: 1}
 	h.analyses.AnalysisStore = pages
-	lr := h.startLoop(t)
+	lr := h.startLoop(t, mods...)
 	w := h.git.nextWatch(t)
 	lr.publish(t, w, testRebuildRead(t, "prod/t/a", nil, "a"), 1)
 	lr.propagate()
@@ -237,9 +239,56 @@ func TestServiceUnreadableBeforeIsAnalyzedAgain(t *testing.T) {
 	if again.analysis.Base != 0 || next.analysis.Base != again.id {
 		t.Errorf("Bases = %d, %d; want 0 and the re-analysis %d", again.analysis.Base, next.analysis.Base, again.id)
 	}
+	logged := r.lr.logs.named("before cannot be read")
+	if len(logged) != 1 || logged[0].level != slog.LevelWarn || logged[0].attrs["environment"] != "prod" ||
+		logged[0].attrs["before"] != strconv.FormatInt(int64(r.first.ID), 10) ||
+		!strings.Contains(logged[0].attrs["err"], "pathset") {
+		t.Errorf("records = %v, want one Warn naming prod, before %d and the cause", logged, r.first.ID)
+	}
 	// The inputs are those of the first baseline, so the paths are too.
 	r.first.ID = again.id
 	r.wantWhole(t, r.lr.an.calls()[2])
+}
+
+// An unreadable previous result that cannot be analyzed again either is marked
+// outdated as unreadable, not as one of another build.
+func TestServiceUnreadableBeforeThatCannotBeAnalyzedAgain(t *testing.T) {
+	failing := &fakeLoopFirstFails{fail: 2} // the first baseline's analysis passes
+	r := testBeforeFirst(t, func(c *inputs.Config) {
+		failing.Analyzer = c.Analyzer
+		c.Analyzer = failing
+	})
+	r.pages.arm(1, func(s model.PathSet) (model.PathSet, error) {
+		s.Packets = s.Packets[1:]
+		return s, nil
+	})
+	r.change(t)
+	r.lr.untilAnalysis(t)
+	r.lr.an.awaitCall(t)
+	saved := r.lr.awaitSave(t)
+	if saved.err != nil {
+		t.Fatalf("SaveAnalysis: %v", saved.err)
+	}
+
+	id := strconv.FormatInt(int64(r.first.ID), 10)
+	want := fmt.Sprintf("baseline %d could not be read, nor analyzed again with this build", r.first.ID)
+	var found []model.Problem
+	for _, p := range r.lr.an.calls()[2].Problems {
+		if p.Reason == model.ReasonBeforeOutdated {
+			found = append(found, p)
+		}
+	}
+	if len(found) != 1 || found[0].Subject != id || found[0].Message != want {
+		t.Errorf("before-outdated problems = %+v, want one with Subject %q and Message %q", found, id, want)
+	}
+	got := testutil.List(t, saved.analysis)
+	if got.Base != 0 || len(got.Changes) != 0 {
+		t.Errorf("saved Base = %d with %d changes, want none", got.Base, len(got.Changes))
+	}
+	if n := len(r.lr.logs.named("before cannot be read")); n != 1 {
+		t.Errorf("%d unreadable warnings, want 1", n)
+	}
+	fakeAwaitLog(t, r.lr.logs, "before is outdated", 1)
 }
 
 // A baseline analyzed again for this build is compared with all its paths too.

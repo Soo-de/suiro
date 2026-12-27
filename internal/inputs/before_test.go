@@ -18,20 +18,21 @@ import (
 	"github.com/Soo-de/suiro/internal/testutil"
 )
 
-// fakeLoopFirstFails wraps an analyzer; its first Analyze call runs the inner
-// one, so it is recorded, and then fails.
+// fakeLoopFirstFails wraps an analyzer; its first Analyze call, or the one
+// numbered fail, runs the inner one, so it is recorded, and then fails.
 type fakeLoopFirstFails struct {
 	core.Analyzer
 
-	mu sync.Mutex
-	n  int
+	mu   sync.Mutex
+	n    int
+	fail int
 }
 
 func (a *fakeLoopFirstFails) Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error) {
 	res, err := a.Analyzer.Analyze(ctx, b)
 	a.mu.Lock()
 	a.n++
-	first := a.n == 1
+	first := a.n == max(a.fail, 1)
 	a.mu.Unlock()
 	if first {
 		return model.Analysis{}, errors.New("analyzer exploded")
@@ -202,6 +203,10 @@ func TestServiceBeforeOutdatedThatCannotBeRebuilt(t *testing.T) {
 	}
 	if saved.analysis.Status == model.AnalysisFailed {
 		t.Errorf("saved status = %q", saved.analysis.Status)
+	}
+	// Another version is expected after an upgrade, not an unreadable result.
+	if got := lr.logs.named("before cannot be read"); len(got) != 0 {
+		t.Errorf("logged %v", got)
 	}
 
 	logged := fakeAwaitLog(t, lr.logs, "before is outdated", 1)[0]

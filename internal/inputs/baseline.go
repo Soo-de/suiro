@@ -37,22 +37,26 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	var before *model.Analysis
 	var outdated []model.Problem
 	compare := false
-	switch {
-	case !found:
-	case current(latest):
-		before, compare = &latest, true
-	default:
-		again, err := s.reanalyze(ctx, latest)
-		if ctx.Err() != nil {
-			return false
+	if found {
+		if unusable := checkBaseline(latest); unusable == nil {
+			before, compare = &latest, true
+		} else {
+			// Another build's result is expected after an upgrade; a refused one is not.
+			if !errors.Is(unusable, errOtherBuild) {
+				s.log.Warn("before cannot be read", "environment", env, "before", latest.ID, "err", unusable)
+			}
+			again, err := s.reanalyze(ctx, latest)
+			if ctx.Err() != nil {
+				return false
+			}
+			if err != nil {
+				s.log.Warn("before is outdated", "environment", env, "before", latest.ID, "err", err)
+				before, outdated = &latest, []model.Problem{outdatedProblem(latest, unusable)}
+			} else {
+				s.log.Info("before analyzed again", "environment", env, "before", latest.ID, "analysis", again.ID)
+				before, compare = &again, true
+			}
 		}
-		if err != nil {
-			s.log.Warn("before is outdated", "environment", env, "before", latest.ID, "err", err)
-			before, outdated = &latest, []model.Problem{outdatedProblem(latest)}
-			break
-		}
-		s.log.Info("before analyzed again", "environment", env, "before", latest.ID, "analysis", again.ID)
-		before, compare = &again, true
 	}
 	in, err := s.baselineInput(ctx, w, view, before)
 	if err != nil {
@@ -141,7 +145,7 @@ func (s *Service) postpone(ctx context.Context, env string, err error) bool {
 
 // latestBaseline returns the environment's baseline in force with its packed
 // paths and changes; found is false when there is none. It errors when the store
-// cannot give the whole set; what the set holds is for current to check.
+// cannot give the whole set; what the set holds is for checkBaseline.
 func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analysis, found bool, err error) {
 	a, err = s.analyses.LatestBaseline(ctx, env)
 	if errors.Is(err, store.ErrNotFound) {
@@ -259,22 +263,27 @@ func cloneProblems(ps []model.Problem) []model.Problem {
 	return out
 }
 
-// current reports whether a was made by this build's schema and algorithm and
-// is valid, its packed paths and changes included, so that it can be compared
-// with. Cost: unpacking every row of an analysis of this build.
-func current(a model.Analysis) bool {
-	return a.SchemaVersion == model.SchemaVersion && a.AlgorithmVersion == model.AlgorithmVersion &&
-		pathset.Validate(a) == nil
+// errOtherBuild: a result of another schema or algorithm version.
+var errOtherBuild = errors.New("inputs: analysis of another schema or algorithm")
+
+// checkBaseline returns nil when a can be compared with: errOtherBuild for
+// another version, otherwise what pathset.Validate refuses. Cost: unpacking
+// every row of an analysis of this build.
+func checkBaseline(a model.Analysis) error {
+	if a.SchemaVersion != model.SchemaVersion || a.AlgorithmVersion != model.AlgorithmVersion {
+		return errOtherBuild
+	}
+	return pathset.Validate(a)
 }
 
 // outdatedProblem marks a as a Before that this build could not analyze
-// again.
-func outdatedProblem(a model.Analysis) model.Problem {
-	return model.Problem{
-		Reason:  model.ReasonBeforeOutdated,
-		Subject: strconv.FormatInt(int64(a.ID), 10),
-		Message: fmt.Sprintf("baseline %d (schema %d, algorithm %d) could not be analyzed again with this build", a.ID, a.SchemaVersion, a.AlgorithmVersion),
+// again; unusable is what checkBaseline said of it.
+func outdatedProblem(a model.Analysis, unusable error) model.Problem {
+	msg := fmt.Sprintf("baseline %d could not be read, nor analyzed again with this build", a.ID)
+	if errors.Is(unusable, errOtherBuild) {
+		msg = fmt.Sprintf("baseline %d (schema %d, algorithm %d) could not be analyzed again with this build", a.ID, a.SchemaVersion, a.AlgorithmVersion)
 	}
+	return model.Problem{Reason: model.ReasonBeforeOutdated, Subject: strconv.FormatInt(int64(a.ID), 10), Message: msg}
 }
 
 // skip reports whether latest already holds b's inputs: the same fingerprint
