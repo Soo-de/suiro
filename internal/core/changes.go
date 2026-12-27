@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 
 	"github.com/Soo-de/suiro/internal/core/sets"
@@ -35,28 +36,41 @@ func newComparer(space sets.Space, before, after []model.Endpoint) *comparer {
 // sides) × source parts × destination parts).
 func (c *comparer) source(before, after []model.Path) []model.Change {
 	var out []model.Change
-	for len(before) > 0 || len(after) > 0 {
-		// Take the earlier pair; both when equal.
-		order := 0
-		switch {
-		case len(after) == 0:
-			order = -1
-		case len(before) == 0:
-			order = 1
-		default:
-			order = cmp.Compare(before[0].Key.Destination, after[0].Key.Destination)
-		}
-		var b, a []model.Path
-		if order <= 0 {
-			b, before = pairRun(before)
-		}
-		if order >= 0 {
-			a, after = pairRun(after)
-		}
-		out = append(out, c.pair(b, a)...)
+	for b, a := range pairsOf(before, after) {
+		out = append(out, c.pair(b, a, cut(b, a))...)
 	}
 	slices.SortFunc(out, func(a, b model.Change) int { return comparePathKey(a.Key, b.Key) })
 	return out
+}
+
+// pairsOf yields the paths each half has of every pair of one source, in pair
+// order; a half without the pair yields none.
+func pairsOf(before, after []model.Path) iter.Seq2[[]model.Path, []model.Path] {
+	return func(yield func([]model.Path, []model.Path) bool) {
+		before, after := before, after
+		for len(before) > 0 || len(after) > 0 {
+			// Take the earlier pair; both when equal.
+			order := 0
+			switch {
+			case len(after) == 0:
+				order = -1
+			case len(before) == 0:
+				order = 1
+			default:
+				order = cmp.Compare(before[0].Key.Destination, after[0].Key.Destination)
+			}
+			var b, a []model.Path
+			if order <= 0 {
+				b, before = pairRun(before)
+			}
+			if order >= 0 {
+				a, after = pairRun(after)
+			}
+			if !yield(b, a) {
+				return
+			}
+		}
+	}
 }
 
 // pairRun splits the leading run of paths of one pair off paths.
@@ -164,9 +178,9 @@ func cut(before, after []model.Path) []piece {
 	return out
 }
 
-// pair returns the Changes of one source/destination pair; bg or ag is
-// empty when that half does not compute the pair.
-func (c *comparer) pair(bg, ag []model.Path) []model.Change {
+// pair returns the Changes of one source/destination pair from the pieces cut
+// of its two halves; bg or ag is empty when that half does not compute it.
+func (c *comparer) pair(bg, ag []model.Path, pieces []piece) []model.Change {
 	k := bg
 	if len(k) == 0 {
 		k = ag
@@ -176,7 +190,7 @@ func (c *comparer) pair(bg, ag []model.Path) []model.Change {
 	b := newHalf(bg, c.before[source], c.before[destination])
 	a := newHalf(ag, c.after[source], c.after[destination])
 	var out []model.Change
-	for _, pc := range cut(bg, ag) {
+	for _, pc := range pieces {
 		ch := model.Change{Key: model.PathKey{Source: source, Destination: destination, Ports: pc.ports}}
 		if pc.before != nil {
 			ch.Before = pc.before.Verdict

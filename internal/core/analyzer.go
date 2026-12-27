@@ -140,23 +140,23 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 	}
 	before := compared(b)
 	var old beforeRows
-	var c *comparer
+	var steps sourceSteps
 	if before != nil {
 		out.Base = before.ID
 		old = beforeRows{dictionary: p.before, packets: before.Paths.Packets}
-		c = newComparer(p.space, before.Endpoints, out.Endpoints)
+		steps.comparer = newComparer(p.space, before.Endpoints, out.Endpoints)
 	}
-	g := p.openJudging(b.Rules, b.Sources, out.Endpoints, before)
+	steps.judging = p.openJudging(b.Rules, b.Sources, out.Endpoints, before)
 	// The writer names out by its Fingerprint and Base, so both are set by now.
-	w := pathset.NewWriter(out)
-	reached, err := p.run(ctx, a.opts.Limits, old, c, g, w.Add)
+	steps.rows = pathset.NewWriter(out)
+	reached, err := p.run(ctx, a.opts.Limits, old, steps.visit)
 	if err != nil {
 		return fail(err)
 	}
-	if out.Paths, err = w.Finish(); err != nil {
+	if out.Paths, err = steps.rows.Finish(); err != nil {
 		return fail(err)
 	}
-	findings, raised := g.close()
+	findings, raised := steps.judging.close()
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}

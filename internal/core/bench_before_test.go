@@ -10,18 +10,35 @@ import (
 	"github.com/Soo-de/suiro/internal/testutil"
 )
 
+// The namespaces of the larger bundle of every Before benchmark: 994 endpoints.
+const benchNamespaces = 165
+
 // BenchmarkAnalyzeBefore compares with the result of the same cluster one team
-// namespace smaller, which the heap it reports includes: peak-heap-MB counts
-// garbage not yet collected, peak-live-MB only what a collection found in use.
-func BenchmarkAnalyzeBefore(b *testing.B) {
-	const namespaces = 165 // 994 endpoints
+// namespace smaller.
+func BenchmarkAnalyzeBefore(b *testing.B) { benchBefore(b, benchNamespaces-1, benchNamespaces) }
+
+// BenchmarkAnalyzeBeforeSame compares with a result nothing differs from.
+func BenchmarkAnalyzeBeforeSame(b *testing.B) { benchBefore(b, benchNamespaces, benchNamespaces) }
+
+// BenchmarkAnalyzeBeforeNew compares with the result of one team namespace, so
+// that nearly every path is new.
+func BenchmarkAnalyzeBeforeNew(b *testing.B) { benchBefore(b, 1, benchNamespaces) }
+
+// BenchmarkAnalyzeBeforeGone analyzes one team namespace against the result of
+// all of them, so that nearly every path is gone.
+func BenchmarkAnalyzeBeforeGone(b *testing.B) { benchBefore(b, benchNamespaces, 1) }
+
+// benchBefore analyzes the cluster of current team namespaces against the
+// result of the one of previous, which the heap it reports includes: peak-heap-MB counts garbage
+// not yet collected, peak-live-MB only what a collection found in use.
+func benchBefore(b *testing.B, previousNamespaces, currentNamespaces int) {
 	an := benchAnalyzer(b)
-	previous, err := an.Analyze(context.Background(), benchBundle(b, "namespace.yaml", namespaces-1))
+	previous, err := an.Analyze(context.Background(), benchBundle(b, "namespace.yaml", previousNamespaces))
 	if err != nil {
 		b.Fatal(err)
 	}
 	previous.ID = 1
-	bundle := benchBundle(b, "namespace.yaml", namespaces)
+	bundle := benchBundle(b, "namespace.yaml", currentNamespaces)
 	bundle.Before = &previous
 	runtime.GC()
 	peaks := benchPeaks()
