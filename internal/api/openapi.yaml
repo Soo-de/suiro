@@ -811,10 +811,11 @@ components:
         How git-collector last reported a source. connecting: no complete read
         yet, or no report since the server started or the registration changed;
         a read the server already holds may be shown with it. connected: the
-        last read attempt completed. access-error: the collector cannot read the
-        repository. read-error: the last read failed or stopped part way, or the
-        report was in a state this server does not know. With either error an
-        earlier read stays in use.
+        last read attempt completed, or git-collector holds a complete read of
+        the source and fewer than 3 reads in a row have failed since.
+        access-error: the collector cannot read the repository. read-error: the
+        last read failed or stopped part way, or the report was in a state this
+        server does not know. With either error an earlier read stays in use.
       enum: [connecting, connected, access-error, read-error]
     Direction:
       type: string
