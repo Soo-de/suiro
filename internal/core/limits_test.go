@@ -27,7 +27,7 @@ var limitB = dep("default", "b")
 // wantCut checks that exactly the pairs cut names were cut off, each with
 // one Unknown path per protocol over every port, and that the limit changed
 // no other pair of full.
-func wantCut(t *testing.T, got, full model.Analysis, cut func(i int, e ends) bool, reasons ...model.ReasonCode) {
+func wantCut(t *testing.T, got, full testutil.Listed, cut func(i int, e ends) bool, reasons ...model.ReasonCode) {
 	t.Helper()
 	if len(reasons) == 0 {
 		reasons = []model.ReasonCode{model.ReasonAnalysisLimit}
@@ -64,7 +64,7 @@ func wantCut(t *testing.T, got, full model.Analysis, cut func(i int, e ends) boo
 
 // wantLimit checks the one problem of a reached limit. need, when set, is the
 // value the input needed.
-func wantLimit(t *testing.T, a model.Analysis, name string, limit int, need string) {
+func wantLimit(t *testing.T, a testutil.Listed, name string, limit int, need string) {
 	t.Helper()
 	got := problems(a, model.ReasonAnalysisLimit)
 	if len(got) != 1 {
@@ -82,7 +82,7 @@ func wantLimit(t *testing.T, a model.Analysis, name string, limit int, need stri
 }
 
 // wantUnlimited checks that a limit at the input's need cuts nothing.
-func wantUnlimited(t *testing.T, got, full model.Analysis) {
+func wantUnlimited(t *testing.T, got, full testutil.Listed) {
 	t.Helper()
 	if !reflect.DeepEqual(got.Paths, full.Paths) || !reflect.DeepEqual(got.Endpoints, full.Endpoints) {
 		t.Errorf("result differs from the unlimited run: %+v", got.Problems)

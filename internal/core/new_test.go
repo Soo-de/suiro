@@ -12,6 +12,7 @@ import (
 	"github.com/Soo-de/suiro/internal/core"
 	"github.com/Soo-de/suiro/internal/core/sets"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // The expectations follow model.Finding.New and the contract of A1-5c-2b.
@@ -281,7 +282,7 @@ func TestNewSelfCompareMarksNothing(t *testing.T) {
 		"hygiene":                {hygiene, []model.FindingKind{model.FindingHygiene}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			a := analyze(t, testWithBefore(tt.b, testBefore(t, tt.b)))
+			a := analyze(t, testWithBefore(t, tt.b, testBefore(t, tt.b)))
 			seen := map[model.FindingKind]bool{}
 			for _, f := range a.Findings {
 				seen[f.Kind] = true
@@ -303,7 +304,7 @@ func TestNewOutdatedBeforeMarksEverything(t *testing.T) {
 	before := testBefore(t, b)
 	marked := b
 	marked.Problems = []model.Problem{testOutdated(before.ID)}
-	a := analyze(t, testWithBefore(marked, before))
+	a := analyze(t, testWithBefore(t, marked, before))
 	testWantAllNew(t, a, model.FindingForbidden, "f", true)
 	for _, f := range a.Findings {
 		if !f.New {
@@ -331,7 +332,7 @@ func TestNewChangesOnlyBaseChangesAndNew(t *testing.T) {
 	for name, tt := range cases {
 		t.Run(name, func(t *testing.T) {
 			bare := analyze(t, tt.after)
-			got := analyze(t, testWithBefore(tt.after, testBefore(t, tt.before)))
+			got := analyze(t, testWithBefore(t, tt.after, testBefore(t, tt.before)))
 			if got.Base != testBeforeID {
 				t.Errorf("Base %d, want %d", got.Base, testBeforeID)
 			}
@@ -373,7 +374,7 @@ func TestNewDeterminismAndPurity(t *testing.T) {
 	}
 	run := func(t testing.TB) []byte {
 		b1, b2 := build(t)
-		out, err := json.Marshal(analyze(t, testWithBefore(b2, testBefore(t, b1))))
+		out, err := json.Marshal(analyze(t, testWithBefore(t, b2, testBefore(t, b1))))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -390,10 +391,10 @@ func TestNewDeterminismAndPurity(t *testing.T) {
 	t.Run("Bundle and Before are not modified", func(t *testing.T) {
 		b1, b2 := build(t)
 		before := testBefore(t, b1)
-		b := testWithBefore(b2, before)
+		b := testWithBefore(t, b2, before)
 		_, wantB := build(t)
 		analyze(t, b)
-		if !reflect.DeepEqual(before, testBefore(t, b1)) {
+		if !reflect.DeepEqual(testutil.List(t, *b.Before), testBefore(t, b1)) {
 			t.Error("Analyze modified the Before")
 		}
 		b.Before = nil
@@ -412,7 +413,7 @@ func TestNewDeterminismAndPurity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := try(context.Background(), t, an, testWithBefore(b2, testBefore(t, b1))); err != nil {
+		if _, err := try(context.Background(), t, an, testWithBefore(t, b2, testBefore(t, b1))); err != nil {
 			t.Fatal(err)
 		}
 		if calls != 1 {
@@ -426,7 +427,7 @@ func TestNewExplainIgnoresRulesAndBefore(t *testing.T) {
 	b2 := testWithRules(lab(t, deploy("default", "web", "", ""), deploy("default", "api", "", ""),
 		denyIngress("default")), testRulesBoth())
 	bare := lab(t, deploy("default", "web", "", ""), deploy("default", "api", "", ""), denyIngress("default"))
-	with := testWithBefore(b2, testBefore(t, b1))
+	with := testWithBefore(t, b2, testBefore(t, b1))
 	testExplainAgrees(t, with, bare, testExplainKey())
 	// Explain also equals Explain of the same Bundle with no Before.
 	noBefore := b2
@@ -489,7 +490,7 @@ func TestNewRecheckReadsTheBundlesSources(t *testing.T) {
 		deploy("default", "server", "", ""),
 		service("default", "group", "server", "{port: 80}"),
 	}}), testRules([]model.Expectation{e}))
-	a := analyze(t, testWithBefore(b, testBefore(t, b)))
+	a := analyze(t, testWithBefore(t, b, testBefore(t, b)))
 	testWantStatus(t, a, model.FindingForbidden, "f", model.Violated)
 	testWantAllNew(t, a, model.FindingForbidden, "f", false)
 	if flags := testNewFlags(a, model.FindingUnmatched, "f"); len(flags) != 0 {

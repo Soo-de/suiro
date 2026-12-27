@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // The expected results follow the docs of model.Change, model.Finding,
@@ -36,7 +37,7 @@ func sourceWorkloads(t testing.TB, names ...string) model.Bundle {
 // wantRemovedChanges is the Changes of a comparison in which every path is
 // Allow on both sides and only the removed endpoints differ: each path of
 // before with a removed end is closed, in before's order.
-func wantRemovedChanges(t testing.TB, got, before model.Analysis, removed ...model.EndpointKey) {
+func wantRemovedChanges(t testing.TB, got, before testutil.Listed, removed ...model.EndpointKey) {
 	t.Helper()
 	var expected []model.PathKey
 	for _, p := range before.Paths {
@@ -89,7 +90,7 @@ func TestSourcesRemovedSincePreviousResult(t *testing.T) {
 					kept = append(kept, n)
 				}
 			}
-			got := analyze(t, testWithBefore(sourceWorkloads(t, kept...), before))
+			got := analyze(t, testWithBefore(t, sourceWorkloads(t, kept...), before))
 			wantRemovedChanges(t, got, before, gone...)
 			// The paths are those of the after side alone.
 			if bare := analyze(t, sourceWorkloads(t, kept...)); !reflect.DeepEqual(got.Paths, bare.Paths) {
@@ -126,7 +127,7 @@ func TestSourcesRemovedSortingBeforeEverySource(t *testing.T) {
 	if before.Paths[0].Key.Source != renamed {
 		t.Fatalf("setup: first source %s", before.Paths[0].Key.Source)
 	}
-	got := analyze(t, testWithBefore(sourceWorkloads(t, "b"), before))
+	got := analyze(t, testWithBefore(t, sourceWorkloads(t, "b"), before))
 	wantRemovedChanges(t, got, before, renamed)
 }
 
@@ -141,7 +142,7 @@ func TestSourcesWithoutComputedPair(t *testing.T) {
 	}
 
 	before := testBefore(t, sourceWorkloads(t, "a", "z"))
-	compared := analyze(t, testWithBefore(b, before))
+	compared := analyze(t, testWithBefore(t, b, before))
 	if len(compared.Paths) != 0 {
 		t.Errorf("%d paths, want none", len(compared.Paths))
 	}
@@ -182,7 +183,7 @@ func TestSourcesExpectationOverManyWithOneViolating(t *testing.T) {
 	violation := func(i int) model.PathKey {
 		return pathKey(sources[i], dep("default", "server"), model.ProtocolTCP, 0, 65535)
 	}
-	previous := func(t *testing.T, b model.Bundle) model.Analysis {
+	previous := func(t *testing.T, b model.Bundle) testutil.Listed {
 		a := withExpectations(t, b, roomy(), e)
 		a.ID = testBeforeID
 		return a
@@ -200,7 +201,7 @@ func TestSourcesExpectationOverManyWithOneViolating(t *testing.T) {
 			if len(satisfied.Findings) != 0 {
 				t.Fatalf("setup: findings before %+v", satisfied.Findings)
 			}
-			opened := withExpectations(t, testWithBefore(b, satisfied), roomy(), e)
+			opened := withExpectations(t, testWithBefore(t, b, satisfied), roomy(), e)
 			wantFindings(t, opened, finding(model.Violated, nil, violation(bad)))
 
 			// Violated before by another source: the status is not worse.
@@ -210,7 +211,7 @@ func TestSourcesExpectationOverManyWithOneViolating(t *testing.T) {
 			}
 			old := finding(model.Violated, nil, violation(bad))
 			old.New = false
-			wantFindings(t, withExpectations(t, testWithBefore(b, other), roomy(), e), old)
+			wantFindings(t, withExpectations(t, testWithBefore(t, b, other), roomy(), e), old)
 		})
 	}
 	t.Run("several violate", func(t *testing.T) {
@@ -252,7 +253,7 @@ func TestSourcesForbiddenRuleWithOtherSourcesBefore(t *testing.T) {
 		subject("a"): true, subject("b"): true, subject("gone"): true, subject("z"): true,
 	})
 
-	got := analyze(t, testWithBefore(after, before))
+	got := analyze(t, testWithBefore(t, after, before))
 	testWantStatus(t, got, model.FindingForbidden, "f", model.Violated)
 	testWantNew(t, got, model.FindingForbidden, "f", map[string]bool{
 		subject("b"): false, subject("c"): true, subject("new"): true,
@@ -263,7 +264,7 @@ func TestSourcesForbiddenRuleWithOtherSourcesBefore(t *testing.T) {
 	// Stale on both sides, the unmatched form is not New.
 	again := got
 	again.ID = testBeforeID
-	stale := analyze(t, testWithBefore(after, again))
+	stale := analyze(t, testWithBefore(t, after, again))
 	testWantNew(t, stale, model.FindingUnmatched, "f", map[string]bool{"f@sources.endpoints[0]": false})
 	testWantNew(t, stale, model.FindingForbidden, "f", map[string]bool{
 		subject("b"): false, subject("c"): false, subject("new"): false,
@@ -286,14 +287,14 @@ func TestSourcesForbiddenRuleLosingEveryComputedPair(t *testing.T) {
 		"the other source removed":   sourceTiers(t, rules, []string{"a"}, "a"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := analyze(t, testWithBefore(after, before))
+			got := analyze(t, testWithBefore(t, after, before))
 			testWantFindings(t, got, testUnmatchedFinding("f", testBlock, ""))
 
 			again := got
 			again.ID = testBeforeID
 			old := testUnmatchedFinding("f", testBlock, "")
 			old.New = false
-			testWantFindings(t, analyze(t, testWithBefore(after, again)), old)
+			testWantFindings(t, analyze(t, testWithBefore(t, after, again)), old)
 		})
 	}
 }
@@ -325,7 +326,7 @@ func TestSourcesAnyThroughServiceWithUntranslatablePort(t *testing.T) {
 
 // sourceCheckCut checks that exactly the pairs from index first on are cut off
 // and the others are those of full, in one pass over both.
-func sourceCheckCut(t testing.TB, got, full model.Analysis, first int) {
+func sourceCheckCut(t testing.TB, got, full testutil.Listed, first int) {
 	t.Helper()
 	index, cuts, j := -1, 0, 0
 	var last ends
@@ -361,7 +362,7 @@ func sourceCheckCut(t testing.TB, got, full model.Analysis, first int) {
 
 // sourceCheckNumbers checks the one analysis-limit problem of an evaluation
 // limit: the limit, and a need above it and at most total.
-func sourceCheckNumbers(t testing.TB, a model.Analysis, limit, total int) {
+func sourceCheckNumbers(t testing.TB, a testutil.Listed, limit, total int) {
 	t.Helper()
 	p := problems(a, model.ReasonAnalysisLimit)
 	if len(p) != 1 || p[0].Subject != "evaluations" || a.Status != model.AnalysisPartial {
@@ -433,7 +434,7 @@ func sourceMixed(t testing.TB) model.Bundle {
 		deploy("default", "c", "", ""), hostDeploy("default", "node-agent"),
 		ingressPorts("default", "in", "server", "{port: 80}"),
 		denyEgress("default")), rules)
-	return testWithBefore(after, before)
+	return testWithBefore(t, after, before)
 }
 
 func TestSourcesSameResultAtEveryParallelism(t *testing.T) {
@@ -480,7 +481,7 @@ func sourceWantStopped(t testing.TB, ctx context.Context, b model.Bundle, limits
 	got, err := try(ctx, t, newAnalyzerWith(t, adapters(), limits), b)
 	if !errors.Is(err, target) || !reflect.DeepEqual(got, model.Analysis{}) {
 		t.Fatalf("error %v with %d paths and %d changes; want %v and no result",
-			err, len(got.Paths), len(got.Changes), target)
+			err, len(testutil.List(t, got).Paths), len(testutil.List(t, got).Changes), target)
 	}
 }
 
@@ -559,7 +560,7 @@ func TestSourcesBeyondOneWindow(t *testing.T) {
 		for _, n := range extra {
 			gone = append(gone, dep("default", n))
 		}
-		compared := testWithBefore(b, before)
+		compared := testWithBefore(t, b, before)
 		got := analyze(t, compared)
 		wantRemovedChanges(t, got, before, gone...)
 		if !reflect.DeepEqual(got.Paths, full.Paths) {

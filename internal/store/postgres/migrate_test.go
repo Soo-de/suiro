@@ -250,7 +250,7 @@ func TestMigrateEmptySchema(t *testing.T) {
 
 func TestMigrateSecondOpenAppliesNothing(t *testing.T) {
 	first, url := testOpen(t)
-	id, err := first.SaveAnalysis(t.Context(), storetest.Lab())
+	id, err := first.SaveAnalysis(t.Context(), storetest.Lab().ToModel(t))
 	if err != nil {
 		t.Fatalf("SaveAnalysis: %v", err)
 	}
@@ -595,7 +595,7 @@ func TestOpenConnectionsCarryTheApplicationName(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(s.Close)
-	if _, err := s.SaveAnalysis(t.Context(), storetest.Lab()); err != nil {
+	if _, err := s.SaveAnalysis(t.Context(), storetest.Lab().ToModel(t)); err != nil {
 		t.Fatalf("SaveAnalysis: %v", err)
 	}
 	if n := testPGConnections(t, conn, name); n == 0 {

@@ -74,6 +74,9 @@ func testWriteFile(t *testing.T, data []byte) string {
 
 func testMarshal(t *testing.T, v any) []byte {
 	t.Helper()
+	if b, ok := v.(model.Bundle); ok {
+		return testutil.BundleJSON(t, b)
+	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
@@ -101,10 +104,9 @@ func testDecodeStrict(t *testing.T, data string, v any) {
 }
 
 // decodeAnalysis reads stdout as one Analysis that passes Validate.
-func testDecodeAnalysis(t *testing.T, stdout string) model.Analysis {
+func testDecodeAnalysis(t *testing.T, stdout string) testutil.Listed {
 	t.Helper()
-	var a model.Analysis
-	testDecodeStrict(t, stdout, &a)
+	a := testutil.DecodeListed(t, []byte(stdout))
 	if err := a.Validate(); err != nil {
 		t.Fatalf("analysis does not validate: %v", err)
 	}

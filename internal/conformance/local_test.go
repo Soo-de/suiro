@@ -3,7 +3,6 @@ package conformance
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,16 +12,14 @@ import (
 	"github.com/Soo-de/suiro/internal/app"
 	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // localRun analyzes the scenario through the CLI, from a bundle file that
 // carries the scenario's profile, and returns the JSON result and exit code.
-func localRun(t *testing.T, s Scenario) (model.Analysis, int) {
+func localRun(t *testing.T, s Scenario) (testutil.Listed, int) {
 	t.Helper()
-	data, err := json.Marshal(scenarioBundle(t, s))
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := testutil.BundleJSON(t, scenarioBundle(t, s))
 	file := filepath.Join(t.TempDir(), "bundle.json")
 	if err := os.WriteFile(file, data, 0o600); err != nil {
 		t.Fatal(err)
@@ -33,12 +30,8 @@ func localRun(t *testing.T, s Scenario) (model.Analysis, int) {
 	if code == app.ExitNoResult {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
-	var a model.Analysis
-	d := json.NewDecoder(&stdout)
-	d.DisallowUnknownFields()
-	if err := d.Decode(&a); err != nil {
-		t.Fatalf("decode: %v; stderr %s", err, stderr.String())
-	}
+	t.Logf("stderr %s", stderr.String())
+	a := testutil.DecodeListed(t, stdout.Bytes())
 	if err := a.Validate(); err != nil {
 		t.Fatalf("result does not validate: %v", err)
 	}

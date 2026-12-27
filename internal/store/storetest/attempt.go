@@ -8,6 +8,7 @@ import (
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // TestLatestBaselineAttempt checks LatestBaselineAttempt of every
@@ -45,7 +46,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 		if err != nil {
 			t.Fatalf("LatestBaseline: %v", err)
 		}
-		if g, w := encode(t, got), encode(t, latest); g != w {
+		if g, w := encode(t, testutil.List(t, got)), encode(t, testutil.List(t, latest)); g != w {
 			t.Errorf("attempt differs from LatestBaseline:\ngot  %s\nwant %s", g, w)
 		}
 	})
@@ -119,7 +120,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 		s := open(t)
 		a := baseline("lab", "A", model.AnalysisDone)
 		id := save(t, s, a)
-		got := attemptOf(t, s, "lab")
+		got := testutil.List(t, attemptOf(t, s, "lab"))
 		got.Environment = "changed"
 		got.ToolVersion = "changed"
 		got.Paths = allPaths(t, s, id)
@@ -141,7 +142,7 @@ func TestLatestBaselineAttempt(t *testing.T, open func(t *testing.T) store.Analy
 				if i%2 == 0 {
 					st = model.AnalysisDone
 				}
-				if _, err := s.SaveAnalysis(t.Context(), baseline("lab", "w", st)); err != nil {
+				if _, err := s.SaveAnalysis(t.Context(), baseline("lab", "w", st).ToModel(t)); err != nil {
 					t.Errorf("SaveAnalysis: %v", err)
 				}
 			}()

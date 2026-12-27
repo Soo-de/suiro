@@ -12,6 +12,7 @@ import (
 	"github.com/Soo-de/suiro/internal/inputs"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // testBeforeStore counts the PathSet reads and can spoil one. It hands out at
@@ -120,9 +121,9 @@ func (r testBeforeRun) wantWhole(t *testing.T, b model.Bundle) {
 	if b.Before == nil || b.Before.ID != r.first.ID {
 		t.Fatalf("Before = %+v, want baseline %d", b.Before, r.first.ID)
 	}
-	if got, want := testBeforeJSON(t, b.Before.Paths), testBeforeJSON(t, r.paths); got != want {
+	if got, want := testBeforeJSON(t, testutil.List(t, *b.Before).Paths), testBeforeJSON(t, r.paths); got != want {
 		t.Errorf("Before has %d paths, want all %d in stored order:\ngot  %s\nwant %s",
-			len(b.Before.Paths), len(r.paths), got, want)
+			len(testutil.List(t, *b.Before).Paths), len(r.paths), got, want)
 	}
 	for _, p := range b.Problems {
 		if p.Reason == model.ReasonBeforeOutdated {
@@ -146,17 +147,19 @@ func TestServiceBeforeCarriesEveryPath(t *testing.T) {
 	}
 
 	// The same comparison made directly, with the whole previous result.
-	before := r.first
+	before := testutil.List(t, r.first)
 	before.Paths = r.paths
-	b.Before = &before
-	want, err := r.lr.h.analyzer.Analyze(context.Background(), b)
+	whole := before.ToModel(t)
+	b.Before = &whole
+	res, err := r.lr.h.analyzer.Analyze(context.Background(), b)
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
+	want := testutil.List(t, res)
 	if len(want.Changes) == 0 {
 		t.Fatal("the change makes no difference; the test proves nothing")
 	}
-	got := saved.analysis
+	got := testutil.List(t, saved.analysis)
 	for name, pair := range map[string][2]any{
 		"changes": {got.Changes, want.Changes}, "findings": {got.Findings, want.Findings},
 		"problems": {got.Problems, want.Problems},
@@ -246,7 +249,7 @@ func TestServiceBeforeAnalyzedAgainCarriesEveryPath(t *testing.T) {
 	if second.Before == nil || second.Before.ID != again.id {
 		t.Fatalf("Before = %+v, want the re-analysis %d", second.Before, again.id)
 	}
-	if g, w := testBeforeJSON(t, second.Before.Paths), testBeforeJSON(t, want); g != w {
+	if g, w := testBeforeJSON(t, testutil.List(t, *second.Before).Paths), testBeforeJSON(t, want); g != w {
 		t.Errorf("Before.Paths:\ngot  %s\nwant %s", g, w)
 	}
 }
@@ -258,9 +261,10 @@ func TestRebuildTakesAnAnalysisWithoutPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if header.Paths != nil {
-		t.Fatalf("Analysis returned %d paths, want nil", len(header.Paths))
+	listed := testutil.List(t, header)
+	if listed.Paths != nil {
+		t.Fatalf("Analysis returned %d paths, want nil", len(listed.Paths))
 	}
-	b := testRebuildOK(t, h, h.open(t), header)
+	b := testRebuildOK(t, h, h.open(t), listed)
 	testRebuildSame(t, b, r)
 }

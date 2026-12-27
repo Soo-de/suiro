@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // The workload endpoints of Lab.
@@ -20,9 +21,9 @@ const (
 //
 // LabDB is in namespace "data", LabAPI and LabWeb in "shop". Every workload
 // has a class in node group "a"; LabWeb also has one in node group "b".
-func Lab() model.Analysis {
+func Lab() testutil.Listed {
 	const internet = model.EndpointInternet
-	return model.Analysis{
+	return testutil.Listed{Analysis: model.Analysis{
 		Kind:             model.AnalysisBaseline,
 		Environment:      "lab",
 		Status:           model.AnalysisDone,
@@ -43,21 +44,6 @@ func Lab() model.Analysis {
 			workload(LabAPI, "shop", "api", classA()),
 			workload(LabWeb, "shop", "web", classA(), classB()),
 		},
-		Paths: []model.Path{
-			path(internet, LabDB, tcp(5432), model.Deny),
-			path(internet, LabWeb, tcp(8080), model.Allow),
-			path(LabDB, LabAPI, tcp(8080), model.Deny),
-			path(LabAPI, internet, tcp(443), model.Allow),
-			path(LabAPI, LabDB, tcp(5432), model.Allow),
-			{
-				Key:     key(LabAPI, LabDB, udp(53)),
-				Verdict: model.Unknown,
-				Reasons: []model.ReasonCode{model.ReasonIPBlockPodMatchUnknown},
-			},
-			{Key: key(LabAPI, LabWeb, tcp(8080)), Verdict: model.PlacementDependent, Outcomes: "PB"},
-			{Key: key(LabWeb, LabDB, tcp(5432)), Verdict: model.PlacementDependent, Outcomes: "BP"},
-			path(LabWeb, LabAPI, model.PortRange{Protocol: model.ProtocolTCP, From: 30000, To: 32767}, model.Allow),
-		},
 		Unexamined: []model.Unexamined{},
 		Limits: model.Limits{
 			Endpoints:           1000,
@@ -66,12 +52,26 @@ func Lab() model.Analysis {
 			PortRangesPerPair:   1000,
 			Evaluations:         1000,
 		},
-	}
+	}, Paths: []model.Path{
+		path(internet, LabDB, tcp(5432), model.Deny),
+		path(internet, LabWeb, tcp(8080), model.Allow),
+		path(LabDB, LabAPI, tcp(8080), model.Deny),
+		path(LabAPI, internet, tcp(443), model.Allow),
+		path(LabAPI, LabDB, tcp(5432), model.Allow),
+		{
+			Key:     key(LabAPI, LabDB, udp(53)),
+			Verdict: model.Unknown,
+			Reasons: []model.ReasonCode{model.ReasonIPBlockPodMatchUnknown},
+		},
+		{Key: key(LabAPI, LabWeb, tcp(8080)), Verdict: model.PlacementDependent, Outcomes: "PB"},
+		{Key: key(LabWeb, LabDB, tcp(5432)), Verdict: model.PlacementDependent, Outcomes: "BP"},
+		path(LabWeb, LabAPI, model.PortRange{Protocol: model.ProtocolTCP, From: 30000, To: 32767}, model.Allow),
+	}}
 }
 
 // Failed returns Lab as a failed analysis: no endpoints or paths, and one
 // analysis-timeout problem.
-func Failed() model.Analysis {
+func Failed() testutil.Listed {
 	a := Lab()
 	a.Status = model.AnalysisFailed
 	a.Endpoints = []model.Endpoint{}

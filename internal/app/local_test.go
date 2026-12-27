@@ -64,14 +64,14 @@ func testForbiddenEverything() model.Expectation {
 
 // ignoredContent is every kind of content local mode drops, one per case and
 // all together.
-func testIgnoredContent() map[string]func(b *model.Bundle) {
+func testIgnoredContent(t *testing.T) map[string]func(b *model.Bundle) {
 	hygiene := model.HygieneRule{ID: "test.np", Name: "np", Check: model.CheckNamespaceWithoutPolicy}
-	before := &model.Analysis{
+	before := testutil.Listed{Analysis: model.Analysis{
 		ID: 7, Kind: model.AnalysisBaseline, Environment: "lab", Status: model.AnalysisDone,
 		SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion,
-		Inputs: []model.SnapshotRef{}, Endpoints: []model.Endpoint{}, Paths: []model.Path{},
+		Inputs: []model.SnapshotRef{}, Endpoints: []model.Endpoint{},
 		Unexamined: []model.Unexamined{},
-	}
+	}, Paths: []model.Path{}}.ToModel(t)
 	cases := map[string]func(b *model.Bundle){
 		"lab profile": func(b *model.Bundle) { b.Profile = testutil.LabProfile() },
 		"profile with only a CNI": func(b *model.Bundle) {
@@ -85,10 +85,10 @@ func testIgnoredContent() map[string]func(b *model.Bundle) {
 			b.Rules = model.RuleSet{Forbidden: []model.Expectation{testForbiddenEverything()}}
 		},
 		"hygiene rule": func(b *model.Bundle) { b.Rules = model.RuleSet{Hygiene: []model.HygieneRule{hygiene}} },
-		"before side":  func(b *model.Bundle) { b.Before = before },
+		"before side":  func(b *model.Bundle) { b.Before = &before },
 		"pull request with a before side": func(b *model.Bundle) {
 			pr := testPullRequest
-			b.Kind, b.PullRequest, b.Before = model.AnalysisPullRequest, &pr, before
+			b.Kind, b.PullRequest, b.Before = model.AnalysisPullRequest, &pr, &before
 		},
 	}
 	cases["everything"] = func(b *model.Bundle) {
@@ -96,14 +96,14 @@ func testIgnoredContent() map[string]func(b *model.Bundle) {
 		b.Rules = model.RuleSet{
 			Version: 4, Forbidden: []model.Expectation{testForbiddenEverything()}, Hygiene: []model.HygieneRule{hygiene},
 		}
-		b.Before = before
+		b.Before = &before
 	}
 	return cases
 }
 
 func TestLocalModeIgnoresProfileRulesAndBefore(t *testing.T) {
 	for _, name := range []string{"np-deny-all-ingress", "expectations", "np-invalid"} {
-		for content, add := range testIgnoredContent() {
+		for content, add := range testIgnoredContent(t) {
 			t.Run(name+"/"+content, func(t *testing.T) {
 				plain := testScenario(t, name)
 				full := testScenario(t, name)

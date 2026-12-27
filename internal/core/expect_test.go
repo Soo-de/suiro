@@ -52,7 +52,7 @@ var internetOnly = selector{Internet: true}
 // withExpectations analyzes b with the expectations added to the fragment of
 // the source each one's origin names.
 func withExpectations(t testing.TB, b model.Bundle, limits model.Limits,
-	expectations ...model.Expectation) model.Analysis {
+	expectations ...model.Expectation) testutil.Listed {
 	t.Helper()
 	adapter := fakeAdapter{change: func(f *model.Fragment) {
 		for _, e := range expectations {
@@ -66,14 +66,15 @@ func withExpectations(t testing.TB, b model.Bundle, limits model.Limits,
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
-	if err := a.Validate(); err != nil {
+	l := testutil.List(t, a)
+	if err := l.Validate(); err != nil {
 		t.Fatalf("result does not validate: %v", err)
 	}
-	return a
+	return l
 }
 
 // findings returns the findings with empty lists written as nil.
-func findings(a model.Analysis) []model.Finding {
+func findings(a testutil.Listed) []model.Finding {
 	var out []model.Finding
 	for _, f := range a.Findings {
 		if len(f.Paths) == 0 {
@@ -111,7 +112,7 @@ func unmatched(locator string) model.Finding {
 
 // wantFindings checks the findings of a, comparing the paths of each as a
 // set that must not repeat a key.
-func wantFindings(t testing.TB, a model.Analysis, expected ...model.Finding) {
+func wantFindings(t testing.TB, a testutil.Listed, expected ...model.Finding) {
 	t.Helper()
 	got := findings(a)
 	normalize := func(list []model.Finding) []model.Finding {

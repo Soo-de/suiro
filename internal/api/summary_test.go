@@ -9,6 +9,7 @@ import (
 	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 func summaryNS(name string) api.EdgeGroup { return api.EdgeGroup{Namespace: name} }
@@ -33,10 +34,10 @@ func summaryPath(src, dst model.EndpointKey, port uint16, v model.Verdict) model
 }
 
 // summarizeWhole is the summary of a with all its paths counted at once.
-func summarizeWhole(a model.Analysis) api.AnalysisSummary {
+func summarizeWhole(a testutil.Listed) api.AnalysisSummary {
 	c := api.NewEdgeCounter(a.Endpoints)
 	c.Add(a.Paths)
-	return api.Summarize(a, c.Edges())
+	return api.Summarize(a.Analysis, c.Edges())
 }
 
 func TestSummarizeLab(t *testing.T) {
@@ -198,7 +199,7 @@ func TestSummarizeFailedHasNoNullLists(t *testing.T) {
 }
 
 func TestSummarizeNilListsBecomeEmpty(t *testing.T) {
-	got := summarizeWhole(model.Analysis{})
+	got := summarizeWhole(testutil.Listed{})
 	lists := map[string]bool{
 		"Inputs": got.Inputs == nil, "Unexamined": got.Unexamined == nil, "Endpoints": got.Endpoints == nil,
 		"Edges": got.Edges == nil, "Findings": got.Findings == nil, "Problems": got.Problems == nil,

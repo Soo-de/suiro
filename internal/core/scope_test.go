@@ -44,7 +44,7 @@ func threeSources(t *testing.T, docs map[model.SourceID][]string) *testutil.Bund
 
 // wantCovered checks that exactly the pairs with a covered end are Unknown
 // for the reasons, with no outcomes, and that every other pair is allowed.
-func wantCovered(t *testing.T, a model.Analysis, covered []model.EndpointKey, reasons ...model.ReasonCode) {
+func wantCovered(t *testing.T, a testutil.Listed, covered []model.EndpointKey, reasons ...model.ReasonCode) {
 	t.Helper()
 	for _, p := range a.Paths {
 		if !slices.Contains(covered, p.Key.Source) && !slices.Contains(covered, p.Key.Destination) {
@@ -118,7 +118,7 @@ func TestFragmentProblemCoversItsSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantCovered(t, a, []model.EndpointKey{inAlpha, inExtra}, model.ReasonIPFamilyUnsupported)
+	wantCovered(t, testutil.List(t, a), []model.EndpointKey{inAlpha, inExtra}, model.ReasonIPFamilyUnsupported)
 }
 
 func TestInvalidObject(t *testing.T) {
@@ -318,7 +318,7 @@ func TestCoverageByCarrierAndSubject(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantCovered(t, a, tt.covered, model.ReasonIPFamilyUnsupported)
+			wantCovered(t, testutil.List(t, a), tt.covered, model.ReasonIPFamilyUnsupported)
 		})
 	}
 	t.Run("in the Bundle about no source", func(t *testing.T) {
@@ -370,8 +370,8 @@ func TestClusterFragmentProblemMakesTheReadUnusable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantAll(t, a, worker, server, tt.verdict, tt.reasons...)
-			wantAll(t, a, server, worker, model.Allow)
+			wantAll(t, testutil.List(t, a), worker, server, tt.verdict, tt.reasons...)
+			wantAll(t, testutil.List(t, a), server, worker, model.Allow)
 		})
 	}
 }

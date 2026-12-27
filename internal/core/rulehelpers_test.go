@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // The expected findings of rules follow the frozen docs of model.Expectation,
@@ -43,7 +44,7 @@ func testWithRules(b model.Bundle, rules model.RuleSet) model.Bundle {
 }
 
 // testAnalyzeRules analyzes b with the rules; the result must validate.
-func testAnalyzeRules(t testing.TB, b model.Bundle, rules model.RuleSet) model.Analysis {
+func testAnalyzeRules(t testing.TB, b model.Bundle, rules model.RuleSet) testutil.Listed {
 	t.Helper()
 	return analyze(t, testWithRules(b, rules))
 }
@@ -80,7 +81,7 @@ func testHygieneFinding(rule string, subject model.ObjectKey, status model.Expec
 
 // testWantFindings is wantFindings with the expected list put in the contract's
 // canonical order first: Rule, Subject as a plain string, Kind, Locator.
-func testWantFindings(t testing.TB, a model.Analysis, expected ...model.Finding) {
+func testWantFindings(t testing.TB, a testutil.Listed, expected ...model.Finding) {
 	t.Helper()
 	sorted := slices.Clone(expected)
 	slices.SortStableFunc(sorted, func(x, y model.Finding) int {

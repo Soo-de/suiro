@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // testRuleSet is a forbidden rule over every endpoint pair and port, in mode
@@ -51,10 +52,11 @@ func TestRulesLeaveEveryScenarioAlone(t *testing.T) {
 			bundle.Rules = testRuleSet()
 			analyzer := scenarioAnalyzer(t)
 			plain := analyzeScenario(t, s)
-			with, err := analyzer.Analyze(context.Background(), bundle)
+			res, err := analyzer.Analyze(context.Background(), bundle)
 			if err != nil {
 				t.Fatalf("Analyze with rules: %v", err)
 			}
+			with := testutil.List(t, res)
 			if err := with.Validate(); err != nil {
 				t.Fatalf("result with rules does not validate: %v", err)
 			}
@@ -107,10 +109,11 @@ func TestAllToAllRuleAgreesWithVerdicts(t *testing.T) {
 		t.Run(s.Name, func(t *testing.T) {
 			bundle := scenarioBundle(t, s)
 			bundle.Rules = testRuleSet()
-			a, err := scenarioAnalyzer(t).Analyze(context.Background(), bundle)
+			res, err := scenarioAnalyzer(t).Analyze(context.Background(), bundle)
 			if err != nil {
 				t.Fatalf("Analyze: %v", err)
 			}
+			a := testutil.List(t, res)
 			bySubject := make(map[string]model.Finding)
 			for _, f := range testOfKind(a.Findings, model.FindingForbidden) {
 				if f.Rule != "all-to-all" || f.Mode != model.ModeBlock || !f.New || len(f.Paths) != 1 ||

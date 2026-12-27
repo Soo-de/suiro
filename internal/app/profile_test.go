@@ -25,7 +25,7 @@ const testProfileRow = "local mode cluster profile from --profile; no rule set o
 
 // testProfileClosed returns the paths from the payments workloads into the
 // default-deny namespace.
-func testProfileClosed(t *testing.T, a model.Analysis) []model.Path {
+func testProfileClosed(t *testing.T, a testutil.Listed) []model.Path {
 	t.Helper()
 	var out []model.Path
 	for _, p := range a.Paths {
@@ -40,7 +40,7 @@ func testProfileClosed(t *testing.T, a model.Analysis) []model.Path {
 	return out
 }
 
-func testProfileWantDeny(t *testing.T, a model.Analysis) {
+func testProfileWantDeny(t *testing.T, a testutil.Listed) {
 	t.Helper()
 	for _, p := range testProfileClosed(t, a) {
 		if p.Verdict != model.Deny {
@@ -52,7 +52,7 @@ func testProfileWantDeny(t *testing.T, a model.Analysis) {
 	}
 }
 
-func testProfileWantUnknown(t *testing.T, a model.Analysis) {
+func testProfileWantUnknown(t *testing.T, a testutil.Listed) {
 	t.Helper()
 	for _, p := range testProfileClosed(t, a) {
 		if p.Verdict != model.Unknown || !slices.Contains(p.Reasons, model.ReasonPolicyEnforcementUnknown) {
@@ -137,7 +137,7 @@ func TestProfileReplacesTheBundles(t *testing.T) {
 		t.Errorf("a bundle with nothing to ignore prints the notice: %q", want.stderr)
 	}
 
-	cases := testIgnoredContent()
+	cases := testIgnoredContent(t)
 	cases["a profile that says off"] = func(b *model.Bundle) {
 		b.Profile = model.ClusterProfile{CNI: "flannel", NetworkPolicyEnforcement: model.ToggleOff}
 	}

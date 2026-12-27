@@ -156,7 +156,7 @@ func testDirRun(t *testing.T, folder, registrations string, more ...string) test
 }
 
 // testDirAnalysis runs a folder as JSON and wants the exit code.
-func testDirAnalysis(t *testing.T, code int, folder, registrations string, more ...string) (model.Analysis, testCLIResult) {
+func testDirAnalysis(t *testing.T, code int, folder, registrations string, more ...string) (testutil.Listed, testCLIResult) {
 	t.Helper()
 	r := testDirRun(t, folder, registrations, append(more, "--format", "json")...)
 	if r.code != code || r.stdout == "" {
@@ -165,7 +165,7 @@ func testDirAnalysis(t *testing.T, code int, folder, registrations string, more 
 	return testDecodeAnalysis(t, r.stdout), r
 }
 
-func testDirEndpoints(a model.Analysis) []model.EndpointKey {
+func testDirEndpoints(a testutil.Listed) []model.EndpointKey {
 	var out []model.EndpointKey
 	for _, e := range a.Endpoints {
 		if strings.HasPrefix(string(e.Key), "k8s:") {
@@ -176,7 +176,7 @@ func testDirEndpoints(a model.Analysis) []model.EndpointKey {
 	return out
 }
 
-func testDirInputs(a model.Analysis) []model.SourceID {
+func testDirInputs(a testutil.Listed) []model.SourceID {
 	var out []model.SourceID
 	for _, in := range a.Inputs {
 		out = append(out, in.Key.Source)

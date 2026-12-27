@@ -8,6 +8,7 @@ import (
 
 	"github.com/Soo-de/suiro/internal/inputs"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // walkViaOutdated stores a baseline of prod/t/x with Base 0 whose only link back
@@ -26,7 +27,7 @@ func walkViaOutdated(t *testing.T, h *testServiceHarness, subject string) testRe
 	return out
 }
 
-func walkID(a model.Analysis) string { return strconv.FormatInt(int64(a.ID), 10) }
+func walkID(a testutil.Listed) string { return strconv.FormatInt(int64(a.ID), 10) }
 
 // walkViaBase stores a baseline of prod/t/x compared with prev.
 func walkViaBase(t *testing.T, h *testServiceHarness, prev testRebuilt) testRebuilt {

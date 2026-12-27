@@ -62,7 +62,7 @@ func testCanceledInvalidSave(t *testing.T, open opener) {
 	cancel()
 	a := Lab()
 	a.Paths[1], a.Paths[2] = a.Paths[2], a.Paths[1]
-	if _, err := s.SaveAnalysis(ctx, a); !errors.Is(err, context.Canceled) {
+	if _, err := s.SaveAnalysis(ctx, a.ToModel(t)); !errors.Is(err, context.Canceled) {
 		t.Errorf("SaveAnalysis: error = %v, want context.Canceled", err)
 	}
 	_, err := s.LatestBaseline(t.Context(), "lab")
@@ -120,7 +120,7 @@ func testConcurrentCreatedAt(t *testing.T, open opener) {
 		wg.Go(func() {
 			<-start
 			for i := range each {
-				id, err := s.SaveAnalysis(ctx, Lab())
+				id, err := s.SaveAnalysis(ctx, Lab().ToModel(t))
 				if err != nil {
 					t.Errorf("SaveAnalysis: %v", err)
 					return

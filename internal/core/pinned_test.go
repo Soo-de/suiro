@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/testutil"
@@ -43,6 +44,32 @@ type pinned struct {
 	Digests   map[string]string `json:"digests"`
 }
 
+// testEnvelope is every field of model.Analysis with its tag, in order: the
+// bytes of the "envelope" digest. The fields pin records apart stay zero.
+type testEnvelope struct {
+	ID               model.AnalysisID     `json:"id,omitempty"`
+	Base             model.AnalysisID     `json:"base,omitempty"`
+	Kind             model.AnalysisKind   `json:"kind"`
+	Environment      string               `json:"environment"`
+	PullRequest      *model.PullRequest   `json:"pullRequest,omitempty"`
+	Status           model.AnalysisStatus `json:"status"`
+	Fingerprint      model.Digest         `json:"fingerprint"`
+	ToolVersion      string               `json:"toolVersion"`
+	SchemaVersion    int                  `json:"schemaVersion"`
+	AlgorithmVersion int                  `json:"algorithmVersion"`
+	RuleSetVersion   int64                `json:"ruleSetVersion"`
+	CreatedAt        time.Time            `json:"createdAt,omitzero"`
+	Inputs           []model.SnapshotRef  `json:"inputs"`
+	Profile          model.ClusterProfile `json:"profile"`
+	Endpoints        []model.Endpoint     `json:"endpoints"`
+	Paths            []model.Path         `json:"paths"`
+	Changes          []model.Change       `json:"changes,omitempty"`
+	Findings         []model.Finding      `json:"findings,omitempty"`
+	Problems         []model.Problem      `json:"problems,omitempty"`
+	Unexamined       []model.Unexamined   `json:"unexamined"`
+	Limits           model.Limits         `json:"limits"`
+}
+
 func pinnedDigest(t *testing.T, v any) string {
 	t.Helper()
 	h := sha256.New()
@@ -52,11 +79,15 @@ func pinnedDigest(t *testing.T, v any) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-func pin(t *testing.T, a model.Analysis) pinned {
+func pin(t *testing.T, a testutil.Listed) pinned {
 	t.Helper()
-	rest := a
-	rest.Endpoints, rest.Paths, rest.Changes, rest.Findings, rest.Problems = nil, nil, nil, nil, nil
-	rest.Status, rest.Base = "", 0
+	rest := testEnvelope{
+		ID: a.ID, Kind: a.Kind, Environment: a.Environment, PullRequest: a.PullRequest,
+		Fingerprint: a.Fingerprint, ToolVersion: a.ToolVersion,
+		SchemaVersion: a.SchemaVersion, AlgorithmVersion: a.AlgorithmVersion,
+		RuleSetVersion: a.RuleSetVersion, CreatedAt: a.CreatedAt, Inputs: a.Inputs,
+		Profile: a.Profile, Unexamined: a.Unexamined, Limits: a.Limits,
+	}
 	return pinned{
 		Endpoints: len(a.Endpoints), Paths: len(a.Paths), Changes: len(a.Changes),
 		Findings: len(a.Findings), Problems: len(a.Problems),
@@ -326,7 +357,7 @@ type pinnedFacts struct {
 }
 
 // pinnedCheck fails t when a lacks what the scenario is meant to pin.
-func pinnedCheck(t *testing.T, a model.Analysis, f pinnedFacts) {
+func pinnedCheck(t *testing.T, a testutil.Listed, f pinnedFacts) {
 	t.Helper()
 	pairs, cutPairs := 0, 0
 	for i, x := range a.Paths {
@@ -387,7 +418,7 @@ func pinnedCheck(t *testing.T, a model.Analysis, f pinnedFacts) {
 
 // pinnedCheckEndpoints wants endpoints that came, that went and that changed
 // their classes between the two results.
-func pinnedCheckEndpoints(t *testing.T, before, after model.Analysis) {
+func pinnedCheckEndpoints(t *testing.T, before, after testutil.Listed) {
 	t.Helper()
 	old := map[model.EndpointKey]string{}
 	for _, e := range before.Endpoints {
@@ -409,7 +440,7 @@ func pinnedCheckEndpoints(t *testing.T, before, after model.Analysis) {
 
 // pinnedCheckChanges wants every list of model.Change in use, and changes of
 // sources that came and of sources that went first, in the middle and last.
-func pinnedCheckChanges(t *testing.T, a model.Analysis) {
+func pinnedCheckChanges(t *testing.T, a testutil.Listed) {
 	t.Helper()
 	var workloads []model.EndpointKey
 	after := map[model.EndpointKey]bool{}
@@ -460,6 +491,7 @@ func TestPinnedResults(t *testing.T) {
 	oldBundle, nowBundle := pinnedBundle(t, old), pinnedBundle(t, now)
 	previous := analyzeLimits(t, oldBundle, roomy())
 	previous.ID = 7
+	previous7 := previous.ToModel(t)
 
 	scenarios := []struct {
 		name   string
@@ -468,8 +500,8 @@ func TestPinnedResults(t *testing.T) {
 		facts  pinnedFacts
 	}{
 		{"no previous result", roomy(), nil, pinnedFacts{}},
-		{"compared", roomy(), &previous, pinnedFacts{compared: true}},
-		{"compared and cut off by limits", pinnedCut(), &previous, pinnedFacts{compared: true, cut: true}},
+		{"compared", roomy(), &previous7, pinnedFacts{compared: true}},
+		{"compared and cut off by limits", pinnedCut(), &previous7, pinnedFacts{compared: true, cut: true}},
 	}
 	recorded := map[string]pinned{}
 	if !*updatePinned {
@@ -494,17 +526,18 @@ func TestPinnedResults(t *testing.T) {
 				runtime.GOMAXPROCS(procs)
 				// Not analyzeLimits: one validation per scenario is enough, both runs
 				// having to match one record.
-				a, err := try(t.Context(), t, newAnalyzerWith(t, adapters(), s.limits), b)
+				res, err := try(t.Context(), t, newAnalyzerWith(t, adapters(), s.limits), b)
 				if err != nil {
 					t.Fatalf("Analyze: %v", err)
 				}
+				a := testutil.List(t, res)
 				if procs == 1 {
 					pinnedCheck(t, a, s.facts)
 					if err := a.Validate(); err != nil {
 						t.Fatalf("result does not validate: %v", err)
 					}
 					if s.before != nil {
-						pinnedCheckEndpoints(t, *s.before, a)
+						pinnedCheckEndpoints(t, testutil.List(t, *s.before), a)
 					}
 				}
 				got := pin(t, a)

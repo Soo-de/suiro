@@ -448,10 +448,11 @@ func TestRevealedProfileValueWins(t *testing.T) {
 	}}
 	an := newAnalyzerWith(t, []core.Adapter{reveal, k8s.NewCluster()}, roomy())
 	b := app(t, testutil.LabProfile(), clientServer(denyIngress("default"))...)
-	a, err := try(context.Background(), t, an, b)
+	res, err := try(context.Background(), t, an, b)
 	if err != nil {
 		t.Fatal(err)
 	}
+	a := testutil.List(t, res)
 	if err := a.Validate(); err != nil {
 		t.Fatalf("result does not validate: %v", err)
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 const wantRemoteExplainHelp = `Usage: suiro explain (--environment <name> | --analysis <id>) --path <path key>
@@ -67,8 +68,8 @@ func (f fakeRemoteDetail) Explain(_ context.Context, _ model.Analysis, k model.P
 func fakeRemoteExplainAPI(t *testing.T, explainer api.Explainer, lister api.EnvironmentLister) (*httptest.Server, *fakeRemoteRecorder) {
 	t.Helper()
 	s := memory.New(func() time.Time { return fakeRemoteCreated })
-	for _, a := range []model.Analysis{storetest.Lab(), storetest.Failed()} {
-		if _, err := s.SaveAnalysis(context.Background(), a); err != nil {
+	for _, a := range []testutil.Listed{storetest.Lab(), storetest.Failed()} {
+		if _, err := s.SaveAnalysis(context.Background(), a.ToModel(t)); err != nil {
 			t.Fatal(err)
 		}
 	}

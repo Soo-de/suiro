@@ -14,12 +14,13 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 func TestGetAnalysisServesTheSummary(t *testing.T) {
 	s := newHandlerSetup(t, handlerLister{})
 	for _, id := range []model.AnalysisID{s.lab, s.failed} {
-		stored, err := s.store.Analysis(context.Background(), id)
+		res, err := s.store.Analysis(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -27,6 +28,7 @@ func TestGetAnalysisServesTheSummary(t *testing.T) {
 		if err != nil || page.More {
 			t.Fatalf("Paths(%d): More = %t, error = %v", id, page.More, err)
 		}
+		stored := testutil.List(t, res)
 		stored.Paths = page.Paths
 		status, body, header := handlerGet(t, s.h, "getAnalysis", fmt.Sprintf("/api/v1/analyses/%d", id))
 		if status != http.StatusOK {
@@ -130,7 +132,7 @@ func TestGetAnalysisDoesNotEscapeHTML(t *testing.T) {
 	a.Endpoints = append([]model.Endpoint(nil), a.Endpoints...)
 	a.Endpoints[0].Name = name
 	s := memory.New(time.Now)
-	id, err := s.SaveAnalysis(context.Background(), a)
+	id, err := s.SaveAnalysis(context.Background(), a.ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/Soo-de/suiro/internal/inputs"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // fakeLoopFirstFails wraps an analyzer; its first Analyze call runs the inner
@@ -43,14 +44,14 @@ func (a *fakeLoopFirstFails) Analyze(ctx context.Context, b model.Bundle) (model
 // true its fingerprint is the one a Bundle of those inputs has under version
 // 2, so Rebuild accepts it; otherwise it is the current build's, so it does
 // not. It returns the stored baseline and its two reads.
-func testLoopStale(t *testing.T, rebuilds bool, mods ...func(*inputs.Config)) (*testLoopRun, *fakeWatch, model.Analysis, []model.Snapshot) {
+func testLoopStale(t *testing.T, rebuilds bool, mods ...func(*inputs.Config)) (*testLoopRun, *fakeWatch, testutil.Listed, []model.Snapshot) {
 	t.Helper()
 	return testLoopStaleWith(t, rebuilds, testServiceLimits, mods...)
 }
 
 // testLoopStaleWith is testLoopStale with a stored baseline that carries the
 // Limits own, and whose fingerprint is computed under them.
-func testLoopStaleWith(t *testing.T, rebuilds bool, own model.Limits, mods ...func(*inputs.Config)) (*testLoopRun, *fakeWatch, model.Analysis, []model.Snapshot) {
+func testLoopStaleWith(t *testing.T, rebuilds bool, own model.Limits, mods ...func(*inputs.Config)) (*testLoopRun, *fakeWatch, testutil.Listed, []model.Snapshot) {
 	t.Helper()
 	h := testServiceSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod"), fakeApp("b", "prod")))
 	snaps := []model.Snapshot{testRebuildRead(t, "prod/t/a", nil, "a"), testRebuildRead(t, "prod/t/b", nil, "b")}

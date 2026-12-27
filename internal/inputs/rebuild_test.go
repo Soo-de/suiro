@@ -55,13 +55,13 @@ type testRebuildCase struct {
 	profile  model.ClusterProfile
 	rules    model.RuleSet
 	used     map[model.SourceID][]string
-	before   *model.Analysis
+	before   *testutil.Listed
 }
 
 // testRebuilt is a baseline as the loop would have left it.
 type testRebuilt struct {
 	bundle   model.Bundle
-	analysis model.Analysis // stored, with its ID
+	analysis testutil.Listed // stored, with its ID
 }
 
 // testRebuildStore assembles, analyzes and stores the baseline c of the
@@ -74,6 +74,11 @@ func testRebuildStore(t *testing.T, h *testServiceHarness, c testRebuildCase) te
 	regs := testLoad(t, h.yaml)
 	problems := append(regs.Problems(c.env), c.problems...)
 	h.reads.preload(t, c.snaps...)
+	var before *model.Analysis
+	if c.before != nil {
+		m := c.before.ToModel(t)
+		before = &m
+	}
 	b, err := inputs.Assemble(inputs.BundleInput{
 		Kind: model.AnalysisBaseline, Environment: c.env,
 		Sources:        testSources(t, regs, c.env, model.ClusterProfile{}),
@@ -82,7 +87,7 @@ func testRebuildStore(t *testing.T, h *testServiceHarness, c testRebuildCase) te
 		Problems:       problems,
 		Profile:        c.profile,
 		Rules:          c.rules,
-		Before:         c.before,
+		Before:         before,
 	}, testServiceLimits)
 	if err != nil {
 		t.Fatalf("Assemble: %v", err)
@@ -99,9 +104,9 @@ func testRebuildStore(t *testing.T, h *testServiceHarness, c testRebuildCase) te
 }
 
 // testRebuildStored is analysis id with the paths, which Analysis leaves out.
-func testRebuildStored(t *testing.T, h *testServiceHarness, id model.AnalysisID) model.Analysis {
+func testRebuildStored(t *testing.T, h *testServiceHarness, id model.AnalysisID) testutil.Listed {
 	t.Helper()
-	stored, err := h.analyses.Analysis(context.Background(), id)
+	res, err := h.analyses.Analysis(context.Background(), id)
 	if err != nil {
 		t.Fatalf("Analysis(%d): %v", id, err)
 	}
@@ -109,6 +114,7 @@ func testRebuildStored(t *testing.T, h *testServiceHarness, id model.AnalysisID)
 	if err != nil || page.More {
 		t.Fatalf("Paths(%d): More = %t, error = %v", id, page.More, err)
 	}
+	stored := testutil.List(t, res)
 	stored.Paths = page.Paths
 	return stored
 }
@@ -149,10 +155,10 @@ func testRebuildState(t *testing.T, h *testServiceHarness) testStoreState {
 
 // testRebuildOK rebuilds a with svc and requires that it succeeds and that
 // neither store, nor the log, changed. It returns the Bundle.
-func testRebuildOK(t *testing.T, h *testServiceHarness, svc *inputs.Service, a model.Analysis) model.Bundle {
+func testRebuildOK(t *testing.T, h *testServiceHarness, svc *inputs.Service, a testutil.Listed) model.Bundle {
 	t.Helper()
 	before := testRebuildState(t, h)
-	got, err := svc.Rebuild(context.Background(), a)
+	got, err := svc.Rebuild(context.Background(), a.ToModel(t))
 	if err != nil {
 		t.Fatalf("Rebuild(analysis %d): %v", a.ID, err)
 	}
@@ -207,9 +213,9 @@ func testRebuildSame(t *testing.T, got model.Bundle, r testRebuilt) {
 
 // testRebuildRefused requires that Rebuild of a wraps ErrNotRebuildable and
 // returns no usable Bundle.
-func testRebuildRefused(t *testing.T, svc *inputs.Service, a model.Analysis) error {
+func testRebuildRefused(t *testing.T, svc *inputs.Service, a testutil.Listed) error {
 	t.Helper()
-	b, err := svc.Rebuild(context.Background(), a)
+	b, err := svc.Rebuild(context.Background(), a.ToModel(t))
 	if !errors.Is(err, inputs.ErrNotRebuildable) {
 		t.Fatalf("Rebuild(analysis %d) = %v, want an error wrapping ErrNotRebuildable", a.ID, err)
 	}
@@ -417,7 +423,7 @@ func TestRebuildFallbackNamespacesFromTheBaseChain(t *testing.T) {
 			testRebuildSame(t, testRebuildOK(t, h, svc, r.analysis), r)
 		})
 	}
-	got, err := svc.Rebuild(context.Background(), chain[1].analysis)
+	got, err := svc.Rebuild(context.Background(), chain[1].analysis.ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +491,7 @@ func TestRebuildIsSafeForConcurrentUse(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			b, err := svc.Rebuild(context.Background(), r.analysis)
+			b, err := svc.Rebuild(context.Background(), r.analysis.ToModel(t))
 			if err != nil || b.Fingerprint != r.analysis.Fingerprint {
 				t.Errorf("Rebuild = %q, %v", b.Fingerprint, err)
 			}
@@ -593,7 +599,7 @@ func TestRebuildReturnsOtherStoreErrorsPlain(t *testing.T) {
 		h, r := testRebuildTwo(t, nil)
 		svc := h.open(t)
 		fakeFailSnapshot(h.reads, boom)
-		_, err := svc.Rebuild(context.Background(), r.analysis)
+		_, err := svc.Rebuild(context.Background(), r.analysis.ToModel(t))
 		if err == nil || errors.Is(err, inputs.ErrNotRebuildable) {
 			t.Fatalf("Rebuild = %v, want an error that is not ErrNotRebuildable", err)
 		}
@@ -605,7 +611,7 @@ func TestRebuildReturnsOtherStoreErrorsPlain(t *testing.T) {
 		rs := model.RuleSet{Version: 3}
 		h, r := testRebuildTwo(t, func(c *testRebuildCase) { c.rules = rs })
 		rules := &fakeRuleStore{get: func(int64) (model.RuleSet, error) { return model.RuleSet{}, boom }}
-		_, err := h.open(t, func(c *inputsConfig) { c.RuleStore = rules }).Rebuild(context.Background(), r.analysis)
+		_, err := h.open(t, func(c *inputsConfig) { c.RuleStore = rules }).Rebuild(context.Background(), r.analysis.ToModel(t))
 		if err == nil || errors.Is(err, inputs.ErrNotRebuildable) || !errors.Is(err, boom) {
 			t.Errorf("Rebuild = %v, want the rule store's error, not ErrNotRebuildable", err)
 		}
@@ -613,7 +619,7 @@ func TestRebuildReturnsOtherStoreErrorsPlain(t *testing.T) {
 	t.Run("analysis store during the fallback walk", func(t *testing.T) {
 		h, chain := testRebuildChain(t)
 		svc := h.reopen(t, h.yaml, func(c *inputsConfig) { c.AnalysisStore = fakeBrokenAnalyses{h.analyses, boom} })
-		_, err := svc.Rebuild(context.Background(), chain[1].analysis)
+		_, err := svc.Rebuild(context.Background(), chain[1].analysis.ToModel(t))
 		if err == nil || errors.Is(err, inputs.ErrNotRebuildable) || !errors.Is(err, boom) {
 			t.Errorf("Rebuild = %v, want the analysis store's error, not ErrNotRebuildable", err)
 		}
@@ -655,7 +661,7 @@ func testRebuildClusterOnly(t *testing.T) model.Snapshot {
 
 const testRebuildNamespaceDoc = "apiVersion: v1\nkind: Namespace\nmetadata: {name: cluster-one}\n"
 
-func testRebuildIDString(a model.Analysis) string { return strconv.FormatInt(int64(a.ID), 10) }
+func testRebuildIDString(a testutil.Listed) string { return strconv.FormatInt(int64(a.ID), 10) }
 
 // testRebuildEdit stores a copy of r's analysis changed by edit and returns it
 // as stored, with r's Bundle.
@@ -664,8 +670,8 @@ func testRebuildEdit(t *testing.T, h *testServiceHarness, r testRebuilt, edit fu
 	a := r.analysis
 	a.Inputs = slices.Clone(a.Inputs)
 	a.Problems = slices.Clone(a.Problems)
-	edit(&a)
-	id, err := h.analyses.SaveAnalysis(context.Background(), a)
+	edit(&a.Analysis)
+	id, err := h.analyses.SaveAnalysis(context.Background(), a.ToModel(t))
 	if err != nil {
 		t.Fatalf("SaveAnalysis(edited): %v", err)
 	}
@@ -863,7 +869,7 @@ func TestRebuildRefusesInputsWithTheirBodiesPresent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tt.edit(&a)
+			tt.edit(&a.Analysis)
 			orig.Key = a.Inputs[0].Key
 			h.reads.preload(t, orig)
 			err = testRebuildRefused(t, h.open(t), a)

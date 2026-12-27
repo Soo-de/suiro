@@ -292,7 +292,7 @@ func BenchmarkEngine(b *testing.B) {
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			measure(b, func(b *testing.B) []pathset.Source {
-				return split(analyze(b, bundle(b, c.template, c.namespaces, false, nil, nil)).Paths, nil)
+				return split(testutil.List(b, analyze(b, bundle(b, c.template, c.namespaces, false, nil, nil))).Paths, nil)
 			})
 		})
 	}
@@ -317,7 +317,7 @@ func BenchmarkEngineClose(b *testing.B) {
 			measure(b, func(b *testing.B) []pathset.Source {
 				before := analyze(b, bundle(b, "namespace.yaml", c.namespaces, true, nil, nil))
 				before.ID = 1
-				out := analyze(b, bundle(b, "namespace.yaml", c.namespaces, true, c.closed, &before))
+				out := testutil.List(b, analyze(b, bundle(b, "namespace.yaml", c.namespaces, true, c.closed, &before)))
 				if len(out.Changes) == 0 {
 					b.Fatal("no changes")
 				}

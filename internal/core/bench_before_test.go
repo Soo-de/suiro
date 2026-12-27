@@ -6,6 +6,8 @@ import (
 	"runtime/metrics"
 	"testing"
 	"time"
+
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // BenchmarkAnalyzeBefore compares with the result of the same cluster one team
@@ -21,24 +23,27 @@ func BenchmarkAnalyzeBefore(b *testing.B) {
 	previous.ID = 1
 	bundle := benchBundle(b, "namespace.yaml", namespaces)
 	bundle.Before = &previous
-	var endpoints, paths, changes int
 	runtime.GC()
 	peaks := benchPeaks()
 	b.ReportAllocs()
 	for b.Loop() {
 		// A result that outlived its iteration would add to the next one's peak.
-		out, err := an.Analyze(context.Background(), bundle)
-		if err != nil {
+		if _, err := an.Analyze(context.Background(), bundle); err != nil {
 			b.Fatal(err)
 		}
-		endpoints, paths, changes = len(out.Endpoints), len(out.Paths), len(out.Changes)
 	}
 	heap, live := peaks()
+	// Counted from one more run, so that reading the rows is in neither peak.
+	out, err := an.Analyze(context.Background(), bundle)
+	if err != nil {
+		b.Fatal(err)
+	}
+	listed := testutil.List(b, out)
 	b.ReportMetric(float64(heap)/(1<<20), "peak-heap-MB")
 	b.ReportMetric(float64(live)/(1<<20), "peak-live-MB")
-	b.ReportMetric(float64(endpoints), "endpoints")
-	b.ReportMetric(float64(paths), "paths")
-	b.ReportMetric(float64(changes), "changes")
+	b.ReportMetric(float64(len(listed.Endpoints)), "endpoints")
+	b.ReportMetric(float64(len(listed.Paths)), "paths")
+	b.ReportMetric(float64(len(listed.Changes)), "changes")
 }
 
 // benchPeaks samples the heap every millisecond until the function it returns

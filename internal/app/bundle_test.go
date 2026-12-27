@@ -143,7 +143,7 @@ func TestUnknownFields(t *testing.T) {
 			Kind: model.AnalysisBaseline, Environment: "lab", Status: model.AnalysisDone,
 			SchemaVersion: model.SchemaVersion, AlgorithmVersion: model.AlgorithmVersion,
 		}
-		wantRejected(t, testMarshal(t, a), nil, []string{"unknown field", "status"})
+		wantRejected(t, testMarshal(t, testutil.Listed{Analysis: a}), nil, []string{"unknown field", "status"})
 	})
 }
 

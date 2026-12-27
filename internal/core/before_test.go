@@ -9,6 +9,7 @@ import (
 
 	"github.com/Soo-de/suiro/internal/core"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // wantRefused checks that Analyze and Explain both fail on b with a plain
@@ -38,12 +39,12 @@ func TestComparedBeforeThatCannotBeUsed(t *testing.T) {
 	for _, tt := range testBrokenBefores() {
 		t.Run(tt.name, func(t *testing.T) {
 			b := testBeforeBundle(t)
-			wantRefused(t, testWithBefore(b, tt.broken(t)))
+			wantRefused(t, testWithBefore(t, b, tt.broken(t)))
 			t.Run("with rules", func(t *testing.T) {
-				wantRefused(t, testWithBefore(testWithRules(b, testRulesBoth()), tt.broken(t)))
+				wantRefused(t, testWithBefore(t, testWithRules(b, testRulesBoth()), tt.broken(t)))
 			})
 			t.Run("with an expectations file", func(t *testing.T) {
-				wantRefused(t, testWithBefore(withFile(t), tt.broken(t)))
+				wantRefused(t, testWithBefore(t, withFile(t), tt.broken(t)))
 			})
 		})
 	}
@@ -67,12 +68,13 @@ func TestOutdatedBeforeIsLeftOut(t *testing.T) {
 
 				marked := b
 				marked.Problems = append([]model.Problem{outdated}, b.Problems...)
-				withBefore := testWithBefore(marked, before)
+				withBefore := testWithBefore(t, marked, before)
 
-				got, err := try(context.Background(), t, newAnalyzerWith(t, adapters(), roomy()), withBefore)
+				res, err := try(context.Background(), t, newAnalyzerWith(t, adapters(), roomy()), withBefore)
 				if err != nil {
 					t.Fatalf("Analyze: %v", err)
 				}
+				got := testutil.List(t, res)
 				if want := analyze(t, marked); !reflect.DeepEqual(got, want) {
 					t.Errorf("result differs from the same Bundle with no Before:\n%+v\n%+v", got, want)
 				}
@@ -142,14 +144,14 @@ func TestValidComparedBeforeWithRulesIsUsed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := build(t)
 			key := analyze(t, b).Paths[0].Key
-			a, d, aerr, derr := testAnalyzeBoth(t, testWithBefore(b, testBefore(t, b)), key)
+			a, d, aerr, derr := testAnalyzeBoth(t, testWithBefore(t, b, testBefore(t, b)), key)
 			if aerr != nil {
 				t.Fatalf("Analyze: %v", aerr)
 			}
 			if a.Base != testBeforeID {
 				t.Errorf("Base %d, want %d", a.Base, testBeforeID)
 			}
-			if err := a.Validate(); err != nil {
+			if err := testutil.List(t, a).Validate(); err != nil {
 				t.Errorf("result does not validate: %v", err)
 			}
 			if derr != nil {
@@ -168,7 +170,7 @@ func TestValidComparedBeforeWithRulesIsUsed(t *testing.T) {
 
 // testSplitPath replaces the web → api path of the protocol in a copy of a's
 // paths with replacement, keeping the paths in key order.
-func testSplitPath(t testing.TB, a model.Analysis, protocol model.Protocol, replacement ...model.Path) model.Analysis {
+func testSplitPath(t testing.TB, a testutil.Listed, protocol model.Protocol, replacement ...model.Path) testutil.Listed {
 	t.Helper()
 	for i, p := range a.Paths {
 		if p.Key.Source == web && p.Key.Destination == api && p.Key.Ports.Protocol == protocol {
@@ -196,25 +198,25 @@ func TestComparedBeforeWithBrokenPortPartition(t *testing.T) {
 	tcp, udp := model.ProtocolTCP, model.ProtocolUDP
 	tests := []struct {
 		name         string
-		build        func(t testing.TB, a model.Analysis) model.Analysis
+		build        func(t testing.TB, a testutil.Listed) testutil.Listed
 		wantValidate bool // the Before passes Validate, so only the core check can refuse it
 	}{
-		{"gap", func(t testing.TB, a model.Analysis) model.Analysis {
+		{"gap", func(t testing.TB, a testutil.Listed) testutil.Listed {
 			return testSplitPath(t, a, tcp,
 				testPiece(tcp, 0, 100, model.Allow, false, ""), testPiece(tcp, 102, 65535, model.Allow, false, ""))
 		}, false},
-		{"overlap", func(t testing.TB, a model.Analysis) model.Analysis {
+		{"overlap", func(t testing.TB, a testutil.Listed) testutil.Listed {
 			return testSplitPath(t, a, tcp,
 				testPiece(tcp, 0, 100, model.Allow, false, ""), testPiece(tcp, 90, 65535, model.Allow, false, ""))
 		}, false},
-		{"tcp paths only", func(t testing.TB, a model.Analysis) model.Analysis {
+		{"tcp paths only", func(t testing.TB, a testutil.Listed) testutil.Listed {
 			return testSplitPath(t, a, udp)
 		}, false},
-		{"SameNode differs across protocols", func(t testing.TB, a model.Analysis) model.Analysis {
+		{"SameNode differs across protocols", func(t testing.TB, a testutil.Listed) testutil.Listed {
 			// Two class pairs: cluster × cluster, and again as a SameNode pair.
 			return testSplitPath(t, a, udp, testPiece(udp, 0, 65535, model.PlacementDependent, true, "PB"))
 		}, true},
-		{"SameNode differs within a protocol", func(t testing.TB, a model.Analysis) model.Analysis {
+		{"SameNode differs within a protocol", func(t testing.TB, a testutil.Listed) testutil.Listed {
 			return testSplitPath(t, a, tcp,
 				testPiece(tcp, 0, 100, model.Allow, false, ""),
 				testPiece(tcp, 101, 65535, model.PlacementDependent, true, "PB"))
@@ -229,7 +231,7 @@ func TestComparedBeforeWithBrokenPortPartition(t *testing.T) {
 					t.Fatalf("setup: the Before should pass Validate: %v", err)
 				}
 			}
-			wantRefused(t, testWithBefore(b, before))
+			wantRefused(t, testWithBefore(t, b, before))
 		})
 	}
 }

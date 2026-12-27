@@ -120,7 +120,7 @@ func inputCovered(reasons []model.ReasonCode) bool {
 
 // checkDetail checks that d agrees with the summary p of analysis a and
 // holds the invariants every PathDetail has.
-func checkDetail(t testing.TB, a model.Analysis, p model.Path, d model.PathDetail) {
+func checkDetail(t testing.TB, a testutil.Listed, p model.Path, d model.PathDetail) {
 	t.Helper()
 	if d.Key != p.Key || d.Verdict != p.Verdict || !slices.Equal(d.Reasons, p.Reasons) {
 		t.Errorf("detail %s %s %v, summary %s %s %v", d.Key, d.Verdict, d.Reasons, p.Key, p.Verdict, p.Reasons)

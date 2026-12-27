@@ -19,10 +19,11 @@ import (
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // packetsMany has n workloads, each the source of two paths.
-func packetsMany(t *testing.T, names []string) model.Analysis {
+func packetsMany(t *testing.T, names []string) testutil.Listed {
 	t.Helper()
 	names = slices.Clone(names)
 	slices.Sort(names)
@@ -65,7 +66,7 @@ func TestPacketsPagesEqualTheMemoryStore(t *testing.T) {
 	s, _ := testOpen(t)
 	plain := memory.New(time.Now)
 	id := testPGSave(t, s, a)
-	plainID, err := plain.SaveAnalysis(t.Context(), a)
+	plainID, err := plain.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +136,7 @@ func TestPacketsOfAnotherAnalysisInTheTable(t *testing.T) {
 	otherBase := storetest.Lab()
 	otherBase.Base = 1
 
-	for name, other := range map[string]model.Analysis{"fingerprint": otherFingerprint, "base": otherBase} {
+	for name, other := range map[string]testutil.Listed{"fingerprint": otherFingerprint, "base": otherBase} {
 		for _, cached := range []bool{false, true} {
 			what := fmt.Sprintf("another %s, cached %t", name, cached)
 			s, url := testOpen(t)
@@ -372,7 +373,7 @@ func TestPacketsRefuseInvalidUTF8Keys(t *testing.T) {
 	if err := a.Validate(); err != nil {
 		t.Fatalf("only the encoding should be wrong: %v", err)
 	}
-	if _, err := s.SaveAnalysis(t.Context(), a); err == nil {
+	if _, err := s.SaveAnalysis(t.Context(), a.ToModel(t)); err == nil {
 		t.Error("SaveAnalysis: no error")
 	}
 	var rows int
