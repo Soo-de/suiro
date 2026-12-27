@@ -38,10 +38,10 @@ type Store interface {
 
 // ReadStore keeps collectors' reads. Snapshot bodies are stored once per
 // digest; history comes from here because neither GitHub nor AWS keeps it.
-// A body that the baseline in force or the latest analysis of an open pull
-// request rests on is never removed, so core.Analyzer.Explain can rebuild
-// that analysis's Bundle; once retention removes an older body, Snapshot
-// returns ErrNotFound and that analysis's detail is no longer available.
+// Retention may remove a body, with its reads, once no stored analysis rests on
+// it (model.Analysis.Inputs), it is no key's latest read and it was neither
+// saved nor loaded in the last day; Snapshot then returns ErrNotFound. So a
+// stored analysis can always give core.Analyzer.Explain its snapshots back.
 // The latest read of a key is the last one saved, whatever its read times.
 type ReadStore interface {
 	// SaveRead records a complete read. When the latest read of the same key
@@ -76,6 +76,11 @@ type ReadRecord struct {
 // decides whether to skip an analysis from LatestBaseline and
 // LatestPullRequest (see package inputs).
 // Newest means the largest ID.
+//
+// Retention may remove an old baseline's map: its Analysis, Paths and PathSet
+// then return ErrMapExpired, while Analyses still lists it until its record
+// goes too. It never removes the map of an environment's baseline in force,
+// newest attempt or last ten completed baselines.
 //
 // Analysis and the Latest methods return everything SaveAnalysis stored except
 // the paths, changes and Transition. Their zero model.Analysis.Paths means "not
