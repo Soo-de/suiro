@@ -11,26 +11,40 @@ permissions:
 jobs:
   go:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        # The SQL keeps to what PostgreSQL 14 understands.
-        image: public.ecr.aws/docker/library/postgres:18
-        env:
-          POSTGRES_USER: suiro
-          POSTGRES_DB: suiro_test
-          # Password-free on purpose: the database lives only for this job.
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U suiro -d suiro_test"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
     env:
       # With CI set, the PostgreSQL tests fail rather than skip when this is missing.
       SUIRO_TEST_DATABASE_URL: postgres://suiro@localhost:5432/suiro_test?sslmode=disable
     steps:
+      # Not a service container: that takes a single image address, and a public registry can refuse
+      # anonymous pulls from the addresses that shared runners use.
+      - name: Start PostgreSQL
+        run: |
+          # The SQL keeps to what PostgreSQL 14 understands.
+          for image in public.ecr.aws/docker/library/postgres:18 mirror.gcr.io/library/postgres:18 docker.io/library/postgres:18; do
+            docker pull "$image" && break
+            image=
+          done
+          if [ -z "$image" ]; then
+            echo "::error::No registry served postgres:18"
+            exit 1
+          fi
+          # Password-free on purpose: the database lives only for this job.
+          docker run --detach --name postgres --publish 5432:5432 \
+            --env POSTGRES_USER=suiro \
+            --env POSTGRES_DB=suiro_test \
+            --env POSTGRES_HOST_AUTH_METHOD=trust \
+            --health-cmd "pg_isready -U suiro -d suiro_test" \
+            --health-interval 2s \
+            --health-timeout 5s \
+            --health-retries 30 \
+            "$image"
+          for _ in $(seq 30); do
+            [ "$(docker inspect --format '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs postgres
+          echo "::error::PostgreSQL did not become healthy within 60 seconds"
+          exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
