@@ -35,7 +35,7 @@ func (h *handler) getPathDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.readFailed(w, r, op, err)
+		h.analysisReadFailed(w, r, op, err)
 		return
 	}
 	if !found {

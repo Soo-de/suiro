@@ -49,7 +49,7 @@ func contracts() []opContract {
 		},
 		{
 			id: "getAnalysis", method: http.MethodGet, path: "/api/v1/analyses/{id}", schema: "AnalysisSummary",
-			errors: map[int][]string{400: invalid, 404: {"analysis-not-found"}, 500: internal},
+			errors: map[int][]string{400: invalid, 404: {"analysis-not-found"}, 410: {"map-expired"}, 500: internal},
 		},
 		{
 			id: "listPaths", method: http.MethodGet, path: "/api/v1/analyses/{id}/paths", schema: "PathList",
@@ -57,6 +57,7 @@ func contracts() []opContract {
 				400: {"invalid-parameter", "scope-required"},
 				404: {"analysis-not-found", "endpoint-not-found"},
 				409: {"analysis-failed"},
+				410: {"map-expired"},
 				500: internal,
 			},
 		},
@@ -66,7 +67,7 @@ func contracts() []opContract {
 				400: invalid,
 				404: {"analysis-not-found", "endpoint-not-found", "path-not-found"},
 				409: {"analysis-failed"},
-				410: {"explain-unavailable"},
+				410: {"explain-unavailable", "map-expired"},
 				500: internal,
 				503: {"explain-timeout"},
 			},

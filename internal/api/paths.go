@@ -47,7 +47,7 @@ func (h *handler) listPaths(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.readFailed(w, r, op, err)
+		h.analysisReadFailed(w, r, op, err)
 		return
 	}
 	if len(page.Paths) == 0 {
@@ -84,8 +84,8 @@ func (h *handler) analysisNotFound(w http.ResponseWriter, id model.AnalysisID) {
 	h.writeProblem(w, http.StatusNotFound, codeAnalysisNotFound, fmt.Sprintf("There is no analysis %d.", id))
 }
 
-// loadAnalysis reads analysis id and answers 404, 500 or 409 (failed) itself;
-// ok is false when it did.
+// loadAnalysis reads analysis id and answers 404, 410, 500 or 409 (failed)
+// itself; ok is false when it did.
 func (h *handler) loadAnalysis(w http.ResponseWriter, r *http.Request, op string, id model.AnalysisID) (model.Analysis, bool) {
 	a, err := h.o.Analyses.Analysis(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
@@ -93,7 +93,7 @@ func (h *handler) loadAnalysis(w http.ResponseWriter, r *http.Request, op string
 		return a, false
 	}
 	if err != nil {
-		h.readFailed(w, r, op, err)
+		h.analysisReadFailed(w, r, op, err)
 		return a, false
 	}
 	// A failed analysis has no endpoints, so this must precede endpoint checks.
