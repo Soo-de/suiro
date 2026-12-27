@@ -126,7 +126,7 @@ func TestRowsChangedUnderACachedDictionary(t *testing.T) {
 	exec(`DELETE FROM analysis_path_sets WHERE ` + last)
 	want(pathset.ErrDamaged)
 	exec(`DELETE FROM analyses`)
-	want(store.ErrNotFound)
+	want(store.ErrMapExpired)
 }
 
 func TestFailedDictionaryIsReadAgain(t *testing.T) {

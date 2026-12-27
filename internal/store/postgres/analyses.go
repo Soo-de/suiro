@@ -132,16 +132,17 @@ func insertInputs(ctx context.Context, tx pgx.Tx, id int64, inputs []model.Snaps
 // selectAnalysis reads one analysis without its paths and changes.
 const selectAnalysis = `SELECT a.id, a.created_at, a.document FROM analyses a `
 
-// Analysis returns the analysis with this ID, without its paths and changes, or
-// store.ErrNotFound. It costs one query of one row. The Latest methods leave
-// them out too.
+// Analysis returns the analysis with this ID, without its paths and changes. It
+// errors with store.ErrMapExpired when retention removed its map and with
+// store.ErrNotFound on an unknown ID. It costs one query of one row. The Latest
+// methods leave the paths and changes out too.
 func (s *Store) Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error) {
 	if err := done(ctx); err != nil {
 		return model.Analysis{}, err
 	}
 	a, err := s.load(ctx, selectAnalysis+`WHERE a.id = $1`, int64(id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return model.Analysis{}, fmt.Errorf("postgres: analysis %d: %w", id, store.ErrNotFound)
+		return model.Analysis{}, fail(ctx, "load analysis", noMap(ctx, s.pool, id))
 	}
 	return a, err
 }
@@ -293,8 +294,9 @@ func (s *Store) load(ctx context.Context, query string, args ...any) (model.Anal
 
 // Paths returns one page of the paths of analysis id that f keeps, in
 // canonical order, after p.After. A zero p.Limit means 200. It errors on a
-// negative limit, with store.ErrNotFound on an unknown ID, and on any missing,
-// damaged or foreign packet or dictionary that the page needs.
+// negative limit, with store.ErrMapExpired or store.ErrNotFound as Analysis
+// does, and on any missing, damaged or foreign packet or dictionary that the
+// page needs.
 //
 // An analysis not among the four opened last costs one query of its row and
 // opening its dictionary, which grows with the analysis. The page then costs one
@@ -337,8 +339,8 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 }
 
 // PathSet returns the paths and changes of analysis id in packed form. It errors
-// with store.ErrNotFound on an unknown ID, and when a packet is missing, altered
-// or not of this analysis. It reads the whole set in one snapshot, opens the
+// with store.ErrMapExpired or store.ErrNotFound as Analysis does, and when a
+// packet is missing, altered or not of this analysis. It reads the whole set in one snapshot, opens the
 // dictionary and checks every packet against it, decoding no rows.
 func (s *Store) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet, error) {
 	if err := done(ctx); err != nil {
@@ -350,6 +352,9 @@ func (s *Store) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet
 	err := pgx.BeginTxFunc(ctx, s.pool, snapshot, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `SELECT path_format, path_dictionary FROM analyses WHERE id = $1`, int64(id)).
 			Scan(&set.Format, &set.Dictionary)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return noMap(ctx, tx, id)
+		}
 		if err != nil {
 			return err
 		}
@@ -359,9 +364,6 @@ func (s *Store) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet
 		set.Packets, err = pgx.CollectRows(rows, scanPacket)
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
-		return model.PathSet{}, fmt.Errorf("postgres: analysis %d: %w", id, store.ErrNotFound)
-	}
 	if err != nil {
 		return model.PathSet{}, fail(ctx, "path set", err)
 	}
@@ -403,7 +405,7 @@ func (s *Store) openAnalysis(ctx context.Context, id model.AnalysisID) (*packed.
 		FROM analyses a WHERE a.id = $1`,
 		int64(id)).Scan(&document, &set.Format, &set.Dictionary, &stored)
 	if errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
-		return nil, fmt.Errorf("analysis %d: %w", id, store.ErrNotFound)
+		return nil, noMap(ctx, s.pool, id)
 	}
 	if err != nil {
 		return nil, err
@@ -428,8 +430,8 @@ func (s *Store) openAnalysis(ctx context.Context, id model.AnalysisID) (*packed.
 }
 
 // packets returns the stored packets of sources in analysis id, leaving out
-// those there are none of. When some are because the analysis is gone, it
-// returns store.ErrNotFound instead.
+// those there are none of. When some are because the map is gone, it returns
+// the error of mustExist instead.
 func (s *Store) packets(ctx context.Context, id model.AnalysisID, sources []model.EndpointKey) ([]model.PathPacket, error) {
 	keys := make([][]byte, len(sources))
 	for i, source := range sources {
@@ -450,15 +452,40 @@ func (s *Store) packets(ctx context.Context, id model.AnalysisID, sources []mode
 	return packets, nil
 }
 
-// mustExist errors with store.ErrNotFound when there is no analysis id.
+// mustExist errors when there is no map of analysis id: with
+// store.ErrMapExpired or store.ErrNotFound, as whyNoMap tells.
 func (s *Store) mustExist(ctx context.Context, id model.AnalysisID) error {
-	var exists bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM analyses WHERE id = $1)`, int64(id)).Scan(&exists)
-	if err != nil {
-		return fail(ctx, "paths", err)
-	}
-	if !exists {
-		return fmt.Errorf("postgres: analysis %d: %w", id, store.ErrNotFound)
+	if err := whyNoMap(ctx, s.pool, id); err != nil {
+		return fail(ctx, fmt.Sprintf("analysis %d", id), err)
 	}
 	return nil
+}
+
+// rowQuerier is the pool or a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// whyNoMap returns nil when analysis id has its map, store.ErrMapExpired when
+// only its record is left and store.ErrNotFound when neither is. One statement
+// sees both tables, so a save committing meanwhile is never taken for expired.
+func whyNoMap(ctx context.Context, q rowQuerier, id model.AnalysisID) error {
+	var mapped, recorded bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM analyses WHERE id = $1),
+		EXISTS (SELECT 1 FROM analysis_records WHERE id = $1)`, int64(id)).Scan(&mapped, &recorded)
+	switch {
+	case err != nil:
+		return err
+	case mapped:
+		return nil
+	case recorded:
+		return store.ErrMapExpired
+	}
+	return store.ErrNotFound
+}
+
+// noMap is the error for an analysis whose row a query did not find. A save may
+// have committed since, which makes it not found, as it was for that query.
+func noMap(ctx context.Context, q rowQuerier, id model.AnalysisID) error {
+	return fmt.Errorf("analysis %d: %w", id, cmp.Or(whyNoMap(ctx, q, id), store.ErrNotFound))
 }
