@@ -142,7 +142,7 @@ func usedNamespaces(sources []model.Source, read map[model.SourceID]model.Snapsh
 			continue
 		}
 		list := slices.Clone(extra[src.ID])
-		if s, ok := read[src.ID]; ok && !slices.ContainsFunc(s.Problems, isInputLevel) {
+		if s, ok := read[src.ID]; ok && usableRead(s) {
 			own, err := objectNamespaces(s)
 			if err != nil {
 				return nil, err
@@ -180,6 +180,11 @@ func objectNamespaces(s model.Snapshot) ([]string, error) {
 		out = append(out, body.Metadata.Namespace)
 	}
 	return out, nil
+}
+
+// usableRead reports whether no input-level problem marks s.
+func usableRead(s model.Snapshot) bool {
+	return !slices.ContainsFunc(s.Problems, isInputLevel)
 }
 
 func isInputLevel(p model.Problem) bool {

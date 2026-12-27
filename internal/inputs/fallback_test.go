@@ -203,8 +203,9 @@ func testLoopRebuilds(t *testing.T, h *testServiceHarness, rs *fakeLoopReads, re
 	}
 }
 
-func TestServiceFallbackFollowsTheWalkHopLimit(t *testing.T) {
-	const total = 18
+// TestServiceFallbackHasNoHopLimit: a usable read, then 20 unusable ones.
+func TestServiceFallbackHasNoHopLimit(t *testing.T) {
+	const total = 21
 	lr, w := testLoopStart(t, testLoopX())
 	lr.publish(t, w, testRebuildRead(t, "prod/t/x", nil, "a", "b"), 1)
 	lr.propagate()
@@ -219,14 +220,7 @@ func TestServiceFallbackFollowsTheWalkHopLimit(t *testing.T) {
 		lr.propagate()
 		b, rec := testLoopNext(t, lr)
 		saved = append(saved, rec)
-		ns, ok := b.UsedNamespaces["prod/t/x"]
-		if n < total {
-			if want := []string{"a", "b"}; !slices.Equal(ns, want) {
-				t.Errorf("baseline %d: UsedNamespaces[prod/t/x] = %v, want %v", n, ns, want)
-			}
-		} else if ok {
-			t.Errorf("baseline %d: UsedNamespaces[prod/t/x] = %v, want none past the hop limit", n, ns)
-		}
+		testWantUsed(t, "baseline "+strconv.Itoa(n), b, rec, "a", "b")
 	}
 	testLoopRebuilds(t, lr.h, nil, saved...)
 }
@@ -234,10 +228,10 @@ func TestServiceFallbackFollowsTheWalkHopLimit(t *testing.T) {
 // fakeLoopSaveWant is what a record of an attempt must be.
 type fakeLoopSaveWant struct{ failed, err bool }
 
-// TestServiceFallbackReadsTheStoreNow: what a Bundle takes as fallback is what
-// the walk from its Before finds now. Once baseline 1's body is gone from the
-// store, no earlier run's view changes that.
-func TestServiceFallbackReadsTheStoreNow(t *testing.T) {
+// TestServiceFallbackKeepsNamespacesWithoutTheBody: the namespaces come from
+// the baseline in force, so neither the body of the read that had them nor an
+// attempt after it that saved no baseline changes them.
+func TestServiceFallbackKeepsNamespacesWithoutTheBody(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []struct {
 		name string
@@ -272,21 +266,22 @@ func TestServiceFallbackReadsTheStoreNow(t *testing.T) {
 				if (rec.err != nil) != tt.want.err || (rec.analysis.Status == model.AnalysisFailed) != tt.want.failed {
 					t.Fatalf("record = status %q, err %v; want %+v", rec.analysis.Status, rec.err, tt.want)
 				}
+				if tt.want.failed && len(rec.analysis.UsedNamespaces) != 0 {
+					t.Errorf("failed record has UsedNamespaces %v, want none", rec.analysis.UsedNamespaces)
+				}
 				tt.heal(lr)
 			}
 
 			lr.publish(t, w, testLoopBroken(t, "prod/t/x", "c"), 3)
 			lr.propagate()
 			b, rec := testLoopNext(t, lr)
-			if ns, ok := b.UsedNamespaces["prod/t/x"]; ok {
-				t.Errorf("UsedNamespaces[prod/t/x] = %v, want none: the body of the read that had them is gone", ns)
-			}
+			testWantUsed(t, "after the body is gone", b, rec, "a")
 			testLoopRebuilds(t, lr.h, rs, rec)
 		})
 	}
 }
 
-func TestServiceFallbackAfterASkipReadsTheStoreNow(t *testing.T) {
+func TestServiceFallbackAfterASkipKeepsNamespacesWithoutTheBody(t *testing.T) {
 	h := testServiceSetup(t, testLoopX())
 	read := testRebuildRead(t, "prod/t/x", nil, "a")
 	testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{read}})
@@ -305,8 +300,6 @@ func TestServiceFallbackAfterASkipReadsTheStoreNow(t *testing.T) {
 	lr.publish(t, w, testLoopBroken(t, "prod/t/x", "c"), 2)
 	lr.propagate()
 	b, rec := testLoopNext(t, lr)
-	if ns, ok := b.UsedNamespaces["prod/t/x"]; ok {
-		t.Errorf("UsedNamespaces[prod/t/x] = %v, want none: the body of the read that had them is gone", ns)
-	}
+	testWantUsed(t, "after the body is gone", b, rec, "a")
 	testLoopRebuilds(t, h, rs, rec)
 }

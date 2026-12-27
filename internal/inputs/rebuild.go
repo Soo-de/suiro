@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"strconv"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
@@ -59,16 +57,12 @@ func (s *Service) rebuild(ctx context.Context, a model.Analysis, l model.Limits)
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("inputs: rebuild analysis %d: %w", a.ID, err)
 	}
-	extra, err := s.rebuildFallback(ctx, a, sources, snapshots)
-	if err != nil {
-		return model.Bundle{}, err
-	}
 	b, err := Assemble(BundleInput{
 		Kind:           model.AnalysisBaseline,
 		Environment:    a.Environment,
 		Sources:        sources,
 		Snapshots:      snapshots,
-		UsedNamespaces: extra,
+		UsedNamespaces: a.UsedNamespaces,
 		Problems:       inputsProblems(a.Problems),
 		Profile:        profile,
 		Rules:          rules,
@@ -113,51 +107,6 @@ func (s *Service) rebuildSnapshots(ctx context.Context, a model.Analysis, regist
 	return snapshots, nil
 }
 
-// rebuildFallback returns the UsedNamespaces the Bundle of a took from before
-// it, for the git sources whose own input is absent or unusable.
-func (s *Service) rebuildFallback(ctx context.Context, a model.Analysis, sources []model.Source, snapshots []model.Snapshot) (map[model.SourceID][]string, error) {
-	usable := make(map[model.SourceID]bool, len(snapshots))
-	for _, snap := range snapshots {
-		_, ok, err := usableNamespaces(snap)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrNotRebuildable, err)
-		}
-		usable[snap.Key.Source] = ok
-	}
-	var need []model.SourceID
-	for _, src := range sources {
-		if src.Kind == model.SourceGit && !usable[src.ID] {
-			need = append(need, src.ID)
-		}
-	}
-	id := beforeID(a)
-	if len(need) == 0 || id == 0 {
-		return nil, nil
-	}
-	first, err := s.analyses.Analysis(ctx, id)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("inputs: rebuild analysis %d: %w", a.ID, err)
-	}
-	found, err := s.fallbackNamespaces(ctx, first, need)
-	if err != nil {
-		return nil, fmt.Errorf("inputs: rebuild analysis %d: %w", a.ID, err)
-	}
-	var extra map[model.SourceID][]string
-	for id, list := range found {
-		if len(list) == 0 {
-			continue
-		}
-		if extra == nil {
-			extra = make(map[model.SourceID][]string, len(found))
-		}
-		extra[id] = list
-	}
-	return extra, nil
-}
-
 // inputsProblems returns copies of the problems whose code only inputs raises
 // (core copies Bundle.Problems into an analysis unchanged and raises none of
 // them itself), which are the input problems of the Bundle. Codes this build
@@ -177,23 +126,6 @@ func inputsProblems(ps []model.Problem) []model.Problem {
 		out = append(out, p)
 	}
 	return out
-}
-
-// beforeID is the analysis a's Bundle was compared with, or would have been:
-// its Base, else the one named by a before-outdated problem; 0 when none.
-func beforeID(a model.Analysis) model.AnalysisID {
-	if a.Base != 0 {
-		return a.Base
-	}
-	i := slices.IndexFunc(a.Problems, func(p model.Problem) bool { return p.Reason == model.ReasonBeforeOutdated })
-	if i < 0 {
-		return 0
-	}
-	n, err := strconv.ParseInt(a.Problems[i].Subject, 10, 64)
-	if err != nil {
-		return 0
-	}
-	return model.AnalysisID(n)
 }
 
 // ruleSetAt returns the rule set of version v. Version 0 is no rules and asks

@@ -107,20 +107,12 @@ func (s *Service) beforeSide(ctx context.Context, env string, latest model.Analy
 
 // reanalyze analyzes the inputs of the stored baseline before again with this
 // build, with no Before, and saves the result so that it can be compared with.
-// It errors when before can no longer be rebuilt, takes namespaces from an
-// earlier baseline, or the analysis or the save fails; it never stores a failed
-// record and saves nothing once ctx is done.
+// It errors when before can no longer be rebuilt, or the analysis or the save
+// fails; it never stores a failed record and saves nothing once ctx is done.
 func (s *Service) reanalyze(ctx context.Context, before model.Analysis) (model.Analysis, error) {
 	b, err := s.rebuild(ctx, before, before.Limits)
 	if err != nil {
 		return model.Analysis{}, err
-	}
-	// Without a Before and with Base 0, Rebuild could not restore namespaces
-	// taken from an earlier baseline, so such a Bundle is not analyzed again.
-	for _, id := range unusableGit(BundleInput{Sources: b.Sources, Snapshots: b.Snapshots}) {
-		if len(b.UsedNamespaces[id]) > 0 {
-			return model.Analysis{}, fmt.Errorf("inputs: baseline %d takes namespaces from an earlier baseline", before.ID)
-		}
 	}
 	b.ToolVersion, b.SchemaVersion, b.AlgorithmVersion = version.Version, model.SchemaVersion, model.AlgorithmVersion
 	b.Before = nil
@@ -195,9 +187,7 @@ func (s *Service) baselineInput(ctx context.Context, w *worker, view View, befor
 		}
 		in.Snapshots = append(in.Snapshots, snap)
 	}
-	if in.UsedNamespaces, err = s.fallback(ctx, in); err != nil {
-		return BundleInput{}, err
-	}
+	in.UsedNamespaces = fallback(in)
 	profile := s.profiles[w.env]
 	if s.profileStore != nil {
 		if profile, err = s.profileStore.Profile(ctx, w.env); err != nil {
@@ -215,31 +205,25 @@ func (s *Service) baselineInput(ctx context.Context, w *worker, view View, befor
 	return in, nil
 }
 
-// fallback returns the namespaces that git sources without a usable read
-// keep from their newest usable one (see model.Bundle.UsedNamespaces): one
-// fallbackNamespaces walk from before, the same walk Rebuild runs from the
-// Bundle's before, so the two agree. Only non-empty lists are returned; nil
-// when none, and always nil without a before.
-func (s *Service) fallback(ctx context.Context, in BundleInput) (map[model.SourceID][]string, error) {
-	need := unusableGit(in)
-	if in.Before == nil || len(need) == 0 {
-		return nil, nil
+// fallback returns, for each git source of in without a usable read, the
+// namespaces in.Before keeps of it (see model.Analysis.UsedNamespaces). Only
+// non-empty lists are returned; nil when none, and always nil without a before.
+func fallback(in BundleInput) map[model.SourceID][]string {
+	if in.Before == nil {
+		return nil
 	}
-	found, err := s.fallbackNamespaces(ctx, *in.Before, need)
-	if err != nil {
-		return nil, err
-	}
-	var extra map[model.SourceID][]string
-	for id, list := range found {
+	var kept map[model.SourceID][]string
+	for _, id := range unusableGit(in) {
+		list := in.Before.UsedNamespaces[id]
 		if len(list) == 0 {
 			continue
 		}
-		if extra == nil {
-			extra = make(map[model.SourceID][]string, len(found))
+		if kept == nil {
+			kept = make(map[model.SourceID][]string)
 		}
-		extra[id] = list
+		kept[id] = list
 	}
-	return extra, nil
+	return kept
 }
 
 // unusableGit lists the git sources of in whose snapshot is absent or
@@ -247,9 +231,7 @@ func (s *Service) fallback(ctx context.Context, in BundleInput) (map[model.Sourc
 func unusableGit(in BundleInput) []model.SourceID {
 	usable := make(map[model.SourceID]bool, len(in.Snapshots))
 	for _, snap := range in.Snapshots {
-		// A body that cannot be read is left to Assemble, which reports it.
-		_, ok, err := usableNamespaces(snap)
-		usable[snap.Key.Source] = ok || err != nil
+		usable[snap.Key.Source] = usableRead(snap)
 	}
 	var need []model.SourceID
 	for _, src := range in.Sources {

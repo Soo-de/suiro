@@ -458,6 +458,8 @@ func TestServiceBeforeAnalyzerIgnoringCancelSavesNothingInAReanalysis(t *testing
 	}
 }
 
+// The outdated baseline kept namespaces from an older read. It is analyzed
+// again once, with no Before, and the result keeps them.
 func TestServiceBeforeOutdatedKeepsNamespacesFromBeforeIt(t *testing.T) {
 	h := testRebuildX(t)
 	a := testRebuildStore(t, h, testRebuildCase{snaps: []model.Snapshot{testRebuildRead(t, "prod/t/x", nil, "a", "b")}})
@@ -482,34 +484,28 @@ func TestServiceBeforeOutdatedKeepsNamespacesFromBeforeIt(t *testing.T) {
 	lr.publish(t, w, broken, 1)
 	lr.propagate()
 	got, rec := testLoopNext(t, lr)
+	// The current inputs are those of the re-analysis, so they are skipped.
+	fakeAwaitLog(t, lr.logs, "baseline unchanged", 1)
+	lr.quiesce(t)
 
-	id := strconv.FormatInt(int64(old.ID), 10)
-	// A later run is allowed; none of them may analyze the old inputs again.
-	for i, c := range lr.an.calls() {
-		if c.Before == nil {
-			t.Errorf("Analyze call %d has no Before: the old inputs were analyzed again", i+1)
-		}
+	if got.Before != nil {
+		t.Errorf("re-analysis has Before %d, want none", got.Before.ID)
 	}
-	if got := lr.logs.named("before analyzed again"); len(got) != 0 {
-		t.Errorf("logged %v", got)
+	if ds, want := testLoopBundleDigests(got), testLoopDigests([]model.Snapshot{broken}); !slices.Equal(ds, want) {
+		t.Errorf("re-analysis inputs = %v, want the old ones %v", ds, want)
 	}
-	if got.Before == nil || got.Before.ID != old.ID {
-		t.Errorf("Before = %+v, want the stored baseline %d", got.Before, old.ID)
+	testWantUsed(t, "re-analysis", got, rec, "a", "b")
+	if rec.analysis.Base != 0 || rec.analysis.AlgorithmVersion != model.AlgorithmVersion {
+		t.Errorf("saved Base = %d, algorithm %d, want 0, %d", rec.analysis.Base, rec.analysis.AlgorithmVersion, model.AlgorithmVersion)
 	}
-	if !slices.ContainsFunc(got.Problems, func(p model.Problem) bool {
-		return p.Reason == model.ReasonBeforeOutdated && p.Subject == id
-	}) {
-		t.Errorf("problems = %+v, want before-outdated about %s", got.Problems, id)
+	if n := lr.an.callCount(); n != 1 {
+		t.Errorf("Analyze called %d times, want only the re-analysis", n)
 	}
-	if want := []string{"a", "b"}; !slices.Equal(got.UsedNamespaces["prod/t/x"], want) {
-		t.Errorf("UsedNamespaces[prod/t/x] = %v, want %v", got.UsedNamespaces["prod/t/x"], want)
+	if n := len(lr.st.saves()); n != 1 {
+		t.Errorf("%d saves, want 1", n)
 	}
-	if rec.analysis.Base != 0 {
-		t.Errorf("saved Base = %d, want 0", rec.analysis.Base)
-	}
-	logged := fakeAwaitLog(t, lr.logs, "before is outdated", 1)[0]
-	if logged.level != slog.LevelWarn || logged.attrs["before"] != id {
-		t.Errorf("record = %v, want a Warn naming before %s", logged, id)
+	if got := lr.logs.named("before is outdated"); len(got) != 0 {
+		t.Errorf("logged %v although the re-analysis worked", got)
 	}
 	testLoopRebuilds(t, h, nil, rec)
 }
