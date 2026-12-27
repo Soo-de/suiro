@@ -40,6 +40,7 @@ func testLiveConfig(t *testing.T, regs string) config.Server {
 			Heartbeat:        time.Minute,
 			AnalysisTimeout:  time.Minute,
 			AnalysisLimits:   testLiveLimits,
+			ParallelAnalyses: 1,
 		},
 	}
 }
@@ -225,6 +226,16 @@ func TestServeLiveRegistrationsFolderMissing(t *testing.T) {
 	err := testLiveNeverBinds(t, cfg)
 	if !strings.Contains(err.Error(), cfg.Live.RegistrationsDir) {
 		t.Errorf("error %q does not contain the folder's path %q", err, cfg.Live.RegistrationsDir)
+	}
+}
+
+// The server hands its setting to inputs, so inputs' refusal stops the start.
+func TestServeLiveHandsParallelAnalysesToInputs(t *testing.T) {
+	cfg := testLiveConfig(t, testLiveRegistrations("deploy"))
+	cfg.Live.ParallelAnalyses = 0
+	err := testLiveNeverBinds(t, cfg)
+	if want := "Config.ParallelAnalyses must be at least 1"; !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q does not contain %q", err, want)
 	}
 }
 

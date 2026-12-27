@@ -60,6 +60,7 @@ func TestLoadServerLiveDefaults(t *testing.T) {
 		Heartbeat:          time.Minute,
 		AnalysisTimeout:    30 * time.Second,
 		AnalysisLimits:     model.Limits{Endpoints: 300, Rules: 2000, PrefixesPerEndpoint: 64, PortRangesPerPair: 64, Evaluations: 5000000},
+		ParallelAnalyses:   2,
 	}
 	if *got.Live != want {
 		t.Errorf("Live = %+v, want %+v", *got.Live, want)
@@ -80,6 +81,7 @@ func TestLoadServerLiveKeys(t *testing.T) {
 		"SUIRO_ANALYSIS_PREFIXES_PER_ENDPOINT_LIMIT": "13",
 		"SUIRO_ANALYSIS_PORT_RANGES_PER_PAIR_LIMIT":  "14",
 		"SUIRO_ANALYSIS_EVALUATION_LIMIT":            "15",
+		"SUIRO_PARALLEL_ANALYSES":                    "7",
 	})))
 	if err != nil {
 		t.Fatalf("LoadServer: %v", err)
@@ -92,9 +94,45 @@ func TestLoadServerLiveKeys(t *testing.T) {
 		Heartbeat:          5 * time.Second,
 		AnalysisTimeout:    45 * time.Second,
 		AnalysisLimits:     model.Limits{Endpoints: 11, Rules: 12, PrefixesPerEndpoint: 13, PortRangesPerPair: 14, Evaluations: 15},
+		ParallelAnalyses:   7,
 	}
 	if got.Live == nil || *got.Live != want {
 		t.Errorf("Live = %+v, want %+v", got.Live, want)
+	}
+}
+
+func TestLoadServerParallelAnalyses(t *testing.T) {
+	const key = "SUIRO_PARALLEL_ANALYSES"
+	for value, want := range map[string]int{"": 2, "  \t ": 2, "1": 1, "2": 2, "16": 16, " 5 ": 5} {
+		t.Run("accepts "+value, func(t *testing.T) {
+			got, err := LoadServer(envOf(testLiveBase(map[string]string{key: value})))
+			if err != nil {
+				t.Fatalf("LoadServer with %q: %v", value, err)
+			}
+			if got.Live == nil || got.Live.ParallelAnalyses != want {
+				t.Errorf("Live = %+v, want ParallelAnalyses %d", got.Live, want)
+			}
+		})
+	}
+	for _, value := range []string{"0", "17", "-1", "x", "1.5", "two", "2 3", "99999999999999999999"} {
+		t.Run("refuses "+value, func(t *testing.T) {
+			_, err := LoadServer(envOf(testLiveBase(map[string]string{key: value})))
+			if err == nil || !strings.Contains(err.Error(), key) {
+				t.Errorf("LoadServer with %q = %v, want an error naming %s", value, err, key)
+			}
+		})
+	}
+}
+
+func TestLoadServerParallelAnalysesIgnoredInBundleMode(t *testing.T) {
+	for _, value := range []string{"4", "0", "x"} {
+		got, err := LoadServer(envOf(map[string]string{"SUIRO_BUNDLE_DIR": "/b", "SUIRO_PARALLEL_ANALYSES": value}))
+		if err != nil {
+			t.Fatalf("LoadServer with %q: %v", value, err)
+		}
+		if got.Live != nil || got.BundleDir != "/b" {
+			t.Errorf("Live = %v, BundleDir = %q, want nil and /b", got.Live, got.BundleDir)
+		}
 	}
 }
 

@@ -135,6 +135,7 @@ func testServiceSetup(t *testing.T, yaml string) *testServiceHarness {
 		Analyzer:         h.analyzer,
 		Limits:           testServiceLimits,
 		AnalysisTimeout:  time.Minute,
+		ParallelAnalyses: 1,
 		Clock:            h.clock,
 	}
 	t.Cleanup(h.git.shutdown)

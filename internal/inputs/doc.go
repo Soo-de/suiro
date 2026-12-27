@@ -50,11 +50,11 @@
 // for QuietPeriod; the first one also waits for sources that are still
 // connecting, for at most FirstBaselineWait. It builds the Bundle from what
 // Reads holds, skips it as below, and analyzes it under a deadline of
-// Config.AnalysisTimeout. The whole Service analyzes one Bundle at a time,
-// because the analyzer already uses every core; an environment waits for its
-// turn before it loads anything. A change during a run causes
-// one more run, and a failed analysis is tried again only at the next change.
-// Nothing is saved once Run's context is done.
+// Config.AnalysisTimeout. The whole Service runs Config.ParallelAnalyses
+// environments at a time; the others wait in the order they asked, and load
+// nothing before their turn. A change during a run causes one more run, and a
+// failed analysis is tried again only at the next change. Nothing is saved once
+// Run's context is done.
 //
 // The loop builds the Bundle as Rebuild does, so every baseline it saves can
 // be rebuilt: the profile through the admin part, and the namespaces of a git
