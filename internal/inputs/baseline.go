@@ -30,7 +30,7 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 		s.log.Info("environment has no sources; no baseline", "environment", env)
 		return false
 	}
-	latest, found, err := s.latestBaseline(ctx, env)
+	latest, found, unreadable, err := s.latestBaseline(ctx, env)
 	if err != nil {
 		return s.postpone(ctx, env, err)
 	}
@@ -38,7 +38,7 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	var outdated []model.Problem
 	compare := false
 	if found {
-		if before, compare, outdated, err = s.beforeSide(ctx, env, latest); err != nil {
+		if before, compare, outdated, err = s.beforeSide(ctx, env, latest, unreadable); err != nil {
 			return false
 		}
 	}
@@ -83,9 +83,13 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 // beforeSide chooses what a run is compared with, given latest, the baseline in
 // force: latest itself when it can be compared with, else its inputs analyzed
 // again. When that fails too, before is latest, compare is false and outdated
-// holds the problem that says so. It errors only when ctx is done.
-func (s *Service) beforeSide(ctx context.Context, env string, latest model.Analysis) (before *model.Analysis, compare bool, outdated []model.Problem, err error) {
-	unusable := checkBaseline(latest)
+// holds the problem that says so. unreadable is latestBaseline's. It errors only
+// when ctx is done.
+func (s *Service) beforeSide(ctx context.Context, env string, latest model.Analysis, unreadable error) (before *model.Analysis, compare bool, outdated []model.Problem, err error) {
+	unusable := unreadable
+	if unusable == nil {
+		unusable = checkBaseline(latest)
+	}
 	if unusable == nil {
 		return &latest, true, nil, nil
 	}
@@ -145,20 +149,28 @@ func (s *Service) postpone(ctx context.Context, env string, err error) bool {
 }
 
 // latestBaseline returns the environment's baseline in force with its packed
-// paths and changes; found is false when there is none. It errors when the store
-// cannot give the whole set; what the set holds is for checkBaseline.
-func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analysis, found bool, err error) {
+// paths and changes; found is false when there is none. unreadable says why
+// this build cannot read it, whole or in part; a then holds what could be read,
+// at least its ID. err is any other store error, worth a retry.
+func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analysis, found bool, unreadable, err error) {
 	a, err = s.analyses.LatestBaseline(ctx, env)
-	if errors.Is(err, store.ErrNotFound) {
-		return model.Analysis{}, false, nil
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return model.Analysis{}, false, nil, nil
+	case errors.Is(err, store.ErrUnreadable):
+		return a, true, err, nil
+	case err != nil:
+		return model.Analysis{}, false, nil, err
 	}
-	if err != nil {
-		return model.Analysis{}, false, err
+	paths, err := s.analyses.PathSet(ctx, a.ID)
+	switch {
+	case errors.Is(err, store.ErrUnreadable):
+		return a, true, err, nil
+	case err != nil:
+		return model.Analysis{}, false, nil, err
 	}
-	if a.Paths, err = s.analyses.PathSet(ctx, a.ID); err != nil {
-		return model.Analysis{}, false, err
-	}
-	return a, true, nil
+	a.Paths = paths
+	return a, true, nil, nil
 }
 
 // baselineInput collects the BundleInput of view: the held reads from the

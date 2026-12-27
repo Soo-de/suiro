@@ -167,7 +167,9 @@ func (s *Store) load(ctx context.Context, query string, args ...any) (model.Anal
 	}
 	var a model.Analysis
 	if err := json.Unmarshal(document, &a); err != nil {
-		return model.Analysis{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
+		// Only what the columns hold is known.
+		return model.Analysis{ID: model.AnalysisID(id), CreatedAt: created.UTC()},
+			fmt.Errorf("postgres: analysis %d: %w: %w", id, store.ErrUnreadable, err)
 	}
 	a.ID, a.CreatedAt = model.AnalysisID(id), created.UTC()
 	return a, nil
@@ -207,7 +209,7 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 	case err != nil:
 		// The kept dictionary may be the wrong half of the mismatch.
 		s.opened.drop(id)
-		return store.PathPage{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
+		return store.PathPage{}, fmt.Errorf("postgres: analysis %d: %w", id, unreadable(err))
 	}
 	// The dictionary may outlive the analysis.
 	if len(page.Paths) == 0 {
@@ -252,7 +254,7 @@ func (s *Store) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet
 		err = dictionary.Verify(set.Packets)
 	}
 	if err != nil {
-		return model.PathSet{}, fmt.Errorf("postgres: analysis %d: %w", id, err)
+		return model.PathSet{}, fmt.Errorf("postgres: analysis %d: %w", id, unreadable(err))
 	}
 	return set, nil
 }
@@ -261,6 +263,15 @@ func scanPacket(row pgx.CollectableRow) (model.PathPacket, error) {
 	var source, body []byte
 	err := row.Scan(&source, &body)
 	return model.PathPacket{Source: model.EndpointKey(source), Data: body}, err
+}
+
+// unreadable adds store.ErrUnreadable to an error about stored path bytes that
+// this build cannot read; any other error is returned as it is.
+func unreadable(err error) error {
+	if errors.Is(err, pathset.ErrDamaged) || errors.Is(err, pathset.ErrUnknownFormat) {
+		return fmt.Errorf("%w: %w", store.ErrUnreadable, err)
+	}
+	return err
 }
 
 // openAnalysis loads and opens the dictionary of analysis id.
@@ -281,22 +292,21 @@ func (s *Store) openAnalysis(ctx context.Context, id model.AnalysisID) (*packed.
 	if err != nil {
 		return nil, err
 	}
-	var a struct {
-		Endpoints []model.Endpoint `json:"endpoints"`
-	}
+	// The whole document, so that Paths refuses what Analysis refuses.
+	var a model.Analysis
 	if err := json.Unmarshal(document, &a); err != nil {
-		return nil, fmt.Errorf("analysis %d: %w", id, err)
+		return nil, fmt.Errorf("analysis %d: %w: %w", id, store.ErrUnreadable, err)
 	}
 	opened, err := packed.Open(a.Endpoints, set)
 	if err != nil {
-		return nil, fmt.Errorf("analysis %d: %w", id, err)
+		return nil, fmt.Errorf("analysis %d: %w", id, unreadable(err))
 	}
 	sources := make([]model.EndpointKey, len(stored))
 	for i, source := range stored {
 		sources[i] = model.EndpointKey(source)
 	}
 	if err := opened.CheckSources(sources); err != nil {
-		return nil, fmt.Errorf("analysis %d: %w", id, err)
+		return nil, fmt.Errorf("analysis %d: %w", id, unreadable(err))
 	}
 	return opened, nil
 }
