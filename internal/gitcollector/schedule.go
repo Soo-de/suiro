@@ -22,6 +22,10 @@ const (
 	phaseReading
 )
 
+// reportAfterFailures is how many failed reads in a row it takes to report
+// the error of a source that has a complete read.
+const reportAfterFailures = 3
+
 // published is a complete read and the definition it was read from.
 type published struct {
 	snap model.Snapshot
@@ -43,6 +47,8 @@ type entry struct {
 
 	cancel  context.CancelFunc // of the running read
 	removed bool
+	// failures counts the failed reads since the last successful one.
+	failures int
 
 	state   model.SourceState
 	reason  model.ReasonCode
@@ -226,18 +232,27 @@ func (s *Service) skip(e *entry) {
 	s.finish(e, nil)
 }
 
-// fail records a failed attempt: the state follows failure and the stored
-// reads stay as they were. The caller holds s.mu.
+// fail records a failed attempt. The state follows failure, except that a
+// source with a complete read keeps its status until reportAfterFailures in a
+// row. The stored reads stay as they were, and a rate limit pauses the account
+// whether or not it is reported. The caller holds s.mu.
 func (s *Service) fail(e *entry, err error) {
-	e.state, e.reason = failure(err)
-	e.message = err.Error()
+	e.failures++
+	if len(e.reads) == 0 || e.failures >= reportAfterFailures {
+		e.state, e.reason = failure(err)
+		e.message = err.Error()
+	}
 	s.finish(e, err)
 }
 
 // finish ends an attempt: e's status is rebuilt and announced if it changed,
 // and its next poll is one PollInterval away, or later while its account
-// waits out a rate limit. The caller holds s.mu.
+// waits out a rate limit. A nil err, a successful read, resets the count of
+// failures. The caller holds s.mu.
 func (s *Service) finish(e *entry, err error) {
+	if err == nil {
+		e.failures = 0
+	}
 	s.release(e)
 	s.touch(e)
 	due := s.clock.Now().Add(s.poll)

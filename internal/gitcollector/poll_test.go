@@ -102,19 +102,21 @@ func TestPollSkipClearsAnEarlierFailure(t *testing.T) {
 	snap, _ := testFirstRead(t, s, "a", testSHA(1))
 	run.em.nextWhere(t, "a", testIsConnected)
 
-	s.clock.Advance(testPoll)
-	s.rd.waitCall(t, fakeOpResolve, "a").resolved(testSHA(2))
-	s.rd.waitCall(t, fakeOpReadAt, "a").fail(errors.New("gitcollector: render: boom"))
+	for range 3 { // the third failure in a row is reported
+		s.clock.Advance(testPoll)
+		s.rd.waitCall(t, fakeOpResolve, "a").resolved(testSHA(2))
+		s.rd.waitCall(t, fakeOpReadAt, "a").fail(errors.New("gitcollector: render: boom"))
+		s.clock.waitTimer(t, s.clock.Now().Add(testPoll))
+	}
 	run.em.nextWhere(t, "a", func(st model.SourceStatus) bool { return st.State == model.SourceReadError })
-	s.clock.waitTimer(t, s.clock.Now().Add(testPoll))
 
 	s.clock.Advance(testPoll)
 	s.rd.waitCall(t, fakeOpResolve, "a").resolved(testSHA(1)) // back on the stored revision
 	st := run.em.nextWhere(t, "a", testIsConnected)
 	testWantConnected(t, st, snap)
 	s.rd.quiet(t)
-	if n := s.rd.count(fakeOpReadAt, "a"); n != 2 {
-		t.Errorf("ReadAt calls = %d, want 2 (the first read and the failed one)", n)
+	if n := s.rd.count(fakeOpReadAt, "a"); n != 4 {
+		t.Errorf("ReadAt calls = %d, want 4 (the first read and the three failed ones)", n)
 	}
 }
 
@@ -403,8 +405,18 @@ func TestBackoffNoReadAtAfterAResolveDuringThePause(t *testing.T) {
 
 func TestBackoffPauseKeepsAnOwedFullRead(t *testing.T) {
 	s := testNewSvc(t, nil)
-	run := testStart(t, s, testSrcOf("a"), testSrcOf("b"))
+	testStart(t, s, testSrcOf("a"))
 	testFirstRead(t, s, "a", testSHA(1))
+	// Two failures of a, so that its rate limit below is the third and shows.
+	for range 2 {
+		s.clock.Advance(time.Second) // a poll deadline of its own
+		if err := s.Refresh(context.Background(), "a"); err != nil {
+			t.Fatal(err)
+		}
+		s.rd.waitCall(t, fakeOpResolve, "a").fail(errors.New("stop"))
+		s.clock.waitTimer(t, s.clock.Now().Add(testPoll))
+	}
+	run := testStart(t, s, testSrcOf("a"), testSrcOf("b"))
 	testFirstRead(t, s, "b", testSHA(1))
 	run.em.nextWhere(t, "b", testIsConnected)
 	for _, id := range []model.SourceID{"a", "b"} {

@@ -69,4 +69,11 @@
 // RetryAfter: no Resolve or ReadAt starts for the account before then, and a
 // ReadAt already running is left to finish. Earlier complete reads stay
 // published in every error state, and nothing is logged.
+//
+// A source with a complete read reports an error only on the third failed
+// read in a row, with that read's error; until then its status does not
+// change. A published read, or a poll that finds the stored read current,
+// starts the count again. A source with no complete read reports its first
+// failure. The count is kept in memory with the watched definition, so a
+// changed definition or a restart starts without it.
 package gitcollector
