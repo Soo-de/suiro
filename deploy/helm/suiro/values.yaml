@@ -64,7 +64,10 @@ database:
       pullPolicy: IfNotPresent
     # Storage class of the data volume; empty means the cluster default.
     storageClass: ""
-    size: 1Gi
+    # Size of the data volume at install. A StatefulSet cannot change it, so an
+    # upgrade keeps the installed size. That takes a lookup in the cluster, which
+    # helm template and Argo CD do not do: set the installed size here there.
+    size: 20Gi
     resources:
       requests: {cpu: 100m, memory: 256Mi}
       limits: {memory: 1Gi}
@@ -72,6 +75,12 @@ database:
 server:
   # SUIRO_PARALLEL_ANALYSES: environments analyzed at the same time, 1 to 16.
   parallelAnalyses: 2
+  # SUIRO_MAP_RETENTION_DAYS: days a full map is kept after a newer baseline
+  # replaced it; 0 keeps every map and read body.
+  mapRetentionDays: 60
+  # SUIRO_EVENT_RETENTION_DAYS: days a summary and its events are kept, and
+  # longer while their map is; 0 keeps them all.
+  eventRetentionDays: 400
   # Extra environment variables of the server container.
   env: {}
   resources:
