@@ -182,36 +182,44 @@ func TestPacketsDamagedDictionaryIsNotRemembered(t *testing.T) {
 	}
 }
 
-// An analysis that is gone is not found, also when its dictionary is cached and
-// the request needs no packet.
+// An analysis whose map is gone is expired while its record is left and not
+// found once that is gone too, also when its dictionary is cached and the
+// request needs no packet.
 func TestPacketsGoneAnalysisIsNotFound(t *testing.T) {
 	s, url := testOpen(t)
+	conn := pgtest.Conn(t, url)
 	lab := storetest.Lab()
 	id, failed := testPGSave(t, s, lab), testPGSave(t, s, storetest.Failed())
 	testPGAllPaths(t, s, id)
 	testPGAllPaths(t, s, failed)
-	packetsExec(t, pgtest.Conn(t, url), `DELETE FROM analyses`)
+	packetsExec(t, conn, `DELETE FROM analyses`)
 
-	for name, c := range map[string]struct {
-		id model.AnalysisID
-		f  store.PathFilter
-		p  store.Page
-	}{
-		"every path":             {id: id},
-		"a source nobody has":    {id: id, f: store.PathFilter{Source: "k8s:apps/Deployment/none/none"}},
-		"a namespace nobody has": {id: id, f: store.PathFilter{SourceNamespaces: []string{"none"}}},
-		"past the last source":   {id: id, p: store.Page{After: model.PathKey{Source: "zzz"}}},
-		"one with no packets":    {id: failed},
-	} {
-		if _, err := s.Paths(t.Context(), c.id, c.f, c.p); !errors.Is(err, store.ErrNotFound) || errors.Is(err, pathset.ErrDamaged) {
-			t.Errorf("%s: %v, want ErrNotFound", name, err)
+	want := func(target error) {
+		t.Helper()
+		for name, c := range map[string]struct {
+			id model.AnalysisID
+			f  store.PathFilter
+			p  store.Page
+		}{
+			"every path":             {id: id},
+			"a source nobody has":    {id: id, f: store.PathFilter{Source: "k8s:apps/Deployment/none/none"}},
+			"a namespace nobody has": {id: id, f: store.PathFilter{SourceNamespaces: []string{"none"}}},
+			"past the last source":   {id: id, p: store.Page{After: model.PathKey{Source: "zzz"}}},
+			"one with no packets":    {id: failed},
+		} {
+			if _, err := s.Paths(t.Context(), c.id, c.f, c.p); !errors.Is(err, target) || errors.Is(err, pathset.ErrDamaged) {
+				t.Errorf("%s: %v, want %v", name, err, target)
+			}
+		}
+		for _, gone := range []model.AnalysisID{id, failed} {
+			if _, err := s.PathSet(t.Context(), gone); !errors.Is(err, target) {
+				t.Errorf("PathSet(%d): %v, want %v", gone, err, target)
+			}
 		}
 	}
-	for _, gone := range []model.AnalysisID{id, failed} {
-		if _, err := s.PathSet(t.Context(), gone); !errors.Is(err, store.ErrNotFound) {
-			t.Errorf("PathSet(%d): %v, want ErrNotFound", gone, err)
-		}
-	}
+	want(store.ErrMapExpired)
+	packetsExec(t, conn, `DELETE FROM analysis_records`)
+	want(store.ErrNotFound)
 }
 
 // packetsCountLoads puts a view in place of analyses that counts, and delays,

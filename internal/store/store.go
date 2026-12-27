@@ -18,6 +18,11 @@ var ErrNotFound = errors.New("store: not found")
 // then still return the record's ID and CreatedAt.
 var ErrUnreadable = errors.New("store: record cannot be read")
 
+// ErrMapExpired is returned for an analysis whose full map was removed because
+// of its age: only its short record (see AnalysisStore.Analyses) and its events
+// are left. It is never returned for an unknown ID or a damaged record.
+var ErrMapExpired = errors.New("store: map expired")
+
 // Store is everything the server persists. The PostgreSQL implementation
 // is the product; an in-memory one serves tests.
 // Every method returns an error wrapping ctx.Err() once ctx is done, never

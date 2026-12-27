@@ -4,6 +4,7 @@ package postgres
 // that is gone, as the contract of retention states them.
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"slices"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Soo-de/suiro/db/migrations"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
 	"github.com/Soo-de/suiro/internal/store/storetest"
@@ -283,5 +285,174 @@ func TestSnapshotFailsWhenTheTouchFails(t *testing.T) {
 	clock.Set(testT0.Add(2 * time.Hour))
 	if _, err := s.Snapshot(t.Context(), snap.Key, snap.Digest); err == nil || errors.Is(err, store.ErrNotFound) {
 		t.Errorf("Snapshot: %v, want the update's error", err)
+	}
+}
+
+// testWantGone calls every read of one analysis that needs its map.
+func testWantGone(t *testing.T, s *Store, id model.AnalysisID, want error) {
+	t.Helper()
+	other := store.ErrMapExpired
+	if errors.Is(want, store.ErrMapExpired) {
+		other = store.ErrNotFound
+	}
+	check := func(call string, err error) {
+		t.Helper()
+		if !errors.Is(err, want) || errors.Is(err, other) {
+			t.Errorf("%s(%d): %v, want %v", call, id, err, want)
+		}
+	}
+	_, err := s.Analysis(t.Context(), id)
+	check("Analysis", err)
+	for name, c := range map[string]struct {
+		f store.PathFilter
+		p store.Page
+	}{
+		"Paths":                       {},
+		"Paths with an empty filter":  {f: packetsNothing},
+		"Paths of a source not there": {f: store.PathFilter{Source: "k8s:apps/Deployment/none/none"}},
+		"Paths past the last":         {p: store.Page{After: model.PathKey{Source: "zzz"}}},
+	} {
+		page, err := s.Paths(t.Context(), id, c.f, c.p)
+		check(name, err)
+		if len(page.Paths) != 0 {
+			t.Errorf("%s(%d): %d paths", name, id, len(page.Paths))
+		}
+	}
+	set, err := s.PathSet(t.Context(), id)
+	check("PathSet", err)
+	if len(set.Packets) != 0 {
+		t.Errorf("PathSet(%d): %d packets", id, len(set.Packets))
+	}
+}
+
+func TestExpiredMap(t *testing.T) {
+	for _, cached := range []bool{false, true} {
+		s, url := testOpen(t)
+		conn := pgtest.Conn(t, url)
+		ids := []model.AnalysisID{testPGSave(t, s, storetest.Lab()), testPGSave(t, s, storetest.Failed())}
+		kept := testPGSave(t, s, storetest.Lab())
+		if cached {
+			for _, id := range ids {
+				testPGAllPaths(t, s, id)
+			}
+		}
+		records := testPGList(t, s)
+		packetsExec(t, conn, `DELETE FROM analyses WHERE id <> $1`, int64(kept))
+
+		for _, id := range ids {
+			testWantGone(t, s, id, store.ErrMapExpired)
+		}
+		testPGAllPaths(t, s, kept)
+		testWantGone(t, s, kept+100, store.ErrNotFound)
+		testWantGone(t, s, 0, store.ErrNotFound)
+		testPGWantSame(t, "the list", testPGList(t, s), records)
+
+		packetsExec(t, conn, `DELETE FROM analysis_records WHERE id = $1`, int64(ids[0]))
+		testWantGone(t, s, ids[0], store.ErrNotFound)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		_, err1 := s.Analysis(ctx, ids[1])
+		_, err2 := s.Paths(ctx, ids[1], store.PathFilter{}, store.Page{})
+		_, err3 := s.PathSet(ctx, ids[1])
+		for _, err := range []error{err1, err2, err3} {
+			if !errors.Is(err, context.Canceled) || errors.Is(err, store.ErrMapExpired) {
+				t.Errorf("done context: %v, want context.Canceled", err)
+			}
+		}
+	}
+}
+
+// The Latest methods read maps only.
+func TestLatestSkipsExpiredMaps(t *testing.T) {
+	s, url := testOpen(t)
+	conn := pgtest.Conn(t, url)
+	older := testPGSave(t, s, storetest.Lab())
+	testPGSave(t, s, storetest.Lab())
+	testPGSave(t, s, testPGPullRequest(7))
+	packetsExec(t, conn, `DELETE FROM analyses WHERE id <> $1`, int64(older))
+	for name, read := range map[string]func() (model.Analysis, error){
+		"LatestBaseline":        func() (model.Analysis, error) { return s.LatestBaseline(t.Context(), "lab") },
+		"LatestBaselineAttempt": func() (model.Analysis, error) { return s.LatestBaselineAttempt(t.Context(), "lab") },
+	} {
+		if got, err := read(); err != nil || got.ID != older {
+			t.Errorf("%s: %d, %v; want %d", name, got.ID, err, older)
+		}
+	}
+	if _, err := s.LatestPullRequest(t.Context(), "lab", testPGRepo, 7); !errors.Is(err, store.ErrNotFound) ||
+		errors.Is(err, store.ErrMapExpired) {
+		t.Errorf("LatestPullRequest: %v, want ErrNotFound", err)
+	}
+	packetsExec(t, conn, `DELETE FROM analyses`)
+	if _, err := s.LatestBaseline(t.Context(), "lab"); !errors.Is(err, store.ErrNotFound) ||
+		errors.Is(err, store.ErrMapExpired) {
+		t.Errorf("LatestBaseline: %v, want ErrNotFound", err)
+	}
+}
+
+// Damage is never an expired map.
+func TestDamagedMapIsNotExpired(t *testing.T) {
+	for name, c := range map[string]struct {
+		sql  string
+		want error
+	}{
+		"a missing packet": {`DELETE FROM analysis_path_sets`, pathset.ErrDamaged},
+		"unknown format":   {`UPDATE analyses SET path_format = path_format + 100`, pathset.ErrUnknownFormat},
+	} {
+		s, url := testOpen(t)
+		id := testPGSave(t, s, storetest.Lab())
+		packetsExec(t, pgtest.Conn(t, url), c.sql)
+		_, err := s.Paths(t.Context(), id, store.PathFilter{}, store.Page{})
+		_, setErr := s.PathSet(t.Context(), id)
+		for _, err := range []error{err, setErr} {
+			if !errors.Is(err, c.want) || errors.Is(err, store.ErrMapExpired) || errors.Is(err, store.ErrNotFound) {
+				t.Errorf("%s: %v, want %v", name, err, c.want)
+			}
+		}
+	}
+}
+
+// A save that commits while its ID is read is never seen as an expired map:
+// the row and its record appear together.
+func TestSaveUnderReadIsNeverExpired(t *testing.T) {
+	s, _ := testOpen(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	next := testPGSave(t, s, storetest.Lab()) + 1
+	a := storetest.Lab().ToModel(t)
+	for range 40 {
+		var wg sync.WaitGroup
+		stop := make(chan struct{})
+		for _, read := range []func(model.AnalysisID) error{
+			func(id model.AnalysisID) error { _, err := s.Analysis(ctx, id); return err },
+			func(id model.AnalysisID) error { _, err := s.Paths(ctx, id, packetsNothing, store.Page{}); return err },
+			func(id model.AnalysisID) error { _, err := s.PathSet(ctx, id); return err },
+		} {
+			id := next
+			wg.Go(func() {
+				for {
+					err := read(id)
+					if err != nil && (!errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrMapExpired)) {
+						t.Errorf("reading analysis %d while it is saved: %v", id, err)
+						return
+					}
+					select {
+					case <-stop:
+						return
+					default:
+					}
+				}
+			})
+		}
+		id, err := s.SaveAnalysis(ctx, a)
+		close(stop)
+		wg.Wait()
+		if err != nil || id != next {
+			t.Fatalf("SaveAnalysis: %d, %v; want %d", id, err, next)
+		}
+		if t.Failed() {
+			return
+		}
+		next++
 	}
 }
