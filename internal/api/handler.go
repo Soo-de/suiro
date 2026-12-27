@@ -17,10 +17,12 @@ import (
 // AnalysisReader reads stored analyses. Analysis and Paths return an error
 // wrapping store.ErrNotFound for an unknown id, which the handlers answer
 // with 404; any other error is a 500, except a cancellation of the request's
-// own context, which is answered with nothing.
+// own context, which is answered with nothing. Analyses never returns
+// store.ErrNotFound: nothing to list is an empty page.
 type AnalysisReader interface {
 	Analysis(ctx context.Context, id model.AnalysisID) (model.Analysis, error)
 	Paths(ctx context.Context, id model.AnalysisID, f store.PathFilter, p store.Page) (store.PathPage, error)
+	Analyses(ctx context.Context, f store.AnalysisFilter, before model.AnalysisID, limit int) (store.AnalysisPage, error)
 }
 
 // EnvironmentLister lists the environments the server shows.
@@ -79,6 +81,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/reasons", h.listReasons)
 	mux.HandleFunc("GET /api/v1/environments", h.listEnvironments)
 	mux.HandleFunc("GET /api/v1/environments/{environment}/sources", h.listSources)
+	mux.HandleFunc("GET /api/v1/analyses", h.listAnalyses)
 	mux.HandleFunc("GET /api/v1/analyses/{id}", h.getAnalysis)
 	mux.HandleFunc("GET /api/v1/analyses/{id}/paths", h.listPaths)
 	mux.HandleFunc("GET /api/v1/analyses/{id}/paths/detail", h.getPathDetail)

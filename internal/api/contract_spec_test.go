@@ -79,6 +79,10 @@ func contracts() []opContract {
 			id: "listSources", method: http.MethodGet, path: "/api/v1/environments/{environment}/sources", schema: "SourceList",
 			errors: map[int][]string{404: {"environment-not-found"}, 500: internal},
 		},
+		{
+			id: "listAnalyses", method: http.MethodGet, path: "/api/v1/analyses", schema: "AnalysisList",
+			errors: map[int][]string{400: invalid, 500: internal},
+		},
 	}
 }
 
@@ -257,6 +261,10 @@ func TestSpecParameters(t *testing.T) {
 		},
 		"getPathDetail": {"id": id, "source": required, "destination": required, "ports": required},
 		"listReasons":   {},
+		"listAnalyses": {
+			"environment": text, "kind": text, "repoURL": text,
+			"pullRequest": {in: "query", kind: "integer"}, "limit": {in: "query", kind: "integer"}, "cursor": text,
+		},
 	}
 	doc := loadSpec(t)
 	for _, c := range contracts() {

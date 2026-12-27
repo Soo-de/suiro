@@ -36,6 +36,34 @@ type AnalysisRef struct {
 	CreatedAt time.Time            `json:"createdAt"`
 }
 
+// AnalysisList is the body of listAnalyses.
+type AnalysisList struct {
+	// Items are newest first.
+	Items []ListedAnalysis `json:"items"`
+	// Next is an opaque cursor; empty on the last page.
+	Next string `json:"next,omitempty"`
+}
+
+// ListedAnalysis is one stored analysis without its content.
+type ListedAnalysis struct {
+	ID          model.AnalysisID     `json:"id"`
+	Environment string               `json:"environment"`
+	Kind        model.AnalysisKind   `json:"kind"`
+	Status      model.AnalysisStatus `json:"status"`
+	CreatedAt   time.Time            `json:"createdAt"`
+	// RepoURL and PullRequest are set for a pull request's analysis only.
+	RepoURL     string `json:"repoURL,omitempty"`
+	PullRequest int    `json:"pullRequest,omitempty"`
+	// ToolVersion is the Suiro version that computed the result.
+	ToolVersion string `json:"toolVersion"`
+	// Verdicts is the sum of the summary's edges; absent for an analysis that
+	// is neither done nor partial, which is never clean.
+	Verdicts *VerdictCounts `json:"verdicts,omitempty"`
+	// NewFindings is the number of the summary's findings marked new; absent
+	// also when there was no previous result to compare with.
+	NewFindings *int `json:"newFindings,omitempty"`
+}
+
 // SourceList is the body of listSources.
 type SourceList struct {
 	// Items are sorted by ID.

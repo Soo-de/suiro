@@ -28,6 +28,10 @@ func (r testGoneReader) Paths(context.Context, model.AnalysisID, store.PathFilte
 	return store.PathPage{}, r.err
 }
 
+func (r testGoneReader) Analyses(context.Context, store.AnalysisFilter, model.AnalysisID, int) (store.AnalysisPage, error) {
+	return store.AnalysisPage{}, r.err
+}
+
 // testGoneWriter records whether the handler wrote anything at all.
 type testGoneWriter struct {
 	header http.Header

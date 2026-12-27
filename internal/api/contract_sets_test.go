@@ -154,8 +154,11 @@ func TestParameterEnums(t *testing.T) {
 				s = s.Items.Value
 			}
 			var want []string
-			if p.Name == "verdict" {
+			switch p.Name {
+			case "verdict":
 				want = closedSets[reflect.TypeFor[model.Verdict]()]
+			case "kind":
+				want = closedSets[reflect.TypeFor[model.AnalysisKind]()]
 			}
 			if got := enumOf(s); !slices.Equal(got, want) {
 				t.Errorf("%s %s: enum %v, want %v", c.id, p.Name, got, want)

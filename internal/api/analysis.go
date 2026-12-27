@@ -38,6 +38,45 @@ func (h *handler) getAnalysis(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, op, http.StatusOK, Summarize(a, edges))
 }
 
+func (h *handler) listAnalyses(w http.ResponseWriter, r *http.Request) {
+	const op = "listAnalyses"
+	q, err := parseAnalysesQuery(r.URL.RawQuery)
+	if err != nil {
+		h.writeProblem(w, http.StatusBadRequest, codeInvalidParameter, err.Error())
+		return
+	}
+	page, err := h.o.Analyses.Analyses(r.Context(), q.filter, q.before, q.limit)
+	if err != nil {
+		h.readFailed(w, r, op, err)
+		return
+	}
+	list := AnalysisList{Items: make([]ListedAnalysis, len(page.Records))}
+	for i, rec := range page.Records {
+		list.Items[i] = listed(rec)
+	}
+	if page.More && len(list.Items) > 0 {
+		list.Next = encodeAnalysisCursor(list.Items[len(list.Items)-1].ID)
+	}
+	h.writeJSON(w, op, http.StatusOK, list)
+}
+
+// listed is the API form of r. Counts are given only for a done or partial
+// analysis, so that no other one reads as clean.
+func listed(r store.AnalysisRecord) ListedAnalysis {
+	a := ListedAnalysis{
+		ID: r.ID, Environment: r.Environment, Kind: r.Kind, Status: r.Status, CreatedAt: r.CreatedAt,
+		RepoURL: r.RepoURL, PullRequest: r.PullRequest, ToolVersion: r.ToolVersion,
+	}
+	if r.Status != model.AnalysisDone && r.Status != model.AnalysisPartial {
+		return a
+	}
+	a.Verdicts = &VerdictCounts{Allow: r.Allow, Deny: r.Deny, Placement: r.Placement, Unknown: r.Unknown}
+	if r.Compared {
+		a.NewFindings = &r.NewFindings
+	}
+	return a
+}
+
 // countEdges counts the stored paths of a, one page at a time. It never
 // returns the counts of only part of them.
 func (h *handler) countEdges(ctx context.Context, a model.Analysis) ([]Edge, error) {

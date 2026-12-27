@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/store"
 )
 
 // parseID parses an analysis id: a positive decimal integer without sign or
@@ -41,6 +42,13 @@ type pathQuery struct {
 	after       model.PathKey
 }
 
+// analysesQuery is the parsed query of listAnalyses.
+type analysesQuery struct {
+	filter store.AnalysisFilter
+	before model.AnalysisID
+	limit  int
+}
+
 // paramError is a rejected query parameter; its text is the response detail.
 type paramError string
 
@@ -57,6 +65,8 @@ const (
 	msgVerdict        = "verdict must be allow, deny, placement or unknown."
 	msgLimit          = "limit must be between 1 and 1000."
 	msgCursor         = "cursor is not the next of an earlier page."
+	msgKind           = "kind must be baseline or pr."
+	msgPullRequest    = "pullRequest must be a positive integer."
 )
 
 // single returns the value of a parameter that may appear at most once. ok is
@@ -92,7 +102,7 @@ func parsePathQuery(raw string) (pathQuery, error) {
 	if err != nil {
 		return pathQuery{}, err
 	}
-	pq := pathQuery{limit: defaultLimit}
+	var pq pathQuery
 	for _, ns := range q["namespace"] {
 		if ns == "" {
 			return pq, paramError("The namespace parameter must not be empty.")
@@ -139,14 +149,8 @@ func parsePathQuery(raw string) (pathQuery, error) {
 		}
 		pq.verdicts = append(pq.verdicts, verdict)
 	}
-	if v, ok, err := single(q, "limit"); err != nil {
+	if pq.limit, err = parseLimit(q); err != nil {
 		return pq, err
-	} else if ok {
-		n, aerr := strconv.Atoi(v)
-		if aerr != nil || n < 1 || n > maxLimit {
-			return pq, paramError(msgLimit)
-		}
-		pq.limit = n
 	}
 	if v, ok, err := single(q, "cursor"); err != nil {
 		return pq, err
@@ -158,6 +162,64 @@ func parsePathQuery(raw string) (pathQuery, error) {
 		pq.after = k
 	}
 	return pq, nil
+}
+
+// parseLimit returns the page size asked for, or the default without one.
+func parseLimit(q url.Values) (int, error) {
+	v, ok, err := single(q, "limit")
+	if err != nil || !ok {
+		return defaultLimit, err
+	}
+	n, aerr := strconv.Atoi(v)
+	if aerr != nil || n < 1 || n > maxLimit {
+		return 0, paramError(msgLimit)
+	}
+	return n, nil
+}
+
+// parseAnalysesQuery parses the listAnalyses parameters, reporting the first
+// failure in the order environment, kind, repoURL, pullRequest, limit, cursor.
+func parseAnalysesQuery(raw string) (analysesQuery, error) {
+	var aq analysesQuery
+	q, err := parseQuery(raw)
+	if err != nil {
+		return aq, err
+	}
+	if aq.filter.Environment, _, err = single(q, "environment"); err != nil {
+		return aq, err
+	}
+	if v, ok, err := single(q, "kind"); err != nil {
+		return aq, err
+	} else if ok {
+		aq.filter.Kind = model.AnalysisKind(v)
+		if aq.filter.Kind != model.AnalysisBaseline && aq.filter.Kind != model.AnalysisPullRequest {
+			return aq, paramError(msgKind)
+		}
+	}
+	if aq.filter.RepoURL, _, err = single(q, "repoURL"); err != nil {
+		return aq, err
+	}
+	if v, ok, err := single(q, "pullRequest"); err != nil {
+		return aq, err
+	} else if ok {
+		// A pull request number is written like an analysis id.
+		n, valid := parseID(v)
+		if !valid {
+			return aq, paramError(msgPullRequest)
+		}
+		aq.filter.PullRequest = int(n)
+	}
+	if aq.limit, err = parseLimit(q); err != nil {
+		return aq, err
+	}
+	if v, ok, err := single(q, "cursor"); err != nil {
+		return aq, err
+	} else if ok {
+		if aq.before, err = decodeAnalysisCursor(v); err != nil {
+			return aq, err
+		}
+	}
+	return aq, nil
 }
 
 func parseVerdict(s string) (model.Verdict, bool) {
@@ -222,6 +284,25 @@ func decodeCursor(s string) (model.PathKey, error) {
 		return model.PathKey{}, paramError(msgCursor)
 	}
 	return k, nil
+}
+
+// encodeAnalysisCursor is the cursor that positions after analysis id.
+func encodeAnalysisCursor(id model.AnalysisID) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(int64(id), 10)))
+}
+
+func decodeAnalysisCursor(s string) (model.AnalysisID, error) {
+	// Strict, so that an altered last character is not read as the original; it
+	// still skips CR and LF, which are refused apart.
+	b, err := base64.RawURLEncoding.Strict().DecodeString(s)
+	if err != nil || strings.ContainsAny(s, "\r\n") {
+		return 0, paramError(msgCursor)
+	}
+	id, ok := parseID(string(b))
+	if !ok {
+		return 0, paramError(msgCursor)
+	}
+	return id, nil
 }
 
 // parseDetailQuery parses the getPathDetail parameters source, destination
