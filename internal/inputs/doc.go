@@ -34,15 +34,14 @@
 //
 // Service wraps Reads with the stores and the analyzer. Rebuild gives a stored
 // done or partial baseline its Bundle back, so core.Analyzer.Explain can
-// compute a path's detail later. An analysis keeps neither its Sources, its
-// UsedNamespaces nor its input problems, so Rebuild takes the sources from the
+// compute a path's detail later. An analysis keeps neither its Sources nor
+// its input problems apart, so Rebuild takes the sources from the
 // registrations in force, the snapshots from the read store by the analysis's
 // inputs, the input problems from the analysis's own problems (the codes only
 // inputs raises), the admin part of the profile from the values the analysis
-// took from the admin, the rule set from the rule store by version, and the
-// namespaces of an unusable git read from the newest usable one along the
-// chain of Before links (each analysis's Base, else the analysis its
-// before-outdated problem names). It returns the Bundle only when its
+// took from the admin, and the rule set from the rule store by version. The
+// used namespaces are the analysis's own (model.Analysis.UsedNamespaces). It
+// returns the Bundle only when its
 // fingerprint is the analysis's; a missing body, a changed registration or
 // limits, or any other difference is ErrNotRebuildable.
 //
@@ -58,13 +57,11 @@
 //
 // The loop builds the Bundle as Rebuild does, so every baseline it saves can
 // be rebuilt: the profile through the admin part, and the namespaces of a git
-// source without a usable read from one walk along the Before links from the
-// Bundle's Before, with no memory kept between runs. A stored baseline of
+// source without a usable read from those the Bundle's Before keeps, with no
+// memory kept between runs. A stored baseline of
 // another schema or algorithm, or whose paths and changes cannot be read or break
 // an invariant, is analyzed again, under its own limits and with no Before,
-// before it is compared with; one whose Bundle takes namespaces from
-// an earlier baseline is not, because that re-analysis could not be rebuilt,
-// and the Bundle then carries model.ReasonBeforeOutdated.
+// before it is compared with.
 //
 // An analysis that fails is stored as a failed record, which is never the
 // baseline in force and never causes a skip. It holds the Bundle's header
