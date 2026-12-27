@@ -165,7 +165,7 @@ func TestChangesBaseAndPurity(t *testing.T) {
 	t.Run("only Base and Changes differ from no Before", func(t *testing.T) {
 		with := analyze(t, testWithBefore(t, b2, testBefore(t, b1)))
 		plain := analyze(t, b2)
-		with.Base, with.Changes = 0, nil
+		with.Base, with.Changes, with.Transition = 0, nil, nil
 		plain.Base, plain.Changes = 0, nil
 		if !reflect.DeepEqual(with, plain) {
 			t.Error("a compared Before changed a field other than Base and Changes")

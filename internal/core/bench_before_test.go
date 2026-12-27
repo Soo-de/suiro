@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Soo-de/suiro/internal/core"
 	"github.com/Soo-de/suiro/internal/testutil"
 )
 
@@ -27,6 +28,27 @@ func BenchmarkAnalyzeBeforeNew(b *testing.B) { benchBefore(b, 1, benchNamespaces
 // BenchmarkAnalyzeBeforeGone analyzes one team namespace against the result of
 // all of them, so that nearly every path is gone.
 func BenchmarkAnalyzeBeforeGone(b *testing.B) { benchBefore(b, benchNamespaces, 1) }
+
+// BenchmarkVerdictChanges compares the two results of BenchmarkAnalyzeBefore
+// after the fact.
+func BenchmarkVerdictChanges(b *testing.B) {
+	an := benchAnalyzer(b)
+	before, err := an.Analyze(context.Background(), benchBundle(b, "namespace.yaml", benchNamespaces-1))
+	if err != nil {
+		b.Fatal(err)
+	}
+	before.ID = 1
+	after, err := an.Analyze(context.Background(), benchBundle(b, "namespace.yaml", benchNamespaces))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := core.VerdictChanges(context.Background(), before, after); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
 
 // benchBefore analyzes the cluster of current team namespaces against the
 // result of the one of previous, which the heap it reports includes: peak-heap-MB counts garbage

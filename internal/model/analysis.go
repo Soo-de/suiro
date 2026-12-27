@@ -213,6 +213,11 @@ type Analysis struct {
 	// Limits are the limits the analysis ran with; they are part of the
 	// fingerprint, so a changed limit never reuses an older result.
 	Limits Limits `json:"limits"`
+	// Transition says what this result changed; nil when nothing recorded it.
+	// Analyze sets From, Added and Verdicts when it compared a Before; inputs
+	// sets the rest. A store saves it as events and never returns it. It is no
+	// part of the JSON.
+	Transition *Transition `json:"-"`
 }
 
 // PathSet is the packed form of one analysis's paths and changes. Only package

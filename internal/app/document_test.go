@@ -23,6 +23,9 @@ func testDocumentDiff(document, analysis reflect.Type) error {
 	var want, got []field
 	for i := range analysis.NumField() {
 		f := analysis.Field(i)
+		if f.Name == "Transition" {
+			continue // No part of the JSON.
+		}
 		if f.Name != "Paths" {
 			want = append(want, field{f.Name, f.Type, string(f.Tag)})
 			continue
@@ -88,7 +91,7 @@ func testFullAnalysis(t *testing.T) testutil.Listed {
 	}
 	header := reflect.ValueOf(l.Analysis)
 	for i := range header.NumField() {
-		if name := header.Type().Field(i).Name; name != "Paths" && header.Field(i).IsZero() {
+		if name := header.Type().Field(i).Name; name != "Paths" && name != "Transition" && header.Field(i).IsZero() {
 			t.Fatalf("setup: %s is not set", name)
 		}
 	}
@@ -179,5 +182,42 @@ func TestBundleBeforeIsReadStrictly(t *testing.T) {
 			in(root["before"].(map[string]any))[field] = "x"
 			wantRejected(t, testMarshal(t, root), []string{field}, nil)
 		})
+	}
+}
+
+// The transition is for the store alone: no JSON of an analysis shows it.
+func TestTransitionIsNoPartOfTheDocument(t *testing.T) {
+	a := testFullAnalysis(t).ToModel(t)
+	plain := testDocumentJSON(t, a)
+	plainModel := string(testMarshal(t, a))
+	a.Transition = &model.Transition{
+		From:         7,
+		Causes:       []model.Cause{{Kind: model.CauseCommit, Subject: "transition-marker"}},
+		Incomparable: true,
+	}
+	if got := testDocumentJSON(t, a); got != plain {
+		t.Errorf("the transition changed the document:\n%s", got)
+	}
+	if got := string(testMarshal(t, a)); got != plainModel {
+		t.Errorf("the transition changed the analysis JSON:\n%s", got)
+	}
+}
+
+// Causes are stored as JSON; empty descriptions are left out.
+func TestCausesJSON(t *testing.T) {
+	for _, tc := range []struct {
+		cause model.Cause
+		want  string
+	}{
+		{model.Cause{Kind: model.CauseUnknown}, `{"kind":"unknown"}`},
+		{model.Cause{Kind: model.CauseSettings, Subject: "limits"}, `{"kind":"settings","subject":"limits"}`},
+		{
+			model.Cause{Kind: model.CauseCommit, Subject: "s", Before: "a", After: "b"},
+			`{"kind":"commit","subject":"s","before":"a","after":"b"}`,
+		},
+	} {
+		if got := string(testMarshal(t, tc.cause)); got != tc.want {
+			t.Errorf("got %s, want %s", got, tc.want)
+		}
 	}
 }
