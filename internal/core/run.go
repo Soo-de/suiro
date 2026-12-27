@@ -12,28 +12,27 @@ import (
 // and judged, unless one source alone has more.
 const windowPairs = 1 << 16
 
-// run takes steps 4 to 6 over every computed pair and hands each source that
-// has a path or a change to emit, in key order: its paths, empty for a source
-// only the before side has, and its changes, both in path order. paths is valid
-// only during the call. before is empty and c nil when no before side is
-// compared, and g is left ready to close.
+// run evaluates every computed pair and hands each source that has a path on
+// either side to visit, in key order, with its paths on both sides in path
+// order; a side that lacks the source gives none. after is valid only during
+// the call. before is empty when no before side is compared.
 //
 // Pairs are evaluated in parallel, a window of whole sources at a time, and
 // only one window of paths and one source of before are held; which pairs are cut
 // off does not depend on scheduling. run returns one problem per limit reached, or
-// the error of ctx once it is done, of reading before or of emit. Beyond the
-// pairs' own cost (see spans) and those of comparer.source, judging.visit and emit
-// it is O(endpoints² + paths on both sides).
+// the error of ctx once it is done, of reading before or of visit. Beyond the
+// pairs' own cost (see spans) and that of visit it is
+// O(endpoints² + paths on both sides).
 func (p *prepared) run(
-	ctx context.Context, limits model.Limits, before beforeRows, c *comparer, g *judging,
-	emit func(source model.EndpointKey, paths []model.Path, changes []model.Change) error,
+	ctx context.Context, limits model.Limits, before beforeRows,
+	visit func(source model.EndpointKey, before, after []model.Path) error,
 ) ([]sourced, error) {
 	pairs := p.computedPairs()
 	cut, over, err := p.plan(ctx, pairs, limits)
 	if err != nil {
 		return nil, err
 	}
-	w := walk{before: before, comparer: c, judging: g, emit: emit}
+	w := walk{before: before, visit: visit}
 	mostRanges := 0
 	for len(pairs) > 0 {
 		n := wholeSources(pairs, windowPairs)
@@ -137,12 +136,30 @@ func (b *beforeRows) take(source model.EndpointKey) ([]model.Path, error) {
 	return paths, err
 }
 
-// walk compares, judges and emits the sources of both sides in key order.
-type walk struct {
-	before   beforeRows
-	comparer *comparer
+// sourceSteps takes steps 5 and 6 for one source and packs its rows.
+type sourceSteps struct {
+	comparer *comparer // nil when no before side is compared
 	judging  *judging
-	emit     func(model.EndpointKey, []model.Path, []model.Change) error
+	rows     *pathset.Writer
+}
+
+// visit judges a source and packs it when it has an after path or a change.
+func (s *sourceSteps) visit(source model.EndpointKey, before, after []model.Path) error {
+	rows := sourceRows{source: source, before: before, after: after}
+	if s.comparer != nil {
+		rows.changes = s.comparer.source(before, after)
+	}
+	s.judging.visit(rows)
+	if len(after) == 0 && len(rows.changes) == 0 {
+		return nil
+	}
+	return s.rows.Add(source, after, rows.changes)
+}
+
+// walk hands the sources of both sides to visit in key order.
+type walk struct {
+	before beforeRows
+	visit  func(source model.EndpointKey, before, after []model.Path) error
 }
 
 // source takes the source keyed key with its after paths, and first every
@@ -185,13 +202,5 @@ func (w *walk) next(ctx context.Context, key model.EndpointKey, after []model.Pa
 	if len(before) == 0 && len(after) == 0 {
 		return nil
 	}
-	rows := sourceRows{source: key, before: before, after: after}
-	if w.comparer != nil {
-		rows.changes = w.comparer.source(rows.before, after)
-	}
-	w.judging.visit(rows)
-	if len(after) == 0 && len(rows.changes) == 0 {
-		return nil
-	}
-	return w.emit(key, after, rows.changes)
+	return w.visit(key, before, after)
 }
