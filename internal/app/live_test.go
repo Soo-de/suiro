@@ -243,11 +243,7 @@ func TestLiveEnvironmentsStoreErrors(t *testing.T) {
 }
 
 func TestLiveEnvironmentsNotFoundIsNone(t *testing.T) {
-	s := fakeLiveAnalyses{
-		AnalysisStore: memory.New(time.Now),
-		baselineErr:   fmt.Errorf("lookup: %w", store.ErrNotFound),
-		attemptErr:    fmt.Errorf("lookup: %w", store.ErrNotFound),
-	}
+	s := fakeLiveAnalyses{AnalysisStore: memory.New(time.Now), none: true}
 	got, err := testLiveSetOf(s, "lab").Environments(t.Context())
 	if err != nil || len(got) != 1 || got[0].Name != "lab" || got[0].Baseline != nil || got[0].LatestAttempt != nil {
 		t.Errorf("Environments = %+v, %v, want lab with no refs", got, err)

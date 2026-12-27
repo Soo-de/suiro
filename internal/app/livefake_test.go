@@ -224,26 +224,31 @@ func fakeLiveGet(t *testing.T, client *http.Client, url string) (int, http.Heade
 	return resp.StatusCode, resp.Header, body
 }
 
-// fakeLiveAnalyses wraps an AnalysisStore; a set error makes the method fail.
+// fakeLiveAnalyses wraps an AnalysisStore. A set error makes Analyses fail:
+// baselineErr the call with Completed, attemptErr the one without. none makes
+// every page empty.
 type fakeLiveAnalyses struct {
 	store.AnalysisStore
 
 	baselineErr error
 	attemptErr  error
+	none        bool
 }
 
-func (s fakeLiveAnalyses) LatestBaseline(ctx context.Context, env string) (model.Analysis, error) {
-	if s.baselineErr != nil {
-		return model.Analysis{}, s.baselineErr
+func (s fakeLiveAnalyses) Analyses(ctx context.Context, f store.AnalysisFilter, before model.AnalysisID,
+	limit int,
+) (store.AnalysisPage, error) {
+	err := s.attemptErr
+	if f.Completed {
+		err = s.baselineErr
 	}
-	return s.AnalysisStore.LatestBaseline(ctx, env)
-}
-
-func (s fakeLiveAnalyses) LatestBaselineAttempt(ctx context.Context, env string) (model.Analysis, error) {
-	if s.attemptErr != nil {
-		return model.Analysis{}, s.attemptErr
+	if err != nil {
+		return store.AnalysisPage{}, err
 	}
-	return s.AnalysisStore.LatestBaselineAttempt(ctx, env)
+	if s.none {
+		return store.AnalysisPage{}, nil
+	}
+	return s.AnalysisStore.Analyses(ctx, f, before, limit)
 }
 
 // fakeLiveExplainer is a core.Analyzer whose Explain is explain.

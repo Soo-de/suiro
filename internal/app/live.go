@@ -181,7 +181,7 @@ type liveSet struct {
 
 // Environments lists the environments the Service reports, each with the
 // baseline in force and, when a newer baseline attempt did not succeed, that
-// attempt. A store error other than store.ErrNotFound fails the list.
+// attempt. A store error fails the list.
 func (s liveSet) Environments(ctx context.Context) ([]api.Environment, error) {
 	names := s.environments()
 	out := make([]api.Environment, 0, len(names))
@@ -235,39 +235,39 @@ func liveState(st model.SourceState) model.SourceState {
 	return model.SourceReadError
 }
 
-// refs returns the baseline in force and a newer attempt, oldest first.
+// refs returns the baseline in force and a newer attempt, oldest first. It reads
+// the short records only, so a damaged document hides no environment.
 func (s liveSet) refs(ctx context.Context, name string) ([]api.AnalysisRef, error) {
-	base, haveBase, err := foundAnalysis(s.analyses.LatestBaseline(ctx, name))
+	f := store.AnalysisFilter{Environment: name, Kind: model.AnalysisBaseline, Completed: true}
+	base, err := s.newest(ctx, f)
 	if err != nil {
 		return nil, err
 	}
-	attempt, haveAttempt, err := foundAnalysis(s.analyses.LatestBaselineAttempt(ctx, name))
+	f.Completed = false
+	attempt, err := s.newest(ctx, f)
 	if err != nil {
 		return nil, err
 	}
 	var refs []api.AnalysisRef
-	if haveBase {
-		refs = append(refs, analysisRef(base))
+	if base != nil {
+		refs = append(refs, *base)
 	}
 	// IDs increase, so an attempt that is not newer is the baseline itself or
 	// older, whichever order the two reads raced in.
-	if haveAttempt && (!haveBase || attempt.ID > base.ID) {
-		refs = append(refs, analysisRef(attempt))
+	if attempt != nil && (base == nil || attempt.ID > base.ID) {
+		refs = append(refs, *attempt)
 	}
 	return refs, nil
 }
 
-// foundAnalysis reports store.ErrNotFound as found == false with no error and
-// passes any other error on.
-func foundAnalysis(a model.Analysis, err error) (_ model.Analysis, found bool, _ error) {
-	if errors.Is(err, store.ErrNotFound) {
-		return model.Analysis{}, false, nil
+// newest refers to the newest analysis f keeps, or nil when there is none.
+func (s liveSet) newest(ctx context.Context, f store.AnalysisFilter) (*api.AnalysisRef, error) {
+	page, err := s.analyses.Analyses(ctx, f, 0, 1)
+	if err != nil || len(page.Records) == 0 {
+		return nil, err
 	}
-	return a, err == nil, err
-}
-
-func analysisRef(a model.Analysis) api.AnalysisRef {
-	return api.AnalysisRef{ID: a.ID, Status: a.Status, CreatedAt: a.CreatedAt}
+	r := page.Records[0]
+	return &api.AnalysisRef{ID: r.ID, Status: r.Status, CreatedAt: r.CreatedAt}, nil
 }
 
 // Explain rebuilds a's Bundle and explains the path on it. An analysis that
