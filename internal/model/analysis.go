@@ -180,6 +180,13 @@ type Analysis struct {
 	RuleSetVersion   int64         `json:"ruleSetVersion"`
 	CreatedAt        time.Time     `json:"createdAt,omitzero"`
 	Inputs           []SnapshotRef `json:"inputs"`
+	// UsedNamespaces is the Bundle's: for each git source, the namespaces of
+	// its newest usable read, this analysis's own or an earlier one's. The
+	// next analysis covers them when the source has no usable read, and a
+	// rebuilt Bundle takes them from here, so neither needs an older analysis.
+	// A source without an entry has no known namespace, as in an older record;
+	// a failed analysis has none.
+	UsedNamespaces map[SourceID][]string `json:"usedNamespaces,omitempty"`
 	// Profile is the merged cluster profile the verdicts assumed, with the
 	// source of each value.
 	Profile   ClusterProfile `json:"profile"`
@@ -268,7 +275,8 @@ type Limits struct {
 // Validate reports the first broken invariant of everything in a but its paths
 // and changes, or nil: every list is in canonical order with no two entries
 // tied, identical problems aside (see the package comment). It does not look at
-// Paths, not even whether they were read; pathset.Validate checks them too.
+// Paths, not even whether they were read; pathset.Validate checks them too. It
+// does not check UsedNamespaces, the order of whose lists decides nothing.
 func (a Analysis) Validate() error {
 	return within(checkAnalysis(a), "model: analysis")
 }
