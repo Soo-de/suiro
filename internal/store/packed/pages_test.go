@@ -14,6 +14,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/packed"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 var (
@@ -24,7 +25,7 @@ var (
 
 // pagesAnalysis is a baseline of the internet and n workloads spread over four
 // namespaces and three node groups. Source i has perSource(i) paths.
-func pagesAnalysis(r *rand.Rand, n int, perSource func(i int) int) model.Analysis {
+func pagesAnalysis(r *rand.Rand, n int, perSource func(i int) int) testutil.Listed {
 	a := storetest.Lab()
 	internet := a.Endpoints[0]
 	a.Endpoints = []model.Endpoint{internet}
@@ -69,19 +70,19 @@ func pagesAnalysis(r *rand.Rand, n int, perSource func(i int) int) model.Analysi
 }
 
 // pagesSet packs a, which must be valid.
-func pagesSet(t *testing.T, a model.Analysis) model.PathSet {
+func pagesSet(t *testing.T, a testutil.Listed) model.PathSet {
 	t.Helper()
 	if err := a.Validate(); err != nil {
 		t.Fatalf("the fixture is invalid: %v", err)
 	}
-	set, err := packed.Pack(a)
+	set, err := packed.Pack(a.ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return set
 }
 
-func pagesOpen(t *testing.T, a model.Analysis, set model.PathSet) *packed.Analysis {
+func pagesOpen(t *testing.T, a testutil.Listed, set model.PathSet) *packed.Analysis {
 	t.Helper()
 	header := set
 	header.Packets = nil
@@ -171,7 +172,7 @@ func pagesJSON(t *testing.T, v any) string {
 	return string(data)
 }
 
-func pagesRandomFilter(r *rand.Rand, a model.Analysis) store.PathFilter {
+func pagesRandomFilter(r *rand.Rand, a testutil.Listed) store.PathFilter {
 	var f store.PathFilter
 	some := func() bool { return r.IntN(5) == 0 }
 	pick := func(from []string) []string {
@@ -261,7 +262,7 @@ func TestPagesEqualAPlainList(t *testing.T) {
 }
 
 // pagesMany has 101 sources of one path each.
-func pagesMany(t *testing.T) (model.Analysis, model.PathSet, []model.EndpointKey) {
+func pagesMany(t *testing.T) (testutil.Listed, model.PathSet, []model.EndpointKey) {
 	t.Helper()
 	r := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // test data
 	a := pagesAnalysis(r, 100, func(int) int { return 1 })
@@ -424,7 +425,7 @@ func TestPagesLimits(t *testing.T) {
 func TestPagesPackRefusesInvalidUTF8Keys(t *testing.T) {
 	a := storetest.Lab()
 	a.Endpoints[3].Key += "\xff"
-	if _, err := packed.Pack(a); err == nil {
+	if _, err := packed.Pack(a.ToModel(t)); err == nil {
 		t.Error("Pack: no error")
 	}
 }

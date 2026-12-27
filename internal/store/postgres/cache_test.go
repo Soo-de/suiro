@@ -17,6 +17,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store/packed"
 	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 func TestCacheKeepsTheLastFour(t *testing.T) {
@@ -193,7 +194,7 @@ func TestForeignDictionaryIsRefusedAndReadAgain(t *testing.T) {
 	twin.Base++
 
 	for name, c := range map[string]struct {
-		donor model.Analysis
+		donor testutil.Listed
 		f     store.PathFilter
 	}{
 		"with the same sources": {donor: twin},

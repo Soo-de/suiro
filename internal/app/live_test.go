@@ -22,10 +22,11 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // testLiveAnalysis is a baseline or pull request analysis of env with status.
-func testLiveAnalysis(env string, status model.AnalysisStatus, pullRequest bool) model.Analysis {
+func testLiveAnalysis(env string, status model.AnalysisStatus, pullRequest bool) testutil.Listed {
 	a := storetest.Lab()
 	if status == model.AnalysisFailed || status == model.AnalysisNoPreview {
 		a = storetest.Failed()
@@ -40,9 +41,9 @@ func testLiveAnalysis(env string, status model.AnalysisStatus, pullRequest bool)
 	return a
 }
 
-func testLiveSave(t *testing.T, s store.AnalysisStore, a model.Analysis) model.AnalysisID {
+func testLiveSave(t *testing.T, s store.AnalysisStore, a testutil.Listed) model.AnalysisID {
 	t.Helper()
-	id, err := s.SaveAnalysis(t.Context(), a)
+	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatalf("SaveAnalysis: %v", err)
 	}
@@ -258,7 +259,7 @@ func TestLiveEnvironmentsNotFoundIsNone(t *testing.T) {
 type testLiveExplained struct {
 	set    liveSet
 	bundle model.Bundle
-	a      model.Analysis
+	a      testutil.Listed
 	id     model.AnalysisID
 	srv    *httptest.Server
 }
@@ -267,13 +268,14 @@ func testLiveExplainSetup(t *testing.T, analyzer func(core.Analyzer) core.Analyz
 	t.Helper()
 	real := fakeLiveAnalyzer(t, model.Limits{Endpoints: 300, Rules: 2000, PrefixesPerEndpoint: 64, PortRangesPerPair: 64, Evaluations: 5000000})
 	bundle := testValidBundle(t)
-	a, err := real.Analyze(t.Context(), bundle)
+	res, err := real.Analyze(t.Context(), bundle)
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
+	a := testutil.List(t, res)
 	s := memory.New(time.Now)
 	id := testLiveSave(t, s, a)
-	stored, err := s.Analysis(t.Context(), id)
+	header, err := s.Analysis(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,6 +283,7 @@ func testLiveExplainSetup(t *testing.T, analyzer func(core.Analyzer) core.Analyz
 	if err != nil || page.More {
 		t.Fatalf("Paths: More = %t, error = %v", page.More, err)
 	}
+	stored := testutil.List(t, header)
 	stored.Paths = page.Paths
 	if len(stored.Paths) == 0 {
 		t.Fatal("the fixture analysis has no paths")
@@ -327,7 +330,7 @@ func TestLiveExplainNotRebuildable(t *testing.T) {
 	x := testLiveExplainSetup(t, testLiveSame(nil), func(context.Context, model.Analysis) (model.Bundle, error) {
 		return model.Bundle{}, cause
 	})
-	_, err := x.set.Explain(t.Context(), x.a, x.a.Paths[0].Key)
+	_, err := x.set.Explain(t.Context(), x.a.ToModel(t), x.a.Paths[0].Key)
 	if !errors.Is(err, api.ErrExplainUnavailable) || !errors.Is(err, inputs.ErrNotRebuildable) || !errors.Is(err, cause) {
 		t.Errorf("Explain error %v, want it to wrap ErrExplainUnavailable and the original", err)
 	}
@@ -345,7 +348,7 @@ func TestLiveExplainVersionError(t *testing.T) {
 			}}
 		},
 		func(context.Context, model.Analysis) (model.Bundle, error) { return testValidBundle(t), nil })
-	_, err := x.set.Explain(t.Context(), x.a, x.a.Paths[0].Key)
+	_, err := x.set.Explain(t.Context(), x.a.ToModel(t), x.a.Paths[0].Key)
 	if !errors.Is(err, api.ErrExplainUnavailable) || !errors.Is(err, core.ErrVersion) {
 		t.Errorf("Explain error %v, want it to wrap ErrExplainUnavailable and ErrVersion", err)
 	}
@@ -359,7 +362,7 @@ func TestLiveExplainOtherRebuildError(t *testing.T) {
 	x := testLiveExplainSetup(t, testLiveSame(nil), func(context.Context, model.Analysis) (model.Bundle, error) {
 		return model.Bundle{}, boom
 	})
-	_, err := x.set.Explain(t.Context(), x.a, x.a.Paths[0].Key)
+	_, err := x.set.Explain(t.Context(), x.a.ToModel(t), x.a.Paths[0].Key)
 	if !errors.Is(err, boom) || errors.Is(err, api.ErrExplainUnavailable) {
 		t.Errorf("Explain error %v, want the original and not ErrExplainUnavailable", err)
 	}
@@ -372,7 +375,7 @@ func TestLiveExplainDeadlinePassesThrough(t *testing.T) {
 	x := testLiveExplainSetup(t, testLiveSame(nil), func(context.Context, model.Analysis) (model.Bundle, error) {
 		return model.Bundle{}, fmt.Errorf("rebuild: %w", context.DeadlineExceeded)
 	})
-	_, err := x.set.Explain(t.Context(), x.a, x.a.Paths[0].Key)
+	_, err := x.set.Explain(t.Context(), x.a.ToModel(t), x.a.Paths[0].Key)
 	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, api.ErrExplainUnavailable) {
 		t.Errorf("Explain error %v, want DeadlineExceeded and not ErrExplainUnavailable", err)
 	}
@@ -390,7 +393,7 @@ func TestLiveExplainAnalyzerErrorUnchanged(t *testing.T) {
 			}}
 		},
 		func(context.Context, model.Analysis) (model.Bundle, error) { return testValidBundle(t), nil })
-	_, err := x.set.Explain(t.Context(), x.a, x.a.Paths[0].Key)
+	_, err := x.set.Explain(t.Context(), x.a.ToModel(t), x.a.Paths[0].Key)
 	if !errors.Is(err, boom) || errors.Is(err, api.ErrExplainUnavailable) {
 		t.Errorf("Explain error %v, want the original and not ErrExplainUnavailable", err)
 	}
@@ -408,7 +411,7 @@ func TestLiveExplainSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("analyzer.Explain: %v", err)
 	}
-	got, err := x.set.Explain(t.Context(), x.a, key)
+	got, err := x.set.Explain(t.Context(), x.a.ToModel(t), key)
 	if err != nil {
 		t.Fatalf("Explain: %v", err)
 	}
@@ -461,7 +464,7 @@ func TestLiveExplainAnalyzerDeadlinePassesThrough(t *testing.T) {
 			}}
 		},
 		func(context.Context, model.Analysis) (model.Bundle, error) { return testValidBundle(t), nil })
-	_, err := x.set.Explain(t.Context(), x.a, x.a.Paths[0].Key)
+	_, err := x.set.Explain(t.Context(), x.a.ToModel(t), x.a.Paths[0].Key)
 	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, api.ErrExplainUnavailable) {
 		t.Errorf("Explain error %v, want DeadlineExceeded and not ErrExplainUnavailable", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 var _ store.AnalysisStore = (*memory.Store)(nil)
@@ -78,7 +79,7 @@ func TestErrorTexts(t *testing.T) {
 
 	invalid := storetest.Lab()
 	invalid.Paths[1], invalid.Paths[2] = invalid.Paths[2], invalid.Paths[1]
-	_, err = s.SaveAnalysis(ctx, invalid)
+	_, err = s.SaveAnalysis(ctx, invalid.ToModel(t))
 	wantText(t, err, "memory: save analysis: "+invalid.Validate().Error(), nil)
 }
 
@@ -97,9 +98,9 @@ func wantText(t *testing.T, err error, text string, wrapped error) {
 	}
 }
 
-func testSave(t *testing.T, s *memory.Store, a model.Analysis) model.AnalysisID {
+func testSave(t *testing.T, s *memory.Store, a testutil.Listed) model.AnalysisID {
 	t.Helper()
-	id, err := s.SaveAnalysis(t.Context(), a)
+	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatalf("SaveAnalysis: %v", err)
 	}
@@ -109,7 +110,7 @@ func testSave(t *testing.T, s *memory.Store, a model.Analysis) model.AnalysisID 
 func testItoa(id model.AnalysisID) string { return strconv.FormatInt(int64(id), 10) }
 
 // testManyPaths is Lab with n paths from the api to the database, one per port.
-func testManyPaths(n int) model.Analysis {
+func testManyPaths(n int) testutil.Listed {
 	a := storetest.Lab()
 	a.Paths = make([]model.Path, n)
 	for i := range a.Paths {

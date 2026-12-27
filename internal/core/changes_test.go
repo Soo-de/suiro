@@ -19,21 +19,22 @@ import (
 
 // testDiff analyzes b1 under l1 as the stored Before (ID 42) and b2 under l2
 // against it.
-func testDiff(t testing.TB, b1 model.Bundle, l1 model.Limits, b2 model.Bundle, l2 model.Limits) model.Analysis {
+func testDiff(t testing.TB, b1 model.Bundle, l1 model.Limits, b2 model.Bundle, l2 model.Limits) testutil.Listed {
 	t.Helper()
 	before := analyzeLimits(t, b1, l1)
 	before.ID = testBeforeID
-	b2.Before = &before
+	m := before.ToModel(t)
+	b2.Before = &m
 	return analyzeLimits(t, b2, l2)
 }
 
-func testDiffRoomy(t testing.TB, b1, b2 model.Bundle) model.Analysis {
+func testDiffRoomy(t testing.TB, b1, b2 model.Bundle) testutil.Listed {
 	t.Helper()
 	return testDiff(t, b1, roomy(), b2, roomy())
 }
 
 // testChangesOf returns the Changes from source to destination, in result order.
-func testChangesOf(a model.Analysis, source, destination model.EndpointKey) []model.Change {
+func testChangesOf(a testutil.Listed, source, destination model.EndpointKey) []model.Change {
 	var out []model.Change
 	for _, c := range a.Changes {
 		if c.Key.Source == source && c.Key.Destination == destination {
@@ -44,7 +45,7 @@ func testChangesOf(a model.Analysis, source, destination model.EndpointKey) []mo
 }
 
 // testChangeAt returns the one Change of the pair that covers the port.
-func testChangeAt(t testing.TB, a model.Analysis, source, destination model.EndpointKey, protocol model.Protocol, port uint16) (model.Change, bool) {
+func testChangeAt(t testing.TB, a testutil.Listed, source, destination model.EndpointKey, protocol model.Protocol, port uint16) (model.Change, bool) {
 	t.Helper()
 	var found []model.Change
 	for _, c := range testChangesOf(a, source, destination) {
@@ -62,7 +63,7 @@ func testChangeAt(t testing.TB, a model.Analysis, source, destination model.Endp
 }
 
 // testClassPair is the pair of the first classes of source and destination in a.
-func testClassPair(t testing.TB, a model.Analysis, source, destination model.EndpointKey) model.ClassPair {
+func testClassPair(t testing.TB, a testutil.Listed, source, destination model.EndpointKey) model.ClassPair {
 	t.Helper()
 	return model.ClassPair{
 		Source:      endpoint(t, a, source).Classes[0],
@@ -106,7 +107,7 @@ func TestChangesBaseAndPurity(t *testing.T) {
 	b1 := testLab(t)
 	b2 := testLab(t, denyIngress("default"))
 	before := testBefore(t, b1)
-	after := testWithBefore(b2, before)
+	after := testWithBefore(t, b2, before)
 	a := analyze(t, after)
 	if a.Base != testBeforeID {
 		t.Errorf("Base %d, want %d", a.Base, testBeforeID)
@@ -114,13 +115,13 @@ func TestChangesBaseAndPurity(t *testing.T) {
 	if len(a.Changes) == 0 {
 		t.Fatal("no Changes")
 	}
-	if !reflect.DeepEqual(before, testBefore(t, b1)) {
+	if !reflect.DeepEqual(testutil.List(t, *after.Before), testBefore(t, b1)) {
 		t.Error("Analyze modified the Before")
 	}
 
 	t.Run("byte-equal JSON", func(t *testing.T) {
 		x, err1 := json.Marshal(a)
-		y, err2 := json.Marshal(analyze(t, testWithBefore(b2, testBefore(t, b1))))
+		y, err2 := json.Marshal(analyze(t, testWithBefore(t, b2, testBefore(t, b1))))
 		if err1 != nil || err2 != nil {
 			t.Fatal(err1, err2)
 		}
@@ -130,16 +131,17 @@ func TestChangesBaseAndPurity(t *testing.T) {
 	})
 	t.Run("GOMAXPROCS", func(t *testing.T) {
 		defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-		one, _ := json.Marshal(analyze(t, testWithBefore(b2, testBefore(t, b1))))
+		one, _ := json.Marshal(analyze(t, testWithBefore(t, b2, testBefore(t, b1))))
 		runtime.GOMAXPROCS(8)
-		many, _ := json.Marshal(analyze(t, testWithBefore(b2, testBefore(t, b1))))
+		many, _ := json.Marshal(analyze(t, testWithBefore(t, b2, testBefore(t, b1))))
 		if string(one) != string(many) {
 			t.Error("results differ between GOMAXPROCS 1 and 8")
 		}
 	})
 	t.Run("result shares nothing with Before", func(t *testing.T) {
 		bf := testBefore(t, b1)
-		pre := analyze(t, testWithBefore(b2, bf))
+		passed := testWithBefore(t, b2, bf)
+		pre := analyze(t, passed)
 		for _, c := range pre.Changes {
 			for _, l := range testLists(c) {
 				for _, cp := range l {
@@ -156,12 +158,12 @@ func TestChangesBaseAndPurity(t *testing.T) {
 				}
 			}
 		}
-		if !reflect.DeepEqual(bf, testBefore(t, b1)) {
+		if !reflect.DeepEqual(testutil.List(t, *passed.Before), testBefore(t, b1)) {
 			t.Error("changing a Change's classes changed the Before")
 		}
 	})
 	t.Run("only Base and Changes differ from no Before", func(t *testing.T) {
-		with := analyze(t, testWithBefore(b2, testBefore(t, b1)))
+		with := analyze(t, testWithBefore(t, b2, testBefore(t, b1)))
 		plain := analyze(t, b2)
 		with.Base, with.Changes = 0, nil
 		plain.Base, plain.Changes = 0, nil
@@ -453,7 +455,7 @@ func TestChangesSwapSides(t *testing.T) {
 			if len(fwd.Changes) == 0 {
 				t.Fatal("no Changes")
 			}
-			keys := func(a model.Analysis) []model.PathKey {
+			keys := func(a testutil.Listed) []model.PathKey {
 				var out []model.PathKey
 				for _, c := range a.Changes {
 					out = append(out, c.Key)
@@ -508,7 +510,7 @@ func TestExplainIgnoresComparedBefore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		with, err := tryExplain(context.Background(), t, an, testWithBefore(b2, testBefore(t, b1)), k)
+		with, err := tryExplain(context.Background(), t, an, testWithBefore(t, b2, testBefore(t, b1)), k)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -529,7 +531,7 @@ func TestComparedBeforeBuildsOneSpace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := try(context.Background(), t, an, testWithBefore(b2, testBefore(t, b1))); err != nil {
+	if _, err := try(context.Background(), t, an, testWithBefore(t, b2, testBefore(t, b1))); err != nil {
 		t.Fatal(err)
 	}
 	// testBefore builds its own analyzers; only this one counts.
@@ -564,12 +566,13 @@ func TestChangeOfRemovedEndpointSharesNothingWithBefore(t *testing.T) {
 		policy("default", "deny-db", "podSelector: {matchLabels: {app: db}}, policyTypes: [Ingress]"))
 
 	bf := testBefore(t, withDB)
-	a := analyze(t, testWithBefore(base, bf))
+	passed := testWithBefore(t, base, bf)
+	a := analyze(t, passed)
 	if len(testChangesOf(a, dep("default", "db"), web)) == 0 {
 		t.Fatal("no Change for the removed db")
 	}
 	testScribble(a.Changes)
-	if !reflect.DeepEqual(bf, testBefore(t, withDB)) {
+	if !reflect.DeepEqual(testutil.List(t, *passed.Before), testBefore(t, withDB)) {
 		t.Error("changing the classes listed for a removed endpoint changed the Before")
 	}
 }
@@ -662,7 +665,7 @@ func TestChangeListsPairsOfSeveralPoliciesInOrder(t *testing.T) {
 	b2 := testLab(t, dns, rule("web-a", "8.8.8.0/24", "80"), rule("web-b", "9.9.9.0/24", "80"))
 	want := [][]netip.Prefix{{netip.MustParsePrefix("8.8.8.0/24")}, {netip.MustParsePrefix("9.9.9.0/24")}}
 
-	check := func(t *testing.T, a model.Analysis, list func(model.Change) []model.ClassPair) {
+	check := func(t *testing.T, a testutil.Listed, list func(model.Change) []model.ClassPair) {
 		t.Helper()
 		c, ok := testChangeAt(t, a, web, model.EndpointInternet, model.ProtocolTCP, 80)
 		if !ok {

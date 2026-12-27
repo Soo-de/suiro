@@ -18,6 +18,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // sumPageLimit is the contract's page size for a summary.
@@ -40,7 +41,7 @@ var sumPairs = []struct {
 }
 
 // sumAnalysis is Lab with n paths spread evenly over sumPairs.
-func sumAnalysis(n int) model.Analysis {
+func sumAnalysis(n int) testutil.Listed {
 	a := storetest.Lab()
 	a.Paths = make([]model.Path, 0, n)
 	for i, p := range sumPairs {
@@ -123,13 +124,13 @@ type sumReader struct {
 	calls    []sumCall
 }
 
-func newSumReader(a model.Analysis) *sumReader {
+func newSumReader(a testutil.Listed) *sumReader {
 	r := &sumReader{paths: a.Paths, at: map[model.PathKey]int{}}
 	for i, p := range a.Paths {
 		r.at[p.Key] = i + 1
 	}
-	r.header = a
-	r.header.ID, r.header.Paths = 1, nil
+	r.header = a.Analysis
+	r.header.ID = 1
 	r.header.CreatedAt = time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
 	return r
 }
@@ -249,7 +250,7 @@ func TestGetAnalysisPagedSummary(t *testing.T) {
 func TestGetAnalysisSummaryOverTheStore(t *testing.T) {
 	a := sumAnalysis(10001)
 	s := memory.New(time.Now)
-	id, err := s.SaveAnalysis(t.Context(), a)
+	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,9 +284,9 @@ func TestEdgeCounterTakesPathsInAnyGrouping(t *testing.T) {
 func TestSummarizeReadsNoPaths(t *testing.T) {
 	a := storetest.Lab()
 	edges := []api.Edge{summaryEdge(summaryNS("data"), summaryNS("shop"), 4, 3, 2, 1)}
-	with := api.Summarize(a, edges)
+	with := api.Summarize(a.ToModel(t), edges)
 	a.Paths = nil
-	without := api.Summarize(a, edges)
+	without := api.Summarize(a.ToModel(t), edges)
 	if !reflect.DeepEqual(with, without) || !reflect.DeepEqual(with.Edges, edges) {
 		t.Errorf("with paths %+v\nwithout %+v", with.Edges, without.Edges)
 	}

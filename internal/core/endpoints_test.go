@@ -37,7 +37,7 @@ func both(a, b []netip.Prefix) []netip.Prefix {
 
 var everything = pfx("0.0.0.0/0")
 
-func keys(a model.Analysis) []model.EndpointKey {
+func keys(a testutil.Listed) []model.EndpointKey {
 	out := make([]model.EndpointKey, len(a.Endpoints))
 	for i, e := range a.Endpoints {
 		out[i] = e.Key
@@ -47,7 +47,7 @@ func keys(a model.Analysis) []model.EndpointKey {
 
 // wantClasses checks the names and addresses of an endpoint's classes, in
 // order.
-func wantClasses(t *testing.T, a model.Analysis, key model.EndpointKey, expected ...[]netip.Prefix) {
+func wantClasses(t *testing.T, a testutil.Listed, key model.EndpointKey, expected ...[]netip.Prefix) {
 	t.Helper()
 	e := endpoint(t, a, key)
 	if len(e.Classes) != len(expected) {
@@ -333,7 +333,7 @@ func checkService(t *testing.T, got, expected model.EndpointService) {
 type ends struct{ source, destination model.EndpointKey }
 
 // pairs returns the pairs of a in result order.
-func pairs(a model.Analysis) []ends {
+func pairs(a testutil.Listed) []ends {
 	var out []ends
 	for _, p := range a.Paths {
 		e := ends{p.Key.Source, p.Key.Destination}
@@ -346,7 +346,7 @@ func pairs(a model.Analysis) []ends {
 
 // partitions checks that the paths of every pair cover tcp 0-65535 and then
 // udp 0-65535 exactly once, ascending.
-func partitions(t *testing.T, a model.Analysis) {
+func partitions(t *testing.T, a testutil.Listed) {
 	t.Helper()
 	for _, e := range pairs(a) {
 		var covered []string
@@ -421,7 +421,7 @@ func TestPortPartition(t *testing.T) {
 		return policy("default", name, "podSelector: {matchLabels: {app: server}}, policyTypes: [Ingress], "+
 			"ingress: [{ports: ["+ports+"]}]")
 	}
-	check := func(t *testing.T, a model.Analysis, expected ...string) {
+	check := func(t *testing.T, a testutil.Listed, expected ...string) {
 		t.Helper()
 		partitions(t, a)
 		if got := ranges(a, client, server); !slices.Equal(got, expected) {

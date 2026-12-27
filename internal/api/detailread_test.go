@@ -14,6 +14,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // detailReadSpy records the Paths calls made to the store it wraps.
@@ -32,10 +33,10 @@ func (r *detailReadSpy) Paths(ctx context.Context, id model.AnalysisID, f store.
 }
 
 // detailReadSetup serves a, saved in a memory store, through a spy.
-func detailReadSetup(t *testing.T, a model.Analysis) (http.Handler, *detailReadSpy, *detailExplainer, string) {
+func detailReadSetup(t *testing.T, a testutil.Listed) (http.Handler, *detailReadSpy, *detailExplainer, string) {
 	t.Helper()
 	s := memory.New(time.Now)
-	id, err := s.SaveAnalysis(t.Context(), a)
+	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestGetPathDetailOverlapIsNotTheKey(t *testing.T) {
 func TestGetPathDetailRefusals(t *testing.T) {
 	tests := []struct {
 		name     string
-		analysis model.Analysis
+		analysis testutil.Listed
 		query    string
 		status   int
 		code     string

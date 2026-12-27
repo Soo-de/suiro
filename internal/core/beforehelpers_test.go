@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // testBeforeID is the ID every test Before carries.
 const testBeforeID = 42
 
 // testBefore returns the Analysis of b with its ID set, as a stored Before.
-func testBefore(t testing.TB, b model.Bundle) model.Analysis {
+func testBefore(t testing.TB, b model.Bundle) testutil.Listed {
 	t.Helper()
 	a := analyze(t, b)
 	a.ID = testBeforeID
@@ -22,8 +23,9 @@ func testBefore(t testing.TB, b model.Bundle) model.Analysis {
 }
 
 // testWithBefore returns b with before attached; b itself is not changed.
-func testWithBefore(b model.Bundle, before model.Analysis) model.Bundle {
-	b.Before = &before
+func testWithBefore(t testing.TB, b model.Bundle, before testutil.Listed) model.Bundle {
+	m := before.ToModel(t)
+	b.Before = &m
 	return b
 }
 
@@ -36,12 +38,12 @@ func testOutdated(id model.AnalysisID) model.Problem {
 // call of broken returns a fresh Analysis that shares nothing with another.
 type testBrokenBefore struct {
 	name   string
-	broken func(t testing.TB) model.Analysis
+	broken func(t testing.TB) testutil.Listed
 }
 
 func testBrokenBefores() []testBrokenBefore {
-	mutate := func(change func(a *model.Analysis)) func(t testing.TB) model.Analysis {
-		return func(t testing.TB) model.Analysis {
+	mutate := func(change func(a *testutil.Listed)) func(t testing.TB) testutil.Listed {
+		return func(t testing.TB) testutil.Listed {
 			t.Helper()
 			a := testBefore(t, testBeforeBundle(t))
 			change(&a)
@@ -49,19 +51,19 @@ func testBrokenBefores() []testBrokenBefore {
 		}
 	}
 	return []testBrokenBefore{
-		{"algorithm version", mutate(func(a *model.Analysis) { a.AlgorithmVersion++ })},
-		{"schema version", mutate(func(a *model.Analysis) { a.SchemaVersion++ })},
-		{"status failed", mutate(func(a *model.Analysis) { a.Status = model.AnalysisFailed })},
-		{"status no_preview", mutate(func(a *model.Analysis) { a.Status = model.AnalysisNoPreview })},
-		{"status empty", mutate(func(a *model.Analysis) { a.Status = "" })},
-		{"no ID", mutate(func(a *model.Analysis) { a.ID = 0 })},
-		{"endpoints out of order", mutate(func(a *model.Analysis) {
+		{"algorithm version", mutate(func(a *testutil.Listed) { a.AlgorithmVersion++ })},
+		{"schema version", mutate(func(a *testutil.Listed) { a.SchemaVersion++ })},
+		{"status failed", mutate(func(a *testutil.Listed) { a.Status = model.AnalysisFailed })},
+		{"status no_preview", mutate(func(a *testutil.Listed) { a.Status = model.AnalysisNoPreview })},
+		{"status empty", mutate(func(a *testutil.Listed) { a.Status = "" })},
+		{"no ID", mutate(func(a *testutil.Listed) { a.ID = 0 })},
+		{"endpoints out of order", mutate(func(a *testutil.Listed) {
 			a.Endpoints[0], a.Endpoints[1] = a.Endpoints[1], a.Endpoints[0]
 		})},
-		{"path end not among endpoints", mutate(func(a *model.Analysis) {
+		{"path end not among endpoints", mutate(func(a *testutil.Listed) {
 			a.Paths[0].Key.Source = "missing/endpoint"
 		})},
-		{"a path of a pair removed", mutate(func(a *model.Analysis) {
+		{"a path of a pair removed", mutate(func(a *testutil.Listed) {
 			a.Paths = a.Paths[1:]
 		})},
 	}
@@ -98,7 +100,7 @@ func testNewKey(f model.Finding) string {
 }
 
 // testNewFlags returns the New flag of every finding of the kind and rule.
-func testNewFlags(a model.Analysis, kind model.FindingKind, rule string) map[string]bool {
+func testNewFlags(a testutil.Listed, kind model.FindingKind, rule string) map[string]bool {
 	out := map[string]bool{}
 	for _, f := range a.Findings {
 		if f.Kind == kind && f.Rule == rule {
@@ -110,7 +112,7 @@ func testNewFlags(a model.Analysis, kind model.FindingKind, rule string) map[str
 
 // testWantNew checks the New flag of the findings of the kind and rule, by
 // subject (and "@locator"); no other finding of them may exist.
-func testWantNew(t testing.TB, a model.Analysis, kind model.FindingKind, rule string, expected map[string]bool) {
+func testWantNew(t testing.TB, a testutil.Listed, kind model.FindingKind, rule string, expected map[string]bool) {
 	t.Helper()
 	if got := testNewFlags(a, kind, rule); !reflect.DeepEqual(got, expected) {
 		t.Errorf("New of %s findings of %s:\n got %v\nwant %v", kind, rule, got, expected)
@@ -119,7 +121,7 @@ func testWantNew(t testing.TB, a model.Analysis, kind model.FindingKind, rule st
 
 // testWantAllNew checks that there is at least one finding of the kind and
 // rule and that every one has the New flag want.
-func testWantAllNew(t testing.TB, a model.Analysis, kind model.FindingKind, rule string, want bool) {
+func testWantAllNew(t testing.TB, a testutil.Listed, kind model.FindingKind, rule string, want bool) {
 	t.Helper()
 	got := testNewFlags(a, kind, rule)
 	if len(got) == 0 {
@@ -134,7 +136,7 @@ func testWantAllNew(t testing.TB, a model.Analysis, kind model.FindingKind, rule
 
 // testWantStatus checks that the findings of the kind and rule have exactly
 // the status; it guards a case's setup, not the behaviour under test.
-func testWantStatus(t testing.TB, a model.Analysis, kind model.FindingKind, rule string, status model.ExpectationStatus) {
+func testWantStatus(t testing.TB, a testutil.Listed, kind model.FindingKind, rule string, status model.ExpectationStatus) {
 	t.Helper()
 	n := 0
 	for _, f := range a.Findings {
@@ -153,17 +155,18 @@ func testWantStatus(t testing.TB, a model.Analysis, kind model.FindingKind, rule
 // testDiffExpect is testDiff for bundles whose required expectations are put
 // into the fragment (see withExpectations); the same ones apply on both sides.
 func testDiffExpect(t testing.TB, b1 model.Bundle, l1 model.Limits, b2 model.Bundle, l2 model.Limits,
-	expectations ...model.Expectation) model.Analysis {
+	expectations ...model.Expectation) testutil.Listed {
 	t.Helper()
 	before := withExpectations(t, b1, l1, expectations...)
 	before.ID = testBeforeID
-	b2.Before = &before
+	m := before.ToModel(t)
+	b2.Before = &m
 	return withExpectations(t, b2, l2, expectations...)
 }
 
 // testWantNewAt checks that the one finding of the kind and rule at key (see
 // testNewKey) exists and has the New flag want.
-func testWantNewAt(t testing.TB, a model.Analysis, kind model.FindingKind, rule, key string, want bool) {
+func testWantNewAt(t testing.TB, a testutil.Listed, kind model.FindingKind, rule, key string, want bool) {
 	t.Helper()
 	got, ok := testNewFlags(a, kind, rule)[key]
 	if !ok {

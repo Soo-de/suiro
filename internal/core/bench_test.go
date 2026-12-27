@@ -90,7 +90,7 @@ func benchAnalyze(b *testing.B, template string) {
 				}
 			}
 			b.ReportMetric(float64(len(out.Endpoints)), "endpoints")
-			b.ReportMetric(float64(len(out.Paths)), "paths")
+			b.ReportMetric(float64(len(testutil.List(b, out).Paths)), "paths")
 		})
 	}
 }
@@ -111,7 +111,8 @@ func BenchmarkExplain(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		key := out.Paths[len(out.Paths)/2].Key
+		paths := testutil.List(b, out).Paths
+		key := paths[len(paths)/2].Key
 		b.ReportAllocs()
 		for b.Loop() {
 			if _, err := an.Explain(context.Background(), bundle, key); err != nil {

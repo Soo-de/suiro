@@ -101,7 +101,7 @@ func scenarioAnalyzer(t *testing.T) core.Analyzer {
 }
 
 // analyzeScenario analyzes the scenario's sources.
-func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
+func analyzeScenario(t *testing.T, s Scenario) (a testutil.Listed) {
 	t.Helper()
 	b, analyzer := scenarioBundle(t, s), scenarioAnalyzer(t)
 	defer func() {
@@ -109,10 +109,11 @@ func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
 			t.Fatalf("the engine panicked: %v", r)
 		}
 	}()
-	a, err := analyzer.Analyze(context.Background(), b)
+	res, err := analyzer.Analyze(context.Background(), b)
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
+	a = testutil.List(t, res)
 	if err := a.Validate(); err != nil {
 		t.Fatalf("result does not validate: %v", err)
 	}
@@ -121,7 +122,7 @@ func analyzeScenario(t *testing.T, s Scenario) (a model.Analysis) {
 
 // checkStatus checks the status of a declared expectation: satisfied when it
 // has no finding, else the status of its one finding.
-func checkStatus(t *testing.T, s Scenario, a model.Analysis, probe StatusProbe) {
+func checkStatus(t *testing.T, s Scenario, a testutil.Listed, probe StatusProbe) {
 	t.Helper()
 	if !slices.ContainsFunc(s.Sources, func(src Source) bool {
 		return slices.ContainsFunc(src.Want.Expectations, func(e model.Expectation) bool {
@@ -149,7 +150,7 @@ func checkStatus(t *testing.T, s Scenario, a model.Analysis, probe StatusProbe) 
 // checkProbe checks that the pair's paths cover the probed range and that
 // every path overlapping it has the probe's verdict and, when given, reasons.
 // The paths of a validated result are sorted, so one pass finds any gap.
-func checkProbe(t *testing.T, a model.Analysis, probe Probe) {
+func checkProbe(t *testing.T, a testutil.Listed, probe Probe) {
 	t.Helper()
 	want := probe.Key.Ports
 	next := int(want.From)

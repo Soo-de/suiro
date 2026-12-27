@@ -63,19 +63,20 @@ func try(ctx context.Context, t testing.TB, an core.Analyzer, b model.Bundle) (a
 }
 
 // analyzeLimits analyzes b under limits; the result must pass Validate.
-func analyzeLimits(t testing.TB, b model.Bundle, limits model.Limits) model.Analysis {
+func analyzeLimits(t testing.TB, b model.Bundle, limits model.Limits) testutil.Listed {
 	t.Helper()
 	a, err := try(context.Background(), t, newAnalyzerWith(t, adapters(), limits), b)
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
-	if err := a.Validate(); err != nil {
+	l := testutil.List(t, a)
+	if err := l.Validate(); err != nil {
 		t.Fatalf("result does not validate: %v", err)
 	}
-	return a
+	return l
 }
 
-func analyze(t testing.TB, b model.Bundle) model.Analysis {
+func analyze(t testing.TB, b model.Bundle) testutil.Listed {
 	t.Helper()
 	return analyzeLimits(t, b, roomy())
 }
@@ -97,12 +98,12 @@ func app(t testing.TB, profile model.ClusterProfile, docs ...string) model.Bundl
 }
 
 // run analyzes docs under the lab profile.
-func run(t testing.TB, docs ...string) model.Analysis {
+func run(t testing.TB, docs ...string) testutil.Listed {
 	t.Helper()
 	return analyze(t, app(t, testutil.LabProfile(), docs...))
 }
 
-func runWith(t testing.TB, profile model.ClusterProfile, docs ...string) model.Analysis {
+func runWith(t testing.TB, profile model.ClusterProfile, docs ...string) testutil.Listed {
 	t.Helper()
 	return analyze(t, app(t, profile, docs...))
 }
@@ -170,7 +171,7 @@ func dep(namespace, name string) model.EndpointKey {
 }
 
 // pairPaths returns the paths from source to destination in result order.
-func pairPaths(a model.Analysis, source, destination model.EndpointKey) []model.Path {
+func pairPaths(a testutil.Listed, source, destination model.EndpointKey) []model.Path {
 	var out []model.Path
 	for _, p := range a.Paths {
 		if p.Key.Source == source && p.Key.Destination == destination {
@@ -181,7 +182,7 @@ func pairPaths(a model.Analysis, source, destination model.EndpointKey) []model.
 }
 
 // at returns the one path from source to destination that covers the port.
-func at(t testing.TB, a model.Analysis, source, destination model.EndpointKey, protocol model.Protocol, port uint16) model.Path {
+func at(t testing.TB, a testutil.Listed, source, destination model.EndpointKey, protocol model.Protocol, port uint16) model.Path {
 	t.Helper()
 	var found []model.Path
 	for _, p := range pairPaths(a, source, destination) {
@@ -197,7 +198,7 @@ func at(t testing.TB, a model.Analysis, source, destination model.EndpointKey, p
 
 // want checks the verdict and the exact reasons of the path covering one
 // port.
-func want(t testing.TB, a model.Analysis, source, destination model.EndpointKey, protocol model.Protocol, port uint16,
+func want(t testing.TB, a testutil.Listed, source, destination model.EndpointKey, protocol model.Protocol, port uint16,
 	verdict model.Verdict, reasons ...model.ReasonCode) {
 	t.Helper()
 	p := at(t, a, source, destination, protocol, port)
@@ -206,14 +207,14 @@ func want(t testing.TB, a model.Analysis, source, destination model.EndpointKey,
 	}
 }
 
-func wantTCP(t testing.TB, a model.Analysis, source, destination model.EndpointKey, port uint16,
+func wantTCP(t testing.TB, a testutil.Listed, source, destination model.EndpointKey, port uint16,
 	verdict model.Verdict, reasons ...model.ReasonCode) {
 	t.Helper()
 	want(t, a, source, destination, model.ProtocolTCP, port, verdict, reasons...)
 }
 
 // wantAll checks every path of the pair, which must exist.
-func wantAll(t testing.TB, a model.Analysis, source, destination model.EndpointKey,
+func wantAll(t testing.TB, a testutil.Listed, source, destination model.EndpointKey,
 	verdict model.Verdict, reasons ...model.ReasonCode) {
 	t.Helper()
 	paths := pairPaths(a, source, destination)
@@ -228,7 +229,7 @@ func wantAll(t testing.TB, a model.Analysis, source, destination model.EndpointK
 }
 
 // ranges writes the port ranges of the pair's paths, "tcp/0-79=deny".
-func ranges(a model.Analysis, source, destination model.EndpointKey) []string {
+func ranges(a testutil.Listed, source, destination model.EndpointKey) []string {
 	var out []string
 	for _, p := range pairPaths(a, source, destination) {
 		r := p.Key.Ports
@@ -237,7 +238,7 @@ func ranges(a model.Analysis, source, destination model.EndpointKey) []string {
 	return out
 }
 
-func endpoint(t testing.TB, a model.Analysis, key model.EndpointKey) model.Endpoint {
+func endpoint(t testing.TB, a testutil.Listed, key model.EndpointKey) model.Endpoint {
 	t.Helper()
 	for _, e := range a.Endpoints {
 		if e.Key == key {
@@ -249,7 +250,7 @@ func endpoint(t testing.TB, a model.Analysis, key model.EndpointKey) model.Endpo
 }
 
 // problems returns the problems of a with the reason.
-func problems(a model.Analysis, reason model.ReasonCode) []model.Problem {
+func problems(a testutil.Listed, reason model.ReasonCode) []model.Problem {
 	var out []model.Problem
 	for _, p := range a.Problems {
 		if p.Reason == reason {

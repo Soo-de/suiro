@@ -81,11 +81,11 @@ func newHandlerSetup(t *testing.T, l api.EnvironmentLister) handlerSetup {
 	t.Helper()
 	ctx := context.Background()
 	s := memory.New(time.Now)
-	lab, err := s.SaveAnalysis(ctx, storetest.Lab())
+	lab, err := s.SaveAnalysis(ctx, storetest.Lab().ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	failed, err := s.SaveAnalysis(ctx, storetest.Failed())
+	failed, err := s.SaveAnalysis(ctx, storetest.Failed().ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}

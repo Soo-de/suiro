@@ -10,13 +10,14 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 const pathlessRepo = "https://github.com/example/shop"
 
 // pathlessSample is Lab with a change and a finding, so that a read which
 // drops more than the paths shows.
-func pathlessSample(t *testing.T, kind model.AnalysisKind) model.Analysis {
+func pathlessSample(t *testing.T, kind model.AnalysisKind) testutil.Listed {
 	t.Helper()
 	a := storetest.Lab()
 	a.Kind = kind
@@ -80,7 +81,7 @@ func TestReadsCarryNoPaths(t *testing.T) {
 			want := saved
 			want.ID, want.CreatedAt, want.Paths, want.Changes = id, got.CreatedAt, nil, nil
 			pathlessWantChanges(t, s, id, saved.Changes)
-			if g, w := pathlessJSON(t, got), pathlessJSON(t, want); g != w {
+			if g, w := pathlessJSON(t, testutil.List(t, got)), pathlessJSON(t, want); g != w {
 				t.Errorf("read:\ngot  %s\nwant %s", g, w)
 			}
 			// Reading the header leaves the stored paths alone.

@@ -4,10 +4,11 @@ import (
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 func TestFixturesAreValid(t *testing.T) {
-	for name, fixture := range map[string]func() model.Analysis{"Lab": Lab, "Failed": Failed} {
+	for name, fixture := range map[string]func() testutil.Listed{"Lab": Lab, "Failed": Failed} {
 		t.Run(name, func(t *testing.T) {
 			if err := fixture().Validate(); err != nil {
 				t.Errorf("Validate = %v, want nil", err)

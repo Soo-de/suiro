@@ -7,6 +7,7 @@ import (
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/pathset"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // A previous result whose changes include sources it has no paths of is
@@ -26,10 +27,11 @@ func TestServiceBeforeCarriesChangesOfGoneSources(t *testing.T) {
 	}
 	r.lr.quiesce(t)
 
-	previous, err := r.inner.Analysis(context.Background(), second.id)
+	res, err := r.inner.Analysis(context.Background(), second.id)
 	if err != nil {
 		t.Fatal(err)
 	}
+	previous := testutil.List(t, res)
 	set, err := r.inner.PathSet(context.Background(), second.id)
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +40,7 @@ func TestServiceBeforeCarriesChangesOfGoneSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g, w := testBeforeJSON(t, previous.Changes), testBeforeJSON(t, second.analysis.Changes); g != w {
+	if g, w := testBeforeJSON(t, previous.Changes), testBeforeJSON(t, testutil.List(t, second.analysis).Changes); g != w {
 		t.Fatalf("stored changes:\ngot  %s\nwant %s", g, w)
 	}
 	gone := slices.ContainsFunc(previous.Changes, func(c model.Change) bool {
@@ -57,20 +59,22 @@ func TestServiceBeforeCarriesChangesOfGoneSources(t *testing.T) {
 	if b.Before == nil || b.Before.ID != second.id {
 		t.Fatalf("Before = %+v, want baseline %d", b.Before, second.id)
 	}
+	passed := testutil.List(t, *b.Before)
 	for name, pair := range map[string][2]any{
-		"paths": {b.Before.Paths, previous.Paths}, "changes": {b.Before.Changes, previous.Changes},
+		"paths": {passed.Paths, previous.Paths}, "changes": {passed.Changes, previous.Changes},
 	} {
 		if g, w := testBeforeJSON(t, pair[0]), testBeforeJSON(t, pair[1]); g != w {
 			t.Errorf("Before %s:\ngot  %s\nwant %s", name, g, w)
 		}
 	}
 
-	b.Before = &previous
-	want, err := r.lr.h.analyzer.Analyze(context.Background(), b)
+	whole := previous.ToModel(t)
+	b.Before = &whole
+	res, err = r.lr.h.analyzer.Analyze(context.Background(), b)
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
-	got := third.analysis
+	want, got := testutil.List(t, res), testutil.List(t, third.analysis)
 	for name, pair := range map[string][2]any{
 		"paths": {got.Paths, want.Paths}, "changes": {got.Changes, want.Changes},
 		"findings": {got.Findings, want.Findings}, "problems": {got.Problems, want.Problems},

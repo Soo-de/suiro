@@ -342,7 +342,7 @@ func TestForbiddenServiceDestination(t *testing.T) {
 
 // testWithoutFindings drops what rules may add: the findings and the one
 // problem of an unresolved Service port.
-func testWithoutFindings(a model.Analysis) model.Analysis {
+func testWithoutFindings(a testutil.Listed) testutil.Listed {
 	a.Findings = nil
 	a.RuleSetVersion = 0 // echoes Bundle.Rules.Version
 	a.Problems = slices.DeleteFunc(slices.Clone(a.Problems), func(p model.Problem) bool {
@@ -410,7 +410,7 @@ func TestForbiddenFindingsAreInCanonicalOrder(t *testing.T) {
 	b := lab(t, clientServer(ingressPorts("default", "in", "server", "{port: 80}, {port: 10000, endPort: 65535}"))...)
 	low := pathKey(client, server, model.ProtocolTCP, 80, 80)
 	high := pathKey(client, server, model.ProtocolTCP, 10000, 65535)
-	subjects := func(a model.Analysis) []string {
+	subjects := func(a testutil.Listed) []string {
 		var out []string
 		for _, f := range a.Findings {
 			out = append(out, f.Rule+" "+f.Subject+" "+f.Origin.Locator)

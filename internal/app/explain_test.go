@@ -14,14 +14,14 @@ import (
 // denied is the path of np-deny-all-ingress that the lab profile denies.
 const testDeniedKey = "k8s:apps/Deployment/default/client → k8s:apps/Deployment/default/web : tcp/0-65535"
 
-func testAnalysisOf(t *testing.T, file string) model.Analysis {
+func testAnalysisOf(t *testing.T, file string) testutil.Listed {
 	t.Helper()
 	return testDecodeAnalysis(t, testRunCLI(t, "analyze", "--bundle", file, "--format", "json").stdout)
 }
 
 // classPairs is the number of class pairs of p, as model.Path derives them
 // without an AWS layer.
-func wantClassPairs(t *testing.T, a model.Analysis, p model.Path) int {
+func wantClassPairs(t *testing.T, a testutil.Listed, p model.Path) int {
 	t.Helper()
 	if p.Outcomes != "" {
 		return len(p.Outcomes)
@@ -39,7 +39,7 @@ func wantClassPairs(t *testing.T, a model.Analysis, p model.Path) int {
 
 // explainBoth explains p with both arrows and both formats and checks the
 // detail against the path's summary.
-func testExplainBoth(t *testing.T, file string, a model.Analysis, p model.Path) {
+func testExplainBoth(t *testing.T, file string, a testutil.Listed, p model.Path) {
 	t.Helper()
 	key := p.Key.String()
 	ascii := strings.Replace(key, " → ", " -> ", 1)

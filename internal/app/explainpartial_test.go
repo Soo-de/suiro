@@ -17,6 +17,7 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 const wantPartialNote = "suiro: the analysis is partial: some input was unusable, so this path's verdict may not hold\n"
@@ -154,7 +155,7 @@ func TestExplainPartialNoteNamesTheInvalidObject(t *testing.T) {
 }
 
 func TestRemoteExplainPartialNote(t *testing.T) {
-	partial := func(problems ...model.Problem) model.Analysis {
+	partial := func(problems ...model.Problem) testutil.Listed {
 		a := storetest.Lab()
 		a.Status = model.AnalysisPartial
 		a.Problems = problems
@@ -172,7 +173,7 @@ func TestRemoteExplainPartialNote(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		analysis model.Analysis
+		analysis testutil.Listed
 		reasons  []model.ReasonCode
 	}{
 		{"done analysis, no note", done, []model.ReasonCode{model.ReasonObjectInvalid}},
@@ -226,10 +227,10 @@ func TestExplainHelpMentionsThePartialNote(t *testing.T) {
 
 // testPartialServe serves the real API over a store holding a as analysis 1,
 // with an explainer that gives every path the reasons.
-func testPartialServe(t *testing.T, a model.Analysis, reasons []model.ReasonCode) (*httptest.Server, *fakeRemoteRecorder) {
+func testPartialServe(t *testing.T, a testutil.Listed, reasons []model.ReasonCode) (*httptest.Server, *fakeRemoteRecorder) {
 	t.Helper()
 	s := memory.New(func() time.Time { return fakeRemoteCreated })
-	if _, err := s.SaveAnalysis(context.Background(), a); err != nil {
+	if _, err := s.SaveAnalysis(context.Background(), a.ToModel(t)); err != nil {
 		t.Fatal(err)
 	}
 	h, err := api.NewHandler(api.Options{

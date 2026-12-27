@@ -189,7 +189,7 @@ func TestPodSelectorOfThePolicy(t *testing.T) {
 // matching selector, with a client in namespace "jobs" whose labels come from
 // the given sources.
 func labelled(t *testing.T, selector string, profile map[string]map[string]string,
-	cluster string, problems []model.Problem, gits ...string) model.Analysis {
+	cluster string, problems []model.Problem, gits ...string) testutil.Listed {
 	t.Helper()
 	p := testutil.LabProfile()
 	p.NamespaceLabels = profile
@@ -850,7 +850,7 @@ func TestExceptAppliesToItsOwnPolicy(t *testing.T) {
 	}
 	// The classes are the cidr outside the except, the except, and the rest
 	// of the network.
-	check := func(t *testing.T, a model.Analysis, source, destination model.EndpointKey) {
+	check := func(t *testing.T, a testutil.Listed, source, destination model.EndpointKey) {
 		t.Helper()
 		for port, outcomes := range map[uint16]string{80: "PPB", 81: "PBB"} {
 			p := at(t, a, source, destination, model.ProtocolTCP, port)

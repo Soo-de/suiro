@@ -20,6 +20,7 @@ import (
 	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store/memory"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // testRemoteRun is testRunCLI with the CLI's settings.
@@ -120,11 +121,11 @@ var fakeRemoteCreated = time.Date(2026, 3, 4, 5, 6, 7, 123456000, time.UTC)
 
 // fakeRemoteAPI serves the real API handler over a memory store that holds
 // analyses under the ids 1, 2, ... in the order given.
-func fakeRemoteAPI(t *testing.T, lister api.EnvironmentLister, analyses ...model.Analysis) (*httptest.Server, *fakeRemoteRecorder) {
+func fakeRemoteAPI(t *testing.T, lister api.EnvironmentLister, analyses ...testutil.Listed) (*httptest.Server, *fakeRemoteRecorder) {
 	t.Helper()
 	s := memory.New(func() time.Time { return fakeRemoteCreated })
 	for i, a := range analyses {
-		id, err := s.SaveAnalysis(context.Background(), a)
+		id, err := s.SaveAnalysis(context.Background(), a.ToModel(t))
 		if err != nil {
 			t.Fatalf("save analysis %d: %v", i+1, err)
 		}

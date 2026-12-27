@@ -15,6 +15,7 @@ import (
 	"github.com/Soo-de/suiro/internal/inputs"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // fakeLoopReads wraps a ReadStore whose Snapshot can report chosen digests as
@@ -424,7 +425,7 @@ func TestServiceFailedRecordOnAnalyzerError(t *testing.T) {
 	if rec.err != nil {
 		t.Fatalf("SaveAnalysis: %v", rec.err)
 	}
-	a := rec.analysis
+	a := testutil.List(t, rec.analysis)
 
 	if a.Status != model.AnalysisFailed {
 		t.Errorf("Status = %q, want failed", a.Status)
@@ -494,7 +495,7 @@ func TestServiceFailedRecordWithoutProblemsHasNilProblems(t *testing.T) {
 	lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	bundle := lr.untilAnalysis(t)
-	a := lr.awaitSave(t).analysis
+	a := testutil.List(t, lr.awaitSave(t).analysis)
 	if len(bundle.Problems) != 0 {
 		t.Fatalf("Bundle problems = %+v, want none", bundle.Problems)
 	}
@@ -510,7 +511,7 @@ func TestServiceFailedRecordOnTimeout(t *testing.T) {
 	lr.publishAll(t, w, 1, "shared", "prod/t/a", "prod/t/b")
 	lr.propagate()
 	bundle := lr.untilAnalysis(t)
-	a := lr.awaitSave(t).analysis
+	a := testutil.List(t, lr.awaitSave(t).analysis)
 
 	if a.Status != model.AnalysisFailed || a.Fingerprint != bundle.Fingerprint {
 		t.Errorf("Status, Fingerprint = %q, %q, want failed and the Bundle's", a.Status, a.Fingerprint)
@@ -751,7 +752,7 @@ func TestServiceFailedRecordWithoutSnapshotsHasEmptyInputs(t *testing.T) {
 	if len(bundle.Snapshots) != 0 {
 		t.Fatalf("Bundle snapshots = %+v, want none", bundle.Snapshots)
 	}
-	a := lr.awaitSave(t).analysis
+	a := testutil.List(t, lr.awaitSave(t).analysis)
 	if a.Status != model.AnalysisFailed {
 		t.Fatalf("Status = %q, want failed", a.Status)
 	}

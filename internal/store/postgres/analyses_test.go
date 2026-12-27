@@ -17,6 +17,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 const testPGRepo = "https://github.com/example/shop"
@@ -31,9 +32,9 @@ func testPGOpenClock(t *testing.T, url string, clock func() time.Time) *Store {
 	return s
 }
 
-func testPGSave(t *testing.T, s *Store, a model.Analysis) model.AnalysisID {
+func testPGSave(t *testing.T, s *Store, a testutil.Listed) model.AnalysisID {
 	t.Helper()
-	id, err := s.SaveAnalysis(t.Context(), a)
+	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatalf("SaveAnalysis: %v", err)
 	}
@@ -60,8 +61,9 @@ func testPGAllPaths(t *testing.T, s *Store, id model.AnalysisID) []model.Path {
 }
 
 // testPGWhole is a, a read of s, with the paths it must come without.
-func testPGWhole(t *testing.T, s *Store, a model.Analysis) model.Analysis {
+func testPGWhole(t *testing.T, s *Store, read model.Analysis) testutil.Listed {
 	t.Helper()
+	a := testutil.List(t, read)
 	if a.Paths != nil {
 		t.Errorf("analysis %d was read with %d paths, want nil", a.ID, len(a.Paths))
 	}
@@ -107,7 +109,7 @@ func testPGWantPage(t *testing.T, s *Store, id model.AnalysisID, f store.PathFil
 	}
 }
 
-func testPGPullRequest(number int) model.Analysis {
+func testPGPullRequest(number int) testutil.Listed {
 	a := storetest.Lab()
 	a.Kind = model.AnalysisPullRequest
 	a.PullRequest = &model.PullRequest{
@@ -133,7 +135,7 @@ func testPGPath(source, destination string, ports model.PortRange) model.Path {
 
 // testPGAnalysis is a valid baseline with a workload per name, in the given
 // order, which must be byte order, and the given paths.
-func testPGAnalysis(t *testing.T, names []string, paths []model.Path) model.Analysis {
+func testPGAnalysis(t *testing.T, names []string, paths []model.Path) testutil.Listed {
 	t.Helper()
 	a := storetest.Lab()
 	a.Endpoints = nil
@@ -430,7 +432,7 @@ func testPGWantRows(t *testing.T, url string, analyses, packets int) {
 }
 
 // testPGSources counts the sources of a's paths, each of which has a packet.
-func testPGSources(a model.Analysis) int {
+func testPGSources(a testutil.Listed) int {
 	sources := map[model.EndpointKey]bool{}
 	for _, p := range a.Paths {
 		sources[p.Key.Source] = true
@@ -438,9 +440,9 @@ func testPGSources(a model.Analysis) int {
 	return len(sources)
 }
 
-func testPGWantSaveError(t *testing.T, s *Store, a model.Analysis) {
+func testPGWantSaveError(t *testing.T, s *Store, a testutil.Listed) {
 	t.Helper()
-	_, err := s.SaveAnalysis(t.Context(), a)
+	_, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err == nil || errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("SaveAnalysis: error = %v, want one that is not ErrNotFound", err)
 	}
@@ -457,7 +459,7 @@ func TestSaveAnalysisUnknownStatusAndKind(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, url := testOpen(t)
 			a := storetest.Lab()
-			change(&a)
+			change(&a.Analysis)
 			testPGWantSaveError(t, s, a)
 			testPGWantRows(t, url, 0, 0)
 		})
@@ -535,8 +537,8 @@ func TestSaveAnalysisPullRequestWithoutIdentity(t *testing.T) {
 func TestReopenKeepsAnalyses(t *testing.T) {
 	url := pgtest.URL(t)
 	first := testPGOpenClock(t, url, time.Now)
-	var saved []model.Analysis
-	for _, a := range []model.Analysis{storetest.Lab(), storetest.Failed(), testPGPullRequest(7), storetest.Lab()} {
+	var saved []testutil.Listed
+	for _, a := range []testutil.Listed{storetest.Lab(), storetest.Failed(), testPGPullRequest(7), storetest.Lab()} {
 		saved = append(saved, testPGWhole(t, first, testPGRead(t, first, testPGSave(t, first, a))))
 	}
 	first.Close()
@@ -573,7 +575,7 @@ func TestSaveAnalysisFromTwoStores(t *testing.T) {
 	for i := range ids {
 		wg.Go(func() {
 			<-start
-			id, err := stores[i%len(stores)].SaveAnalysis(ctx, storetest.Lab())
+			id, err := stores[i%len(stores)].SaveAnalysis(ctx, storetest.Lab().ToModel(t))
 			if err != nil {
 				t.Errorf("SaveAnalysis: %v", err)
 				return
@@ -625,7 +627,7 @@ func TestAnalysisAndPathsDoneContext(t *testing.T) {
 			_, errs["LatestBaseline"] = s.LatestBaseline(c.ctx, "prod")
 			_, errs["LatestBaselineAttempt"] = s.LatestBaselineAttempt(c.ctx, "prod")
 			_, errs["LatestPullRequest"] = s.LatestPullRequest(c.ctx, "lab", testPGRepo, 9)
-			_, errs["SaveAnalysis"] = s.SaveAnalysis(c.ctx, storetest.Lab())
+			_, errs["SaveAnalysis"] = s.SaveAnalysis(c.ctx, storetest.Lab().ToModel(t))
 			for call, err := range errs {
 				if !errors.Is(err, c.want) || errors.Is(err, store.ErrNotFound) {
 					t.Errorf("%s: error = %v, want %v and not ErrNotFound", call, err, c.want)
@@ -638,7 +640,7 @@ func TestAnalysisAndPathsDoneContext(t *testing.T) {
 
 // testPGPlaced is a baseline whose workload x is in namespace and node group,
 // with paths to and from p, and one path that does not touch x.
-func testPGPlaced(t *testing.T, namespace, group string) model.Analysis {
+func testPGPlaced(t *testing.T, namespace, group string) testutil.Listed {
 	t.Helper()
 	port := testPGPorts(model.ProtocolTCP, 80, 80)
 	a := testPGAnalysis(t, []string{"p", "q", "x"}, []model.Path{
@@ -663,7 +665,7 @@ func TestPathsFilterOwnEndpoints(t *testing.T) {
 	m := memory.New(time.Now)
 	type saved struct {
 		namespace, group string
-		analysis         model.Analysis
+		analysis         testutil.Listed
 		id, memoryID     model.AnalysisID
 	}
 	analyses := []saved{{namespace: "shop", group: "a"}, {namespace: "data", group: "b"}}
@@ -744,7 +746,7 @@ func TestAnalysisLatestPullRequestSkipsBaselines(t *testing.T) {
 // testPGBytes is a baseline whose environment, endpoint keys, workload
 // namespaces and node groups hold bad. Several of the strings are equal up to
 // bad, so a store that cuts or rewrites one mixes them up.
-func testPGBytes(t *testing.T, bad string) model.Analysis {
+func testPGBytes(t *testing.T, bad string) testutil.Listed {
 	t.Helper()
 	ends := []struct {
 		name, namespace string
@@ -791,7 +793,7 @@ func testPGBytes(t *testing.T, bad string) model.Analysis {
 
 // testPGBytesPullRequest is testPGBytes as pull request 7 of a repository whose
 // URL holds bad too.
-func testPGBytesPullRequest(t *testing.T, bad string) model.Analysis {
+func testPGBytesPullRequest(t *testing.T, bad string) testutil.Listed {
 	t.Helper()
 	a := testPGBytes(t, bad)
 	a.Kind = model.AnalysisPullRequest
@@ -802,7 +804,7 @@ func testPGBytesPullRequest(t *testing.T, bad string) model.Analysis {
 
 // testPGBytesFilters names a filter for every value the fixture holds, and for
 // some it does not hold.
-func testPGBytesFilters(a model.Analysis, bad string) map[string]store.PathFilter {
+func testPGBytesFilters(a testutil.Listed, bad string) map[string]store.PathFilter {
 	filters := map[string]store.PathFilter{}
 	for _, namespace := range []string{"sh", "sh" + bad, "sh" + bad + "op", "shop", "sh" + bad + "x"} {
 		filters[fmt.Sprintf("namespace %q", namespace)] = store.PathFilter{Namespaces: []string{namespace}}
@@ -837,9 +839,9 @@ func testPGWantAsMemory(t *testing.T, s *Store, id model.AnalysisID, m *memory.S
 }
 
 // testPGSaveBoth saves a into both stores.
-func testPGSaveBoth(t *testing.T, s *Store, m *memory.Store, a model.Analysis) (id, memoryID model.AnalysisID) {
+func testPGSaveBoth(t *testing.T, s *Store, m *memory.Store, a testutil.Listed) (id, memoryID model.AnalysisID) {
 	t.Helper()
-	memoryID, err := m.SaveAnalysis(t.Context(), a)
+	memoryID, err := m.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatalf("memory SaveAnalysis: %v", err)
 	}
@@ -874,7 +876,7 @@ func TestBytesNULReadBack(t *testing.T) {
 	otherRepo.PullRequest.RepoURL = testPGRepo
 	testPGSave(t, s, otherRepo)
 
-	check := func(call string, got model.Analysis, err error, want model.Analysis, wantID model.AnalysisID) {
+	check := func(call string, got model.Analysis, err error, want testutil.Listed, wantID model.AnalysisID) {
 		t.Helper()
 		testPGWantRecord(t, call, got, err, wantID)
 		want.ID, want.CreatedAt = got.ID, got.CreatedAt

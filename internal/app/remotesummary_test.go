@@ -15,6 +15,7 @@ import (
 	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 const (
@@ -200,7 +201,7 @@ func testRemoteFinding(mode model.RuleMode, status model.ExpectationStatus, isNe
 }
 
 // testRemoteLab is storetest.Lab with a status and findings.
-func testRemoteLab(status model.AnalysisStatus, findings []model.Finding) model.Analysis {
+func testRemoteLab(status model.AnalysisStatus, findings []model.Finding) testutil.Listed {
 	a := storetest.Lab()
 	a.Status, a.Findings = status, findings
 	return a
@@ -210,7 +211,7 @@ func TestRemoteSummaryExitCodes(t *testing.T) {
 	blocking := testRemoteFinding(model.ModeBlock, model.Violated, true)
 	cases := []struct {
 		name     string
-		analysis model.Analysis
+		analysis testutil.Listed
 		code     int
 		stderr   []string
 	}{
@@ -327,7 +328,7 @@ func TestRemoteSummaryByEnvironment(t *testing.T) {
 		return &api.AnalysisRef{ID: id, Status: s, CreatedAt: fakeRemoteCreated}
 	}
 	// Ids 1 to 4 in the order of the analyses below.
-	analyses := []model.Analysis{
+	analyses := []testutil.Listed{
 		storetest.Lab(),
 		storetest.Failed(),
 		testRemoteLab(model.AnalysisDone, testRemoteFinding(model.ModeBlock, model.Violated, true)),

@@ -11,10 +11,11 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // packetsLab is Lab with a change and two rows that share a reason.
-func packetsLab() model.Analysis {
+func packetsLab() testutil.Listed {
 	a := storetest.Lab()
 	a.Paths[6] = model.Path{
 		Key: a.Paths[6].Key, Verdict: model.Unknown,
@@ -45,7 +46,7 @@ func packetsAnswer(t *testing.T, s store.AnalysisStore, id model.AnalysisID) str
 func TestPacketsReturnedValuesAreTheCallers(t *testing.T) {
 	s := memory.New(time.Now)
 	a := packetsLab()
-	id, err := s.SaveAnalysis(t.Context(), a)
+	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestPacketsRefuseInvalidUTF8Keys(t *testing.T) {
 	if err := a.Validate(); err != nil {
 		t.Fatalf("only the encoding should be wrong: %v", err)
 	}
-	if _, err := s.SaveAnalysis(t.Context(), a); err == nil {
+	if _, err := s.SaveAnalysis(t.Context(), a.ToModel(t)); err == nil {
 		t.Error("SaveAnalysis: no error")
 	}
 	if _, err := s.LatestBaselineAttempt(t.Context(), a.Environment); !errors.Is(err, store.ErrNotFound) {
@@ -106,7 +107,7 @@ func TestPacketsRefuseInvalidUTF8Keys(t *testing.T) {
 
 func TestPacketsConcurrentReadsAndSaves(t *testing.T) {
 	s := memory.New(time.Now)
-	id, err := s.SaveAnalysis(t.Context(), packetsLab())
+	id, err := s.SaveAnalysis(t.Context(), packetsLab().ToModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func TestPacketsConcurrentReadsAndSaves(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			if _, err := s.SaveAnalysis(t.Context(), packetsLab()); err != nil {
+			if _, err := s.SaveAnalysis(t.Context(), packetsLab().ToModel(t)); err != nil {
 				t.Error(err)
 			}
 			if got := packetsAnswer(t, s, id); got != want {

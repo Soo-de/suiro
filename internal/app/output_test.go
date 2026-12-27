@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // sections splits table output at its empty lines. An empty line at either
@@ -58,7 +59,7 @@ func testJoinCodes[T ~string](codes []T, sep string) string {
 	return strings.Join(parts, sep)
 }
 
-func wantHeaderLines(a model.Analysis) []string {
+func wantHeaderLines(a testutil.Listed) []string {
 	count := make(map[model.Verdict]int)
 	for _, p := range a.Paths {
 		count[p.Verdict]++
@@ -77,7 +78,7 @@ func wantHeaderLines(a model.Analysis) []string {
 
 // tableSections is what the table of a must read, section by section, with
 // white space squeezed.
-func wantTableSections(a model.Analysis) [][]string {
+func wantTableSections(a testutil.Listed) [][]string {
 	paths := []string{"VERDICT SOURCE DESTINATION PORTS REASONS"}
 	for _, p := range a.Paths {
 		_, ports, _ := strings.Cut(p.Key.String(), " : ")
@@ -114,7 +115,7 @@ func wantTableSections(a model.Analysis) [][]string {
 
 // bothFormats analyzes b as table and JSON, checks the exit codes agree and
 // holds the table to the JSON result.
-func testBothFormats(t *testing.T, b model.Bundle) (model.Analysis, [][]string) {
+func testBothFormats(t *testing.T, b model.Bundle) (testutil.Listed, [][]string) {
 	t.Helper()
 	file := testWriteBundle(t, b)
 	asJSON := testRunCLI(t, "analyze", "--bundle", file, "--format", "json")
@@ -151,7 +152,7 @@ func TestTableCellsHoldNoControlCharacters(t *testing.T) {
 	}, hostile)
 	for _, name := range []string{"np-deny-all-ingress", "expectations"} {
 		t.Run(name, func(t *testing.T) {
-			run := func(message string) (model.Analysis, string) {
+			run := func(message string) (testutil.Listed, string) {
 				b := testScenario(t, name)
 				b.Problems = append(b.Problems, model.Problem{
 					Reason: model.ReasonSourceStale, Subject: string(b.Sources[0].ID), Message: message,

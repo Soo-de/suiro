@@ -12,6 +12,7 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 type opener = func(t *testing.T) store.AnalysisStore
@@ -31,9 +32,9 @@ func TestAnalysisStore(t *testing.T, open func(t *testing.T) store.AnalysisStore
 	t.Run("gaps", func(t *testing.T) { testGaps(t, open) })
 }
 
-func save(t *testing.T, s store.AnalysisStore, a model.Analysis) model.AnalysisID {
+func save(t *testing.T, s store.AnalysisStore, a testutil.Listed) model.AnalysisID {
 	t.Helper()
-	id, err := s.SaveAnalysis(t.Context(), a)
+	id, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 	if err != nil {
 		t.Fatalf("SaveAnalysis: %v", err)
 	}
@@ -98,8 +99,9 @@ func storedChanges(t *testing.T, s store.AnalysisStore, id model.AnalysisID) []m
 // wantStored checks that got, an analysis read from s, is saved as stored
 // under id: without its paths, which s.Paths gives, and its changes, which
 // s.PathSet gives.
-func wantStored(t *testing.T, s store.AnalysisStore, got, saved model.Analysis, id model.AnalysisID) {
+func wantStored(t *testing.T, s store.AnalysisStore, read model.Analysis, saved testutil.Listed, id model.AnalysisID) {
 	t.Helper()
+	got := testutil.List(t, read)
 	if got.Paths != nil {
 		t.Errorf("read analysis has %d paths, want nil", len(got.Paths))
 	}
@@ -220,7 +222,7 @@ func testSaveAndRead(t *testing.T, open opener) {
 		s := open(t)
 		a := Lab()
 		a.Paths[1], a.Paths[2] = a.Paths[2], a.Paths[1]
-		_, err := s.SaveAnalysis(t.Context(), a)
+		_, err := s.SaveAnalysis(t.Context(), a.ToModel(t))
 		if err == nil || errors.Is(err, store.ErrNotFound) {
 			t.Errorf("SaveAnalysis of paths out of order: error = %v, want one that is not ErrNotFound", err)
 		}
@@ -231,7 +233,7 @@ func testSaveAndRead(t *testing.T, open opener) {
 
 // copySample is a pull request analysis that holds a pointer, a map, slices
 // and nested slices, so that a shallow copy shows.
-func copySample() model.Analysis {
+func copySample() testutil.Listed {
 	a := pullRequest("lab", exampleRepo, 7, model.AnalysisDone)
 	a.Profile.NamespaceLabels = map[string]map[string]string{"shop": {"team": "shop"}}
 	a.Problems = []model.Problem{{
@@ -241,7 +243,7 @@ func copySample() model.Analysis {
 }
 
 // scribble changes a in place, through every kind of reference it holds.
-func scribble(a model.Analysis) {
+func scribble(a testutil.Listed) {
 	a.PullRequest.Number = 99
 	a.Profile.NamespaceLabels["shop"]["team"] = "changed"
 	a.Problems[0].Origin.File = "changed.yaml"
@@ -273,10 +275,11 @@ func testCopies(t *testing.T, open opener) {
 		t.Run("the result of "+name, func(t *testing.T) {
 			s := open(t)
 			id := save(t, s, copySample())
-			got, err := get(t.Context(), s, id)
+			res, err := get(t.Context(), s, id)
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
+			got := testutil.List(t, res)
 			got.Paths = allPaths(t, s, id)
 			scribble(got)
 			wantStored(t, s, read(t, s, id), copySample(), id)
@@ -286,10 +289,11 @@ func testCopies(t *testing.T, open opener) {
 	t.Run("the result of LatestBaseline", func(t *testing.T) {
 		s := open(t)
 		id := save(t, s, Lab())
-		got, err := s.LatestBaseline(t.Context(), "lab")
+		res, err := s.LatestBaseline(t.Context(), "lab")
 		if err != nil {
 			t.Fatalf("LatestBaseline: %v", err)
 		}
+		got := testutil.List(t, res)
 		got.Endpoints[1].Name = "changed"
 		got.Paths = allPaths(t, s, id)
 		got.Paths[5].Reasons[0] = model.ReasonAnalysisTimeout
@@ -331,7 +335,7 @@ func testCanceled(t *testing.T, open opener) {
 		id := save(t, s, Lab())
 		save(t, s, pullRequest("lab", exampleRepo, 7, model.AnalysisDone))
 		ctx := canceled(t)
-		_, err := s.SaveAnalysis(ctx, Lab())
+		_, err := s.SaveAnalysis(ctx, Lab().ToModel(t))
 		wantCanceled(t, "SaveAnalysis", err)
 		_, err = s.Analysis(ctx, id)
 		wantCanceled(t, "Analysis", err)
@@ -346,7 +350,7 @@ func testCanceled(t *testing.T, open opener) {
 	})
 	t.Run("a canceled save stores nothing", func(t *testing.T) {
 		s := open(t)
-		_, err := s.SaveAnalysis(canceled(t), Lab())
+		_, err := s.SaveAnalysis(canceled(t), Lab().ToModel(t))
 		wantCanceled(t, "SaveAnalysis", err)
 		_, err = s.LatestBaseline(t.Context(), "lab")
 		wantNotFound(t, "LatestBaseline", err)
@@ -356,7 +360,7 @@ func testCanceled(t *testing.T, open opener) {
 const exampleRepo = "https://github.com/example/shop"
 
 // baseline is Lab in environment with status; tool tells saved values apart.
-func baseline(environment, tool string, status model.AnalysisStatus) model.Analysis {
+func baseline(environment, tool string, status model.AnalysisStatus) testutil.Listed {
 	a := Lab()
 	if status == model.AnalysisFailed || status == model.AnalysisNoPreview {
 		a = Failed()
@@ -366,7 +370,7 @@ func baseline(environment, tool string, status model.AnalysisStatus) model.Analy
 }
 
 // pullRequest is an analysis of one pull request with status.
-func pullRequest(environment, repoURL string, number int, status model.AnalysisStatus) model.Analysis {
+func pullRequest(environment, repoURL string, number int, status model.AnalysisStatus) testutil.Listed {
 	a := baseline(environment, "test", status)
 	a.Kind = model.AnalysisPullRequest
 	a.PullRequest = &model.PullRequest{
@@ -416,7 +420,7 @@ func testLatestBaseline(t *testing.T, open opener) {
 func testLatestPullRequest(t *testing.T, open opener) {
 	t.Run("newest of the pull request, whatever its status", func(t *testing.T) {
 		s := open(t)
-		saved := []model.Analysis{
+		saved := []testutil.Listed{
 			pullRequest("lab", exampleRepo, 7, model.AnalysisDone),
 			pullRequest("lab", exampleRepo, 7, model.AnalysisFailed),
 			pullRequest("lab", exampleRepo, 8, model.AnalysisDone),
@@ -691,7 +695,7 @@ func testConcurrency(t *testing.T, open opener) {
 	for i := range writers {
 		wg.Go(func() {
 			<-start
-			id, err := s.SaveAnalysis(ctx, Lab())
+			id, err := s.SaveAnalysis(ctx, Lab().ToModel(t))
 			if err != nil {
 				t.Errorf("SaveAnalysis: %v", err)
 				return

@@ -9,6 +9,7 @@ import (
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
 	"github.com/Soo-de/suiro/internal/store/storetest"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
 // The four header reads return everything but the paths and changes, and do so without
@@ -46,7 +47,7 @@ func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 	ctx := t.Context()
 	for _, c := range []struct {
 		name  string
-		saved model.Analysis
+		saved testutil.Listed
 		id    model.AnalysisID
 		read  func() (model.Analysis, error)
 	}{
@@ -67,7 +68,7 @@ func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 		}
 		want := c.saved
 		want.ID, want.CreatedAt, want.Paths, want.Changes = c.id, got.CreatedAt, nil, nil
-		if g, w := testPGJSON(t, got), testPGJSON(t, want); g != w {
+		if g, w := testPGJSON(t, testutil.List(t, got)), testPGJSON(t, want); g != w {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, g, w)
 		}
 	}
