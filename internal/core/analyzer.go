@@ -65,8 +65,8 @@ type Options struct {
 // (suiro analyze --bundle, see package app) calls it in process on a Bundle
 // read from a file. It performs no I/O: everything it reads is in the
 // Bundle. Pairs are independent, so it computes them in parallel, up to
-// GOMAXPROCS at a time, and sorts the result into canonical order at the
-// end: the output does not depend on scheduling, and parallelism shortens
+// GOMAXPROCS at a time, and takes their results in canonical order: the
+// output does not depend on scheduling, and parallelism shortens
 // the time without changing what any limit counts.
 type Analyzer interface {
 	// Analyze computes the analysis of b in the steps the package comment
@@ -132,23 +132,30 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 	if err != nil {
 		return fail(err)
 	}
-	paths, reached, err := p.paths(ctx, a.opts.Limits)
-	if err != nil {
-		return fail(err)
-	}
 	out := a.envelope(b)
 	out.Profile = p.profile
 	for _, n := range p.nodes {
 		out.Endpoints = append(out.Endpoints, n.Endpoint)
 	}
-	out.Paths = append(out.Paths, paths...)
-	if before := compared(b); before != nil {
+	before := compared(b)
+	var old []model.Path
+	var c *comparer
+	if before != nil {
 		out.Base = before.ID
-		if out.Changes, err = compare(ctx, p.space, before, out.Endpoints, out.Paths); err != nil {
-			return fail(err)
-		}
+		old = before.Paths
+		c = newComparer(p.space, before.Endpoints, out.Endpoints)
 	}
-	findings, raised := p.findings(b.Rules, b.Sources, out.Endpoints, out.Paths, compared(b), out.Changes)
+	g := p.openJudging(b.Rules, b.Sources, out.Endpoints, before)
+	reached, err := p.run(ctx, a.opts.Limits, old, c, g,
+		func(_ model.EndpointKey, paths []model.Path, changes []model.Change) error {
+			out.Paths = append(out.Paths, paths...)
+			out.Changes = append(out.Changes, changes...)
+			return nil
+		})
+	if err != nil {
+		return fail(err)
+	}
+	findings, raised := g.close()
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
@@ -165,7 +172,8 @@ type prepared struct {
 	// nodes are the endpoints sorted by Key.
 	nodes []*node
 	needs limitNeeds
-	// space is the analysis's one Space; step 5 reuses it after step 4.
+	// space is the analysis's one Space; step 5 reuses it between the windows
+	// of step 4, whose workers never touch it.
 	space sets.Space
 	// views are the labels of every workload namespace.
 	views     map[string]labelView
@@ -208,7 +216,7 @@ func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, erro
 	labels, problems := namespaceLabels(b, fragments, p.merged, profile)
 	p.labels = labels
 	p.problems = append(p.problems, problems...)
-	// One Space serves the whole analysis: only these serial steps build sets.
+	// One Space serves the whole analysis: only these serial steps and step 5 build sets.
 	space := a.newSpace()
 	p.space = space
 	p.nodes, p.needs = buildEndpoints(space, p.merged, profile, a.opts.Limits)

@@ -31,6 +31,12 @@
 //     Findings, resolving selectors over the endpoints, and mark New as
 //     model.Finding.New defines, re-checking the rules against Before.
 //
+// Steps 4 to 6 run together over a window of whole sources at a time: its pairs
+// are evaluated in parallel, then each source, in key order, is compared and
+// judged and its paths dropped. So besides the Before and the result, only one
+// window of paths is held, and for a moment a second copy of the result's list
+// each time it outgrows its room.
+//
 // Explain takes steps 1 to 4 for one path and keeps its chains. It reads
 // neither Before nor Rules, since neither changes a path; it errors wherever
 // Analyze does.

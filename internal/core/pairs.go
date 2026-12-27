@@ -42,40 +42,6 @@ func (p *prepared) computedPairs() []pair {
 	return out
 }
 
-// paths returns the paths of every computed pair in canonical order (step 4)
-// and one problem per limit reached. Pairs are evaluated in parallel; which
-// are cut off does not depend on scheduling. It returns ctx's error, and no
-// paths, once ctx is done. Beyond the pairs' own cost (see spans) it is
-// O(endpoints² + paths).
-func (p *prepared) paths(ctx context.Context, limits model.Limits) ([]model.Path, []sourced, error) {
-	pairs := p.computedPairs()
-	cut, over, err := p.plan(ctx, pairs, limits)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	results := make([][]model.Path, len(pairs))
-	ranges := make([]int, len(pairs))
-	err = parallel(ctx, len(pairs), func(i int) {
-		s, d := p.nodes[pairs[i].source], p.nodes[pairs[i].destination]
-		if !cut[i] {
-			results[i] = p.evaluatePair(s, d)
-			ranges[i] = len(results[i])
-		}
-		if cut[i] || ranges[i] > limits.PortRangesPerPair {
-			results[i] = p.cutOffPaths(s, d)
-		}
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	mostRanges := 0
-	for _, n := range ranges {
-		mostRanges = max(mostRanges, n)
-	}
-	return slices.Concat(results...), limitProblems(limits, p.needs, mostRanges, over), nil
-}
-
 // plan says which of pairs a limit cuts off before they are evaluated, and
 // the evaluations needed up to the first that the budget does not fit (0
 // when all fit). A pair's cut depends only on the pairs before it, so a
