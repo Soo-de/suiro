@@ -244,13 +244,11 @@ func checkQuantifier(field string, q Quantifier, kind ExpectationKind) error {
 }
 
 // checkAnalysis is Analysis.Validate. Its cost is linear in the sizes of a's
-// lists, plus one class count per run of paths between one pair of endpoints.
+// lists.
 func checkAnalysis(a Analysis) error {
 	err := errors.Join(
 		ascending("inputs", a.Inputs, compareSnapshotRef),
 		ascending("endpoints", a.Endpoints, compareEndpoint),
-		ascending("paths", a.Paths, comparePath),
-		ascending("changes", a.Changes, compareChange),
 		ascending("findings", a.Findings, compareFinding),
 		ascending("unexamined", a.Unexamined, cmp.Compare[Unexamined]),
 	)
@@ -267,13 +265,45 @@ func checkAnalysis(a Analysis) error {
 	if err := each("endpoints", a.Endpoints, checkEndpointLists); err != nil {
 		return err
 	}
-	if err := each("changes", a.Changes, checkChangeLists); err != nil {
-		return err
-	}
 	if err := each("findings", a.Findings, checkFindingLists); err != nil {
 		return err
 	}
-	return checkPaths(a.Endpoints, a.Paths)
+	return checkRows(a)
+}
+
+// checkRows checks the paths and changes of a, source by source.
+func checkRows(a Analysis) error {
+	check := NewRowCheck(a.Endpoints)
+	paths, changes := a.Paths, a.Changes
+	var previous EndpointKey
+	for first := true; len(paths) > 0 || len(changes) > 0; first = false {
+		// The next source is the lower of the two lists' heads.
+		var source EndpointKey
+		switch {
+		case len(changes) == 0:
+			source = paths[0].Key.Source
+		case len(paths) == 0:
+			source = changes[0].Key.Source
+		default:
+			source = min(paths[0].Key.Source, changes[0].Key.Source)
+		}
+		if !first && source <= previous {
+			return fmt.Errorf("source %q after %q: out of order", source, previous)
+		}
+		previous = source
+		n, m := 0, 0
+		for n < len(paths) && paths[n].Key.Source == source {
+			n++
+		}
+		for m < len(changes) && changes[m].Key.Source == source {
+			m++
+		}
+		if err := check.Source(paths[:n], changes[:m]); err != nil {
+			return err
+		}
+		paths, changes = paths[n:], changes[m:]
+	}
+	return nil
 }
 
 // ascending errors unless every item sorts strictly after the one before it.
@@ -316,136 +346,11 @@ func checkClassLists(c PlacementClass) error {
 	)
 }
 
-func checkChangeLists(c Change) error {
-	return errors.Join(
-		checkPairs("opened", c.Opened),
-		checkPairs("closed", c.Closed),
-		checkPairs("possiblyOpened", c.PossiblyOpened),
-		checkPairs("possiblyClosed", c.PossiblyClosed),
-		checkPairs("undetermined", c.Undetermined),
-	)
-}
-
-func checkPairs(list string, pairs []ClassPair) error {
-	if err := ascending(list, pairs, comparePair); err != nil {
-		return err
-	}
-	return each(list, pairs, func(p ClassPair) error {
-		return errors.Join(
-			within(checkClassLists(p.Source), "source"),
-			within(checkClassLists(p.Destination), "destination"),
-		)
-	})
-}
-
 func checkFindingLists(f Finding) error {
 	return errors.Join(
 		ascending("paths", f.Paths, comparePathKey),
 		ascending("reasons", f.Reasons, cmp.Compare[ReasonCode]),
 	)
-}
-
-// pairEnds is what decides how many class pairs a path has.
-type pairEnds struct {
-	source, destination EndpointKey
-	sameNode            bool
-}
-
-// checkPaths checks every path against the classes of its endpoints.
-func checkPaths(endpoints []Endpoint, paths []Path) error {
-	classes := make(map[EndpointKey][]PlacementClass, len(endpoints))
-	for _, e := range endpoints {
-		classes[e.Key] = e.Classes
-	}
-	// Paths of one pair of endpoints are adjacent, so the last count is
-	// reused until the ends change.
-	var counted pairEnds
-	n := 0
-	for i, p := range paths {
-		ends := pairEnds{p.Key.Source, p.Key.Destination, p.SameNode}
-		if i == 0 || ends != counted {
-			source, hasSource := classes[ends.source]
-			destination, hasDestination := classes[ends.destination]
-			if !hasSource || !hasDestination {
-				return fmt.Errorf("paths[%d] (%s): an end is not among the endpoints", i, p.Key)
-			}
-			counted, n = ends, countClassPairs(source, destination, ends.sameNode)
-		}
-		if err := checkPath(p, n); err != nil {
-			return within(err, "paths[%d] (%s)", i, p.Key)
-		}
-	}
-	return nil
-}
-
-// countClassPairs returns how many class pairs a path between the two ends
-// has (see Path).
-func countClassPairs(source, destination []PlacementClass, sameNode bool) int {
-	n := len(source) * len(destination)
-	if !sameNode {
-		return n
-	}
-	type location struct{ nodeGroup, subnet string }
-	at := make(map[location]int, len(destination))
-	for _, d := range destination {
-		at[location{d.NodeGroup, d.Subnet}]++
-	}
-	for _, s := range source {
-		n += at[location{s.NodeGroup, s.Subnet}]
-	}
-	return n
-}
-
-// checkPath checks p, which has n class pairs.
-func checkPath(p Path, n int) error {
-	if n == 0 {
-		return errors.New("an end has no placement class")
-	}
-	if err := ascending("reasons", p.Reasons, cmp.Compare[ReasonCode]); err != nil {
-		return err
-	}
-	inputLevel := slices.ContainsFunc(p.Reasons, func(c ReasonCode) bool { return LevelOf(c) == LevelInput })
-	if inputLevel && (p.Verdict != Unknown || p.Outcomes != "") {
-		return errors.New("an input-level reason needs verdict unknown and no outcomes")
-	}
-	if p.Outcomes != "" {
-		return checkOutcomes(p.Outcomes, p.Verdict, n)
-	}
-	if p.Verdict != Allow && p.Verdict != Deny && p.Verdict != Unknown {
-		return fmt.Errorf("verdict %q without outcomes", p.Verdict)
-	}
-	return nil
-}
-
-// checkOutcomes checks a non-empty Path.Outcomes against its verdict.
-func checkOutcomes(outcomes string, verdict Verdict, n int) error {
-	var pass, block, undetermined int
-	for _, letter := range outcomes {
-		switch letter {
-		case 'P':
-			pass++
-		case 'B':
-			block++
-		case 'U':
-			undetermined++
-		default:
-			return fmt.Errorf("outcomes: unknown letter %q", letter)
-		}
-	}
-	switch total := pass + block + undetermined; {
-	case total != n:
-		return fmt.Errorf("outcomes: %d letters for %d class pairs", total, n)
-	case pass == total || block == total || undetermined == total:
-		return errors.New("outcomes: all the same, so they must be empty")
-	}
-	want := Unknown
-	if pass > 0 && block > 0 {
-		want = PlacementDependent
-	}
-	if verdict != want {
-		return fmt.Errorf("verdict %q, but the outcomes give %q", verdict, want)
-	}
-	return nil
 }
 
 func compareSnapshotRef(a, b SnapshotRef) int {
