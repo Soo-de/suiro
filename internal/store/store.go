@@ -12,6 +12,12 @@ import (
 // ErrNotFound is returned when the asked-for record does not exist.
 var ErrNotFound = errors.New("store: not found")
 
+// ErrUnreadable is returned when the asked-for record exists but this build
+// cannot read it: it is damaged, or of a format this build does not know. A
+// failed connection is never ErrUnreadable. Analysis and the Latest methods
+// then still return the record's ID and CreatedAt.
+var ErrUnreadable = errors.New("store: record cannot be read")
+
 // Store is everything the server persists. The PostgreSQL implementation
 // is the product; an in-memory one serves tests.
 // Every method returns an error wrapping ctx.Err() once ctx is done, never

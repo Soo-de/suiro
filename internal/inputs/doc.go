@@ -58,10 +58,7 @@
 // The loop builds the Bundle as Rebuild does, so every baseline it saves can
 // be rebuilt: the profile through the admin part, and the namespaces of a git
 // source without a usable read from those the Bundle's Before keeps, with no
-// memory kept between runs. A stored baseline of
-// another schema or algorithm, or whose paths and changes cannot be read or break
-// an invariant, is analyzed again, under its own limits and with no Before,
-// before it is compared with.
+// memory kept between runs.
 //
 // An analysis that fails is stored as a failed record, which is never the
 // baseline in force and never causes a skip. It holds the Bundle's header
@@ -97,10 +94,11 @@
 // succeed, and a pull request kept on an older digest while baselines on a
 // newer one fail reports it once the limit passes.
 //
-// A Before made with another model.SchemaVersion or model.AlgorithmVersion,
-// whose paths and changes cannot be read or break an invariant,
-// or, for a pull request, resting on another aws read than the Bundle's, is
-// analyzed again with this build and the Bundle's aws read before anything
-// is compared with it; when that fails, the Bundle carries
+// A Before is analyzed again, with this build and no Before of its own,
+// before anything is compared with it when it was made with another
+// model.SchemaVersion or model.AlgorithmVersion, the store reports it
+// store.ErrUnreadable, its paths and changes cannot be read or break an
+// invariant, or, for a pull request, it rests on another aws read than the
+// Bundle's, which is then the read used. When that fails, the Bundle carries
 // model.ReasonBeforeOutdated (see model.Bundle.Before).
 package inputs
