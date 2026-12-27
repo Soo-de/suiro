@@ -72,6 +72,10 @@ spec:
             {{- end }}
             - name: SUIRO_PARALLEL_ANALYSES
               value: {{ include "suiro.int" (dict "name" "server.parallelAnalyses" "value" .Values.server.parallelAnalyses) }}
+            - name: SUIRO_MAP_RETENTION_DAYS
+              value: {{ include "suiro.int" (dict "name" "server.mapRetentionDays" "value" .Values.server.mapRetentionDays) }}
+            - name: SUIRO_EVENT_RETENTION_DAYS
+              value: {{ include "suiro.int" (dict "name" "server.eventRetentionDays" "value" .Values.server.eventRetentionDays) }}
             {{- include "suiro.sharedEnv" (dict "root" . "heartbeat" true) | nindent 12 }}
             {{- include "suiro.extraEnv" .Values.server.env | nindent 12 }}
           ports:

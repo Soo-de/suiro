@@ -990,8 +990,8 @@ func TestChartDatabase(t *testing.T) {
 		for _, vc := range sts.Spec.VolumeClaimTemplates {
 			if vc.Name == data {
 				claim = true
-				if r := vc.Spec.Resources.Requests[corev1.ResourceStorage]; r.Cmp(testChartQty(t, "1Gi")) != 0 {
-					t.Errorf("storage %s, want 1Gi", r.String())
+				if r := vc.Spec.Resources.Requests[corev1.ResourceStorage]; r.Cmp(testChartQty(t, "20Gi")) != 0 {
+					t.Errorf("storage %s, want 20Gi", r.String())
 				}
 				if vc.Spec.StorageClassName != nil {
 					t.Errorf("storageClassName %q by default, want unset", *vc.Spec.StorageClassName)
