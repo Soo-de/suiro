@@ -196,8 +196,8 @@ func TestUpgradeFromVersionThree(t *testing.T) {
 	wantColumns, wantRows := columns(), rows()
 
 	s := testPGOpenClock(t, url, time.Now)
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4"}) {
-		t.Errorf("versions = %v, want [1 2 3 4]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5"}) {
+		t.Errorf("versions = %v, want [1 2 3 4 5]", got)
 	}
 	for _, table := range []string{"analyses", "analysis_path_sets", "analysis_records"} {
 		if n := testPGCount(t, conn, table); n != 0 {
