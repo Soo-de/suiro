@@ -19,5 +19,5 @@
 //
 // The package only encodes: it computes no verdicts and does no I/O. Reading does
 // not check model invariants; Validate does, for an analysis with its packed
-// rows.
+// rows, and ValidateBefore adds what a result to compare with must meet.
 package pathset

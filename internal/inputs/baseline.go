@@ -38,24 +38,8 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	var outdated []model.Problem
 	compare := false
 	if found {
-		if unusable := checkBaseline(latest); unusable == nil {
-			before, compare = &latest, true
-		} else {
-			// Another build's result is expected after an upgrade; a refused one is not.
-			if !errors.Is(unusable, errOtherBuild) {
-				s.log.Warn("before cannot be read", "environment", env, "before", latest.ID, "err", unusable)
-			}
-			again, err := s.reanalyze(ctx, latest)
-			if ctx.Err() != nil {
-				return false
-			}
-			if err != nil {
-				s.log.Warn("before is outdated", "environment", env, "before", latest.ID, "err", err)
-				before, outdated = &latest, []model.Problem{outdatedProblem(latest, unusable)}
-			} else {
-				s.log.Info("before analyzed again", "environment", env, "before", latest.ID, "analysis", again.ID)
-				before, compare = &again, true
-			}
+		if before, compare, outdated, err = s.beforeSide(ctx, env, latest); err != nil {
+			return false
 		}
 	}
 	in, err := s.baselineInput(ctx, w, view, before)
@@ -94,6 +78,31 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	}
 	s.log.Info("baseline saved", "environment", env, "analysis", id, "status", a.Status, "base", a.Base)
 	return false
+}
+
+// beforeSide chooses what a run is compared with, given latest, the baseline in
+// force: latest itself when it can be compared with, else its inputs analyzed
+// again. When that fails too, before is latest, compare is false and outdated
+// holds the problem that says so. It errors only when ctx is done.
+func (s *Service) beforeSide(ctx context.Context, env string, latest model.Analysis) (before *model.Analysis, compare bool, outdated []model.Problem, err error) {
+	unusable := checkBaseline(latest)
+	if unusable == nil {
+		return &latest, true, nil, nil
+	}
+	// Another build's result is expected after an upgrade; a refused one is not.
+	if !errors.Is(unusable, errOtherBuild) {
+		s.log.Warn("before cannot be read", "environment", env, "before", latest.ID, "err", unusable)
+	}
+	again, err := s.reanalyze(ctx, latest)
+	if ctx.Err() != nil {
+		return nil, false, nil, ctx.Err()
+	}
+	if err != nil {
+		s.log.Warn("before is outdated", "environment", env, "before", latest.ID, "err", err)
+		return &latest, false, []model.Problem{outdatedProblem(latest, unusable)}, nil
+	}
+	s.log.Info("before analyzed again", "environment", env, "before", latest.ID, "analysis", again.ID)
+	return &again, true, nil, nil
 }
 
 // reanalyze analyzes the inputs of the stored baseline before again with this
@@ -267,13 +276,14 @@ func cloneProblems(ps []model.Problem) []model.Problem {
 var errOtherBuild = errors.New("inputs: analysis of another schema or algorithm")
 
 // checkBaseline returns nil when a can be compared with: errOtherBuild for
-// another version, otherwise what pathset.Validate refuses. Cost: unpacking
+// another version, otherwise what pathset.ValidateBefore refuses. Cost: unpacking
 // every row of an analysis of this build.
 func checkBaseline(a model.Analysis) error {
 	if a.SchemaVersion != model.SchemaVersion || a.AlgorithmVersion != model.AlgorithmVersion {
 		return errOtherBuild
 	}
-	return pathset.Validate(a)
+	_, err := pathset.ValidateBefore(a)
+	return err
 }
 
 // outdatedProblem marks a as a Before that this build could not analyze
