@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -8,55 +9,83 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// compare is step 5: the Changes between before and the after half's
-// endpoints and paths, which are both sorted and partition each pair's ports
-// (see model.Change). It reads only the stored summaries, runs after every
-// worker of step 4 has returned and builds address sets on space. Cost:
-// O(sum over endpoints of before classes × after classes) set operations
-// to align, then for every pair O((paths on both sides) × source parts ×
-// destination parts). It returns nil when nothing changed and errors only
-// with ctx's.
-func compare(ctx context.Context, space sets.Space, before *model.Analysis, endpoints []model.Endpoint, paths []model.Path) ([]model.Change, error) {
-	c := comparer{
+// comparer takes step 5: the Changes between the before and the after half (see
+// model.Change), one source at a time. It reads only the stored summaries and
+// builds address sets on space, so it never runs beside a step that reads
+// space. Aligning costs O(before classes × after classes) set operations once
+// per endpoint.
+type comparer struct {
+	space         sets.Space
+	before, after map[model.EndpointKey][]model.PlacementClass
+	// parts caches align per endpoint.
+	parts map[model.EndpointKey][]part
+}
+
+func newComparer(space sets.Space, before, after []model.Endpoint) *comparer {
+	return &comparer{
 		space:  space,
-		before: classesByKey(before.Endpoints),
-		after:  classesByKey(endpoints),
+		before: classesByKey(before),
+		after:  classesByKey(after),
 		parts:  make(map[model.EndpointKey][]part),
 	}
+}
+
+// source returns the Changes of one source in path order, nil when nothing
+// changed, from the paths each half has of it, none included. Both are sorted
+// and partition each pair's ports. It costs, for every pair, O((paths on both
+// sides) × source parts × destination parts).
+func (c *comparer) source(before, after []model.Path) []model.Change {
 	var out []model.Change
-	bp, ap := before.Paths, paths
-	for len(bp) > 0 || len(ap) > 0 {
+	for len(before) > 0 || len(after) > 0 {
+		// Take the earlier pair; both when equal.
+		order := 0
+		switch {
+		case len(after) == 0:
+			order = -1
+		case len(before) == 0:
+			order = 1
+		default:
+			order = cmp.Compare(before[0].Key.Destination, after[0].Key.Destination)
+		}
+		var b, a []model.Path
+		if order <= 0 {
+			b, before = pairRun(before)
+		}
+		if order >= 0 {
+			a, after = pairRun(after)
+		}
+		out = append(out, c.pair(b, a)...)
+	}
+	slices.SortFunc(out, func(a, b model.Change) int { return comparePathKey(a.Key, b.Key) })
+	return out
+}
+
+// compare is step 5 over whole lists, each in path order. It errors only with
+// ctx's.
+func compare(ctx context.Context, space sets.Space, before *model.Analysis, endpoints []model.Endpoint, paths []model.Path) ([]model.Change, error) {
+	c := newComparer(space, before.Endpoints, endpoints)
+	var out []model.Change
+	old := before.Paths
+	for len(old) > 0 || len(paths) > 0 {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		var bg, ag []model.Path
-		switch {
-		case len(ap) == 0:
-			bg, bp = pairRun(bp)
-		case len(bp) == 0:
-			ag, ap = pairRun(ap)
-		default:
-			// Take the earlier pair; both when equal.
-			switch compareEnds(bp[0].Key, ap[0].Key) {
-			case -1:
-				bg, bp = pairRun(bp)
-			case 1:
-				ag, ap = pairRun(ap)
-			default:
-				bg, bp = pairRun(bp)
-				ag, ap = pairRun(ap)
-			}
-		}
-		out = append(out, c.pair(bg, ag)...)
+		source := firstSource(old, paths)
+		var b, a []model.Path
+		b, old = sourceRun(old, source)
+		a, paths = sourceRun(paths, source)
+		out = append(out, c.source(b, a)...)
 	}
-	slices.SortFunc(out, func(a, b model.Change) int { return comparePathKey(a.Key, b.Key) })
 	return out, nil
 }
 
-// compareEnds orders two path keys by source and destination only.
-func compareEnds(a, b model.PathKey) int {
-	a.Ports, b.Ports = model.PortRange{}, model.PortRange{}
-	return comparePathKey(a, b)
+// firstSource is the lower of the first sources of two lists in path order,
+// not both empty.
+func firstSource(a, b []model.Path) model.EndpointKey {
+	if len(b) == 0 || (len(a) > 0 && a[0].Key.Source < b[0].Key.Source) {
+		return a[0].Key.Source
+	}
+	return b[0].Key.Source
 }
 
 // pairRun splits the leading run of paths of one pair off paths.
@@ -84,13 +113,6 @@ func classesByKey(endpoints []model.Endpoint) map[model.EndpointKey][]model.Plac
 		m[e.Key] = e.Classes
 	}
 	return m
-}
-
-type comparer struct {
-	space         sets.Space
-	before, after map[model.EndpointKey][]model.PlacementClass
-	// parts caches align per endpoint.
-	parts map[model.EndpointKey][]part
 }
 
 func (c *comparer) align(k model.EndpointKey) []part {

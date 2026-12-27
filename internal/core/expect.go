@@ -186,12 +186,7 @@ func (p *prepared) findings(
 		old = before.Paths
 	}
 	for len(old) > 0 || len(paths) > 0 {
-		var rows sourceRows
-		if len(paths) == 0 || (len(old) > 0 && old[0].Key.Source < paths[0].Key.Source) {
-			rows.source = old[0].Key.Source
-		} else {
-			rows.source = paths[0].Key.Source
-		}
+		rows := sourceRows{source: firstSource(old, paths)}
 		rows.before, old = sourceRun(old, rows.source)
 		rows.after, paths = sourceRun(paths, rows.source)
 		n := 0
