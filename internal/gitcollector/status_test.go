@@ -248,6 +248,20 @@ func TestStatusMapping(t *testing.T) {
 					}
 				}
 				s.rd.waitCall(t, fakeOpResolve, "a").fail(tc.err)
+				if withRead {
+					// An earlier read hides two failures; the third is reported.
+					wait := testPoll
+					var limit *githubapp.RateLimitError
+					if errors.As(tc.err, &limit) {
+						wait = limit.RetryAfter
+					}
+					for range 2 {
+						s.clock.waitTimer(t, s.clock.Now().Add(wait))
+						run.em.none(t)
+						s.clock.Advance(wait)
+						s.rd.waitCall(t, fakeOpResolve, "a").fail(tc.err)
+					}
+				}
 				st := run.em.nextWhere(t, "a", func(st model.SourceStatus) bool { return st.State == tc.state })
 				if st.Reason != tc.reason {
 					t.Errorf("Reason = %q, want %q", st.Reason, tc.reason)

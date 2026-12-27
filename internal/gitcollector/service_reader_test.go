@@ -159,8 +159,15 @@ func TestServiceWithReaderRendererErrorKeepsTheEarlierRead(t *testing.T) {
 	r.env.renderer.mu.Lock()
 	r.env.renderer.err = errors.New("renderer unreachable")
 	r.env.renderer.mu.Unlock()
-	if err := r.Refresh(context.Background(), testSourceID); err != nil {
-		t.Fatal(err)
+	for i := range 3 { // the third failure in a row is reported
+		r.clock.Advance(time.Second) // a poll deadline of its own
+		if err := r.Refresh(context.Background(), testSourceID); err != nil {
+			t.Fatal(err)
+		}
+		if i < 2 {
+			r.clock.waitTimer(t, r.clock.Now().Add(testPoll))
+			r.run.em.none(t)
+		}
 	}
 	st := r.failed(t)
 	if st.State != model.SourceReadError {
