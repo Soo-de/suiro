@@ -25,7 +25,9 @@
 //     outcome, apply input-level reasons over everything else, and keep
 //     only the path's summary (model.Path);
 //  5. compare with the Bundle's Before by class pair outcomes into
-//     changes, from the stored summaries alone (see model.Change);
+//     changes, from the stored summaries alone (see model.Change), and keep
+//     the added endpoints and the port ranges whose verdict differs on the
+//     other paths (see VerdictChanges);
 //  6. evaluate the Bundle's rules and the required expectations of the
 //     fragments (each source's, at the revision its snapshot read) into
 //     Findings, resolving selectors over the endpoints, and mark New as
@@ -33,9 +35,9 @@
 //
 // Steps 4 to 6 run together over a window of whole sources at a time: its pairs
 // are evaluated in parallel, then each source, in key order, is compared and
-// judged, and its paths and changes packed into the result. So besides the Before
-// and the result, both packed, only one window of paths and the Before's paths of
-// one source are held.
+// judged, and its paths, changes and verdict differences packed into the result.
+// So besides the Before and the result, both packed, only one window of paths and
+// the Before's paths of one source are held.
 //
 // Explain takes steps 1 to 4 for one path and keeps its chains. It reads
 // neither Before nor Rules, since neither changes a path, beyond checking them;
@@ -58,5 +60,6 @@
 //
 // This build takes steps 1 to 6. A Before is compared unless the Bundle's
 // Problems hold model.ReasonBeforeOutdated; when it is not, as with no
-// Before, Base is 0, there are no changes and every finding is New.
+// Before, Base is 0, there are no changes, Transition is nil and every finding
+// is New.
 package core

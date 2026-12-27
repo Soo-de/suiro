@@ -336,7 +336,7 @@ func TestNewChangesOnlyBaseChangesAndNew(t *testing.T) {
 			if got.Base != testBeforeID {
 				t.Errorf("Base %d, want %d", got.Base, testBeforeID)
 			}
-			got.Base, got.Changes = bare.Base, bare.Changes
+			got.Base, got.Changes, got.Transition = bare.Base, bare.Changes, bare.Transition
 			got.Findings = append([]model.Finding(nil), got.Findings...)
 			for i := range got.Findings {
 				got.Findings[i].New = true

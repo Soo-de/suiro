@@ -31,16 +31,18 @@ func newComparer(space sets.Space, before, after []model.Endpoint) *comparer {
 }
 
 // source returns the Changes of one source in path order, nil when nothing
-// changed, from the paths each half has of it, none included. Both are sorted
-// and partition each pair's ports. It costs, for every pair, O((paths on both
-// sides) × source parts × destination parts).
-func (c *comparer) source(before, after []model.Path) []model.Change {
-	var out []model.Change
+// changed, and hands each pair to verdicts, from the paths each half has of it,
+// none included. Both are sorted and partition each pair's ports. It costs, for
+// every pair, O((paths on both sides) × source parts × destination parts).
+func (c *comparer) source(before, after []model.Path, verdicts *verdictList) []model.Change {
+	var changes []model.Change
 	for b, a := range pairsOf(before, after) {
-		out = append(out, c.pair(b, a, cut(b, a))...)
+		pieces := cut(b, a)
+		verdicts.pair(destinationOf(b, a), b, pieces)
+		changes = append(changes, c.pair(b, a, pieces)...)
 	}
-	slices.SortFunc(out, func(a, b model.Change) int { return comparePathKey(a.Key, b.Key) })
-	return out
+	slices.SortFunc(changes, func(a, b model.Change) int { return comparePathKey(a.Key, b.Key) })
+	return changes
 }
 
 // pairsOf yields the paths each half has of every pair of one source, in pair
@@ -71,6 +73,14 @@ func pairsOf(before, after []model.Path) iter.Seq2[[]model.Path, []model.Path] {
 			}
 		}
 	}
+}
+
+// destinationOf is the destination of a pair that at least one half has.
+func destinationOf(before, after []model.Path) model.EndpointKey {
+	if len(before) == 0 {
+		return after[0].Key.Destination
+	}
+	return before[0].Key.Destination
 }
 
 // pairRun splits the leading run of paths of one pair off paths.
@@ -135,6 +145,19 @@ type piece struct {
 	ports         model.PortRange
 }
 
+// change is the piece as a Change with only Key, Before and After.
+func (p piece) change() model.Change {
+	var c model.Change
+	if p.before != nil {
+		c.Key, c.Before = p.before.Key, p.before.Verdict
+	}
+	if p.after != nil {
+		c.Key, c.After = p.after.Key, p.after.Verdict
+	}
+	c.Key.Ports = p.ports
+	return c
+}
+
 // cut splits the ports of a pair where either half's paths end.
 func cut(before, after []model.Path) []piece {
 	var out []piece
@@ -191,6 +214,8 @@ func (c *comparer) pair(bg, ag []model.Path, pieces []piece) []model.Change {
 	a := newHalf(ag, c.after[source], c.after[destination])
 	var out []model.Change
 	for _, pc := range pieces {
+		// Built here and not with pc.change, which copies the paths' whole key:
+		// this runs for every piece.
 		ch := model.Change{Key: model.PathKey{Source: source, Destination: destination, Ports: pc.ports}}
 		if pc.before != nil {
 			ch.Before = pc.before.Verdict

@@ -90,8 +90,10 @@ type Analyzer interface {
 	// SameNode, or of Paths that were not read or are damaged);
 	// it then returns no partial result, and an error from ctx wraps
 	// ctx.Err(). With a compared Before it sets Base to its ID, computes
-	// the changes and marks New as model.Finding.New defines; with none, Base
-	// is 0, there are no changes and every finding is New.
+	// the changes, marks New as model.Finding.New defines and sets Transition,
+	// without Causes, to the From, Added and Verdicts VerdictChanges gives for
+	// Before and the result; with none, Base is 0, there are no changes, Transition is
+	// nil and every finding is New.
 	// Unusable content becomes Undetermined steps and Unknown verdicts with
 	// reasons, never an error and never a clean result.
 	Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error)
@@ -149,12 +151,21 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 	steps.judging = p.openJudging(b.Rules, b.Sources, out.Endpoints, before)
 	// The writer names out by its Fingerprint and Base, so both are set by now.
 	steps.rows = pathset.NewWriter(out)
+	if before != nil {
+		// It names the set as steps.rows does.
+		steps.verdicts = newVerdictList(*before, out)
+	}
 	reached, err := p.run(ctx, a.opts.Limits, old, steps.visit)
 	if err != nil {
 		return fail(err)
 	}
 	if out.Paths, err = steps.rows.Finish(); err != nil {
 		return fail(err)
+	}
+	if before != nil {
+		if out.Transition, err = steps.verdicts.transition(); err != nil {
+			return fail(err)
+		}
 	}
 	findings, raised := steps.judging.close()
 	if err := ctx.Err(); err != nil {

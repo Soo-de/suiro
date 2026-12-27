@@ -141,19 +141,29 @@ type sourceSteps struct {
 	comparer *comparer // nil when no before side is compared
 	judging  *judging
 	rows     *pathset.Writer
+	verdicts *verdictList // nil when no before side is compared
 }
 
-// visit judges a source and packs it when it has an after path or a change.
+// visit judges a source, packs its rows when it has an after path or a change,
+// and packs its verdict differences, which a source without either can have.
+// One list serves every source: regrowing its entries for each would cost
+// gigabytes when most paths differ.
 func (s *sourceSteps) visit(source model.EndpointKey, before, after []model.Path) error {
 	rows := sourceRows{source: source, before: before, after: after}
 	if s.comparer != nil {
-		rows.changes = s.comparer.source(before, after)
+		s.verdicts.start(source)
+		rows.changes = s.comparer.source(before, after, s.verdicts)
 	}
 	s.judging.visit(rows)
-	if len(after) == 0 && len(rows.changes) == 0 {
+	if len(after) > 0 || len(rows.changes) > 0 {
+		if err := s.rows.Add(source, after, rows.changes); err != nil {
+			return err
+		}
+	}
+	if s.verdicts == nil {
 		return nil
 	}
-	return s.rows.Add(source, after, rows.changes)
+	return s.verdicts.pack(source)
 }
 
 // walk hands the sources of both sides to visit in key order.
