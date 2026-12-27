@@ -4,16 +4,14 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// pairKey is the two ends of a path.
-type pairKey struct{ source, destination model.EndpointKey }
-
-// judge holds what every expectation of one analysis is judged against.
+// judge resolves the selectors of expectations over the endpoints of one side.
 type judge struct {
 	// endpoints are sorted by Key.
 	endpoints []model.Endpoint
@@ -22,10 +20,30 @@ type judge struct {
 	// applications is the owner of each git source as "<team>/<name>". The
 	// sources are those of one environment, so a name picks one of them.
 	applications map[model.SourceID]string
-	// paths are the paths of each computed pair, in path order.
-	paths map[pairKey][]model.Path
-	// before is nil unless the analysis compares a Before.
-	before *beforeSide
+}
+
+func newJudge(sources []model.Source, endpoints []model.Endpoint) *judge {
+	j := &judge{
+		endpoints:    endpoints,
+		registered:   map[model.SourceID]string{},
+		applications: map[model.SourceID]string{},
+	}
+	for _, s := range sources {
+		if s.Kind == model.SourceGit && s.Git != nil {
+			j.registered[s.ID] = s.Git.Namespace
+			j.applications[s.ID] = s.Owner.Team + "/" + s.Owner.Application
+		}
+	}
+	return j
+}
+
+// keys are the keys of the endpoints at places.
+func (j *judge) keys(places []int) []model.EndpointKey {
+	out := make([]model.EndpointKey, len(places))
+	for n, i := range places {
+		out[n] = j.endpoints[i].Key
+	}
+	return out
 }
 
 // target is a destination with the ports an expectation is judged on there.
@@ -40,133 +58,238 @@ type evidence struct {
 	reasons []model.ReasonCode
 }
 
-// findings judges every required expectation of the fragments and every
-// forbidden rule over the endpoints and paths of the analysis (step 6, see
-// model.ExpectationStatus), and runs the hygiene checks. It returns the
-// findings in canonical order, nil when there are none, and one problem per
-// expectation or forbidden rule with a Service port that cannot be
-// translated. Its cost is O(paths) plus, per expectation or forbidden rule,
-// O(forms × endpoints) and O(sources × destinations × port ranges × paths of
-// a pair), plus O(workloads + gates + namespaces) per hygiene rule. A
-// compared before adds O(Before endpoints + paths + findings) once and judges
-// each forbidden rule a second time over it (see markForbidden).
-func (p *prepared) findings(
-	rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path,
-	before *model.Analysis, changes []model.Change,
-) (
-	[]model.Finding, []sourced,
-) {
-	if len(p.expectations)+len(rules.Forbidden)+len(rules.Hygiene) == 0 {
-		return nil, nil
+// sourceRows is what the two sides hold of one source, each list in path
+// order. before and changes are empty without a compared Before.
+type sourceRows struct {
+	source        model.EndpointKey
+	before, after []model.Path
+	changes       []model.Change
+}
+
+// judging is step 6 under way: every required expectation and forbidden rule,
+// opened from the endpoints alone. visit takes each source that either side
+// has paths of, once and in key order; close then gives the findings.
+type judging struct {
+	required  []*openRequired
+	forbidden []*openForbidden
+	// These are the ones that pick a source; forbiddenBefore holds the rules
+	// opened over Before's endpoints.
+	requiredBy                   map[model.EndpointKey][]*openRequired
+	forbiddenBy, forbiddenBefore map[model.EndpointKey][]*openForbidden
+	hygiene                      []model.Finding
+	// stored is nil unless the analysis compares a Before.
+	stored storedFindings
+}
+
+// openJudging opens every required expectation of the fragments and every
+// forbidden rule (see model.ExpectationStatus), and runs the hygiene checks.
+// Its cost is O(forms × endpoints) per expectation or forbidden rule, plus
+// O(workloads + gates + namespaces) per hygiene rule. A compared before adds
+// O(Before findings) and opens each forbidden rule a second time over its
+// endpoints.
+func (p *prepared) openJudging(
+	rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, before *model.Analysis,
+) *judging {
+	g := &judging{
+		requiredBy:      map[model.EndpointKey][]*openRequired{},
+		forbiddenBy:     map[model.EndpointKey][]*openForbidden{},
+		forbiddenBefore: map[model.EndpointKey][]*openForbidden{},
+		hygiene:         p.hygiene(rules.Hygiene),
 	}
-	j := newJudge(sources, endpoints, paths)
-	if before != nil {
-		j.before = newBeforeSide(sources, before, changes)
-	}
-	var findings []model.Finding
-	var problems []sourced
+	j := newJudge(sources, endpoints)
 	for _, e := range p.expectations {
 		if e.Kind != model.ExpectRequired {
 			continue
 		}
-		finding, problem := j.judge(e)
+		o := j.openRequired(e)
+		g.required = append(g.required, o)
+		for _, source := range o.sources {
+			g.requiredBy[source] = append(g.requiredBy[source], o)
+		}
+	}
+	for _, e := range rules.Forbidden {
+		o := j.openForbidden(e)
+		g.forbidden = append(g.forbidden, o)
+		for _, source := range o.sources {
+			g.forbiddenBy[source] = append(g.forbiddenBy[source], o)
+		}
+	}
+	if before == nil {
+		return g
+	}
+	g.stored = newStoredFindings(before.Findings)
+	// The sources are the Bundle's, since a stored analysis keeps none.
+	j = newJudge(sources, before.Endpoints)
+	for _, o := range g.forbidden {
+		o.before = j.openForbidden(o.rule)
+		for _, source := range o.before.sources {
+			g.forbiddenBefore[source] = append(g.forbiddenBefore[source], o.before)
+		}
+	}
+	return g
+}
+
+// visit judges the paths of one source under whatever picks it and keeps none
+// of the rows. Its cost is, per expectation or rule that picks the source,
+// O(targets × (log paths of the source + port ranges × paths of a pair)),
+// plus that of newPath per finding.
+func (g *judging) visit(rows sourceRows) {
+	for _, o := range g.requiredBy[rows.source] {
+		o.visit(rows.after)
+	}
+	for _, o := range g.forbiddenBefore[rows.source] {
+		o.meet(rows.before)
+	}
+	for _, o := range g.forbiddenBy[rows.source] {
+		o.visit(rows)
+	}
+}
+
+// close returns the findings in canonical order, nil when there are none, and
+// one problem per expectation or forbidden rule with a Service port that
+// cannot be translated.
+func (g *judging) close() ([]model.Finding, []sourced) {
+	var findings []model.Finding
+	var problems []sourced
+	for _, o := range g.required {
+		finding, problem := o.close()
 		if finding != nil {
-			if j.before != nil {
-				finding.New = j.before.worse(*finding)
-			}
+			finding.New = g.stored.worse(*finding)
 			findings = append(findings, *finding)
 		}
 		if problem != nil {
 			problems = append(problems, *problem)
 		}
 	}
-	for _, e := range rules.Forbidden {
-		found, problem := j.judgeForbidden(e)
-		findings = append(findings, found...)
-		if problem != nil {
-			problems = append(problems, *problem)
+	for _, o := range g.forbidden {
+		findings = append(findings, o.close()...)
+		if o.problem != nil {
+			problems = append(problems, *o.problem)
 		}
 	}
-	for _, f := range p.hygiene(rules.Hygiene) {
-		if j.before != nil {
-			f.New = j.before.worse(f)
-		}
+	for _, f := range g.hygiene {
+		f.New = g.stored.worse(f)
 		findings = append(findings, f)
 	}
 	slices.SortFunc(findings, compareFinding)
 	return findings, problems
 }
 
-func newJudge(sources []model.Source, endpoints []model.Endpoint, paths []model.Path) *judge {
-	j := &judge{
-		endpoints:    endpoints,
-		registered:   map[model.SourceID]string{},
-		applications: map[model.SourceID]string{},
-		paths:        map[pairKey][]model.Path{},
+// findings is step 6 over whole lists, each in path order.
+func (p *prepared) findings(
+	rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path,
+	before *model.Analysis, changes []model.Change,
+) ([]model.Finding, []sourced) {
+	g := p.openJudging(rules, sources, endpoints, before)
+	var old []model.Path
+	if before != nil {
+		old = before.Paths
 	}
-	for _, s := range sources {
-		if s.Kind == model.SourceGit && s.Git != nil {
-			j.registered[s.ID] = s.Git.Namespace
-			j.applications[s.ID] = s.Owner.Team + "/" + s.Owner.Application
+	for len(old) > 0 || len(paths) > 0 {
+		var rows sourceRows
+		if len(paths) == 0 || (len(old) > 0 && old[0].Key.Source < paths[0].Key.Source) {
+			rows.source = old[0].Key.Source
+		} else {
+			rows.source = paths[0].Key.Source
 		}
-	}
-	// The paths of one pair are adjacent.
-	first := 0
-	for i := range paths {
-		key := pairKey{paths[i].Key.Source, paths[i].Key.Destination}
-		if i+1 == len(paths) || key != (pairKey{paths[i+1].Key.Source, paths[i+1].Key.Destination}) {
-			j.paths[key] = paths[first : i+1]
-			first = i + 1
+		rows.before, old = sourceRun(old, rows.source)
+		rows.after, paths = sourceRun(paths, rows.source)
+		n := 0
+		for n < len(changes) && changes[n].Key.Source == rows.source {
+			n++
 		}
+		rows.changes, changes = changes[:n], changes[n:]
+		g.visit(rows)
 	}
-	return j
+	return g.close()
 }
 
-// judge returns the finding of a required expectation, nil when it is
-// satisfied, and the problem of its first untranslatable Service port.
-func (j *judge) judge(e model.Expectation) (*model.Finding, *sourced) {
+// openRequired is a required expectation being judged.
+type openRequired struct {
+	rule model.Expectation
+	// unmatched is the finding when a form picks nothing; there are then no
+	// sources to visit.
+	unmatched *model.Finding
+	sources   []model.EndpointKey
+	targets   []target
+	// inner is the destination quantifier that applies.
+	inner model.Quantifier
+	// failure describes the first Service port that cannot be translated.
+	failure string
+	// value joins the sources visited so far; evaluated says that one of them
+	// has a computed pair.
+	value     tri
+	evaluated bool
+	seen      evidence
+}
+
+// openRequired resolves e over j's endpoints. Cost O(forms × endpoints).
+func (j *judge) openRequired(e model.Expectation) *openRequired {
+	o := &openRequired{rule: e, inner: e.DestinationQuantifier, value: identity(e.SourceQuantifier)}
 	sources, badSource := j.pick(e.Origin.Source, e.Sources, false)
 	destinations, badDestination := j.pick(e.Origin.Source, e.Destinations, true)
 	if bad := cmp.Or(append(badSource, badDestination...)...); bad != "" {
-		finding := unmatched(e)
-		finding.Origin.Locator = bad
-		return finding, nil
+		o.unmatched = unmatched(e)
+		o.unmatched.Origin.Locator = bad
+		return o
 	}
+	o.sources = j.keys(sources)
 	var ports []model.PortRange
 	for _, r := range e.Ports {
 		for _, protocol := range protocolsOf(r.Protocol) {
 			ports = append(ports, model.PortRange{Protocol: protocol, From: r.From, To: r.To})
 		}
 	}
-	quantifier := e.DestinationQuantifier
-	var targets []target
-	failure := ""
 	if service := j.serviceName(e.Origin.Source, e.Destinations.Service); service != "" {
 		// The Service may send a connection to any of its backends.
-		quantifier = model.QuantifyAll
-		targets, failure = j.translate(service, destinations, ports)
-	} else {
-		for _, i := range destinations {
-			targets = append(targets, target{j.endpoints[i].Key, ports})
-		}
+		o.inner = model.QuantifyAll
+		o.targets, o.failure = j.translate(service, destinations, ports)
+		return o
 	}
-	var seen evidence
-	value, evaluated := j.quantify(e.SourceQuantifier, quantifier, sources, targets, &seen)
-	if !evaluated {
-		return unmatched(e), nil
+	for _, i := range destinations {
+		o.targets = append(o.targets, target{j.endpoints[i].Key, ports})
 	}
-	if value == yes && failure == "" {
+	return o
+}
+
+// visit applies the source quantifier, outside the destination quantifier, to
+// one more source with these paths. One without a computed pair is skipped.
+func (o *openRequired) visit(paths []model.Path) {
+	if o.settled() {
+		return
+	}
+	if value, ok := toward(paths, o.inner, o.targets, &o.seen); ok {
+		o.value, o.evaluated = combine(o.rule.SourceQuantifier, o.value, value), true
+	}
+	if o.settled() {
+		o.seen = evidence{}
+	}
+}
+
+// settled reports whether o is satisfied whatever the sources to come say, so
+// it needs no evidence.
+func (o *openRequired) settled() bool {
+	return o.evaluated && o.value == yes && o.failure == "" && o.rule.SourceQuantifier != model.QuantifyAll
+}
+
+// close returns the finding, nil when the expectation is satisfied, and the
+// problem of its first untranslatable Service port.
+func (o *openRequired) close() (*model.Finding, *sourced) {
+	switch {
+	case o.unmatched != nil:
+		return o.unmatched, nil
+	case !o.evaluated:
+		return unmatched(o.rule), nil
+	case o.value == yes && o.failure == "":
 		return nil, nil
 	}
+	e, seen := o.rule, o.seen
 	status := model.Unverifiable
 	var problem *sourced
-	if failure != "" {
+	if o.failure != "" {
 		seen.reasons = union(seen.reasons, []model.ReasonCode{model.ReasonServicePortUnresolved})
-		origin := e.Origin
-		problem = &sourced{model.Problem{
-			Reason: model.ReasonServicePortUnresolved, Subject: e.ID, Message: failure, Origin: &origin,
-		}, origin.Source}
-	} else if value == no {
+		problem = unresolvedPort(e, o.failure)
+	} else if o.value == no {
 		status = model.Violated
 	}
 	slices.SortFunc(seen.paths, comparePathKey)
@@ -174,6 +297,15 @@ func (j *judge) judge(e model.Expectation) (*model.Finding, *sourced) {
 		Kind: model.FindingRequired, Rule: e.ID, Subject: e.ID, Status: status, New: true, Mode: model.ModeWarn,
 		Paths: slices.Compact(seen.paths), Reasons: slices.Clone(seen.reasons), Origin: e.Origin,
 	}, problem
+}
+
+// unresolvedPort is the problem of a Service port of e that cannot be
+// translated.
+func unresolvedPort(e model.Expectation, failure string) *sourced {
+	origin := e.Origin
+	return &sourced{model.Problem{
+		Reason: model.ReasonServicePortUnresolved, Subject: e.ID, Message: failure, Origin: &origin,
+	}, origin.Source}
 }
 
 // unmatched is the finding of an expectation with nothing to evaluate.
@@ -380,32 +512,25 @@ func identity(q model.Quantifier) tri {
 	return no
 }
 
-// quantify applies the source quantifier outside the destination quantifier
-// over the computed pairs, skipping a source without any. It reports false
-// when no pair is computed.
-func (j *judge) quantify(outer, inner model.Quantifier, sources []int, targets []target, seen *evidence) (
-	tri, bool,
-) {
-	out, evaluated := identity(outer), false
-	for _, i := range sources {
-		value, ok := j.toward(j.endpoints[i].Key, inner, targets, seen)
-		if ok {
-			out, evaluated = combine(outer, out, value), true
-		}
+// pathsTo returns the paths to destination among those of one source, which
+// are in path order; empty when the pair is not computed. O(log paths + paths
+// of the pair).
+func pathsTo(paths []model.Path, destination model.EndpointKey) []model.Path {
+	first := sort.Search(len(paths), func(i int) bool { return paths[i].Key.Destination >= destination })
+	end := first
+	for end < len(paths) && paths[end].Key.Destination == destination {
+		end++
 	}
-	return out, evaluated
+	return paths[first:end]
 }
 
 // toward applies q to t(source, d) over the targets d that form a computed
-// pair with source, and reports false when none does.
-func (j *judge) toward(source model.EndpointKey, q model.Quantifier, targets []target, seen *evidence) (
-	tri, bool,
-) {
+// pair with the source of paths, and reports false when none does.
+func toward(paths []model.Path, q model.Quantifier, targets []target, seen *evidence) (tri, bool) {
 	out, evaluated := identity(q), false
 	for _, d := range targets {
-		paths, computed := j.paths[pairKey{source, d.key}]
-		if computed {
-			out, evaluated = combine(q, out, between(paths, d.ports, seen)), true
+		if pair := pathsTo(paths, d.key); len(pair) > 0 {
+			out, evaluated = combine(q, out, between(pair, d.ports, seen)), true
 		}
 	}
 	return out, evaluated
