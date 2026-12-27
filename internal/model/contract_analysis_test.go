@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/testutil"
 )
 
-func checkAnalysis(t *testing.T, a, want model.Analysis, valid bool) {
+func checkAnalysis(t *testing.T, a, want testutil.Listed, valid bool) {
 	t.Helper()
 	first := a.Validate()
 	if valid && first != nil {
@@ -44,9 +45,9 @@ func workload(key model.EndpointKey, classes ...model.PlacementClass) model.Endp
 }
 
 // pairAnalysis holds one path from a to b.
-func pairAnalysis(a, b []model.PlacementClass, path model.Path) model.Analysis {
+func pairAnalysis(a, b []model.PlacementClass, path model.Path) testutil.Listed {
 	path.Key = model.PathKey{Source: "a", Destination: "b", Ports: model.PortRange{Protocol: model.ProtocolTCP, From: 80, To: 80}}
-	return model.Analysis{
+	return testutil.Listed{
 		Kind: model.AnalysisBaseline, Status: model.AnalysisDone,
 		Inputs:     []model.SnapshotRef{},
 		Endpoints:  []model.Endpoint{workload("a", slices.Clone(a)...), workload("b", slices.Clone(b)...)},
@@ -72,7 +73,7 @@ func runPaths(t *testing.T, a, b []model.PlacementClass, sameNode bool, reasons 
 	t.Helper()
 	for _, c := range cases {
 		t.Run(string(c.verdict)+" "+c.outcomes, func(t *testing.T) {
-			build := func() model.Analysis {
+			build := func() testutil.Listed {
 				return pairAnalysis(a, b, model.Path{
 					Verdict: c.verdict, Outcomes: c.outcomes, SameNode: sameNode, Reasons: slices.Clone(reasons),
 				})
@@ -228,19 +229,19 @@ func TestAnalysisValidateGateReasons(t *testing.T) {
 }
 
 func TestAnalysisValidatePathEnds(t *testing.T) {
-	base := func() model.Analysis {
+	base := func() testutil.Listed {
 		return pairAnalysis(twoSubnets(), twoSubnets(), model.Path{Verdict: model.Allow})
 	}
 	checkAnalysis(t, base(), base(), true)
 	tests := []struct {
 		name   string
-		change func(a *model.Analysis)
+		change func(a *testutil.Listed)
 	}{
-		{"missing source", func(a *model.Analysis) { a.Paths[0].Key.Source = "0" }},
-		{"missing destination", func(a *model.Analysis) { a.Paths[0].Key.Destination = "c" }},
-		{"no endpoints", func(a *model.Analysis) { a.Endpoints = []model.Endpoint{} }},
-		{"source without classes", func(a *model.Analysis) { a.Endpoints[0].Classes = []model.PlacementClass{} }},
-		{"destination without classes", func(a *model.Analysis) { a.Endpoints[1].Classes = nil }},
+		{"missing source", func(a *testutil.Listed) { a.Paths[0].Key.Source = "0" }},
+		{"missing destination", func(a *testutil.Listed) { a.Paths[0].Key.Destination = "c" }},
+		{"no endpoints", func(a *testutil.Listed) { a.Endpoints = []model.Endpoint{} }},
+		{"source without classes", func(a *testutil.Listed) { a.Endpoints[0].Classes = []model.PlacementClass{} }},
+		{"destination without classes", func(a *testutil.Listed) { a.Endpoints[1].Classes = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -263,7 +264,7 @@ const (
 // orderedAnalysis is a fresh analysis whose every list is in the canonical
 // order of the package comment. Where a list has several sort keys, each
 // neighbor differs in an earlier key while its later keys run the other way.
-func orderedAnalysis() model.Analysis {
+func orderedAnalysis() testutil.Listed {
 	const (
 		database model.EndpointKey = "aws:database/orders-db"
 		api      model.EndpointKey = "k8s:apps/Deployment/payments/api"
@@ -355,7 +356,7 @@ func orderedAnalysis() model.Analysis {
 		problem(second, "s", origin("b/b", "b", 1, "", ""), ""),
 	}
 
-	return model.Analysis{
+	return testutil.Listed{
 		Kind: model.AnalysisPullRequest, Status: model.AnalysisPartial,
 		Inputs: []model.SnapshotRef{
 			{Key: model.ReadKey{Source: "aws/prod", PullRequest: 9}, Digest: sha("a")},
@@ -418,21 +419,21 @@ func orderedAnalysis() model.Analysis {
 
 type analysisChange struct {
 	name   string
-	change func(a *model.Analysis)
+	change func(a *testutil.Listed)
 }
 
 // unordered returns, for the list get picks, a change for each swap of two
 // neighbors and one for a repeated entry.
-func unordered[T any](name string, get func(a *model.Analysis) *[]T) []analysisChange {
+func unordered[T any](name string, get func(a *testutil.Listed) *[]T) []analysisChange {
 	sample := orderedAnalysis()
 	var out []analysisChange
 	for i := range len(*get(&sample)) - 1 {
-		out = append(out, analysisChange{name + " swapped at " + string(rune('a'+i)), func(a *model.Analysis) {
+		out = append(out, analysisChange{name + " swapped at " + string(rune('a'+i)), func(a *testutil.Listed) {
 			s := *get(a)
 			s[i], s[i+1] = s[i+1], s[i]
 		}})
 	}
-	return append(out, analysisChange{name + " repeated", func(a *model.Analysis) {
+	return append(out, analysisChange{name + " repeated", func(a *testutil.Listed) {
 		s := get(a)
 		*s = slices.Insert(*s, 1, (*s)[0])
 	}})
@@ -462,7 +463,7 @@ func TestAnalysisValidateIdenticalProblems(t *testing.T) {
 	var tests []analysisChange
 	// A problem without an origin, one with an origin and the last one.
 	for _, i := range []int{0, 4, 10} {
-		tests = append(tests, analysisChange{"repeated " + strconv.Itoa(i), func(a *model.Analysis) {
+		tests = append(tests, analysisChange{"repeated " + strconv.Itoa(i), func(a *testutil.Listed) {
 			p := a.Problems[i]
 			if p.Origin != nil {
 				// An equal origin behind another pointer is still identical.
@@ -476,8 +477,8 @@ func TestAnalysisValidateIdenticalProblems(t *testing.T) {
 }
 
 func TestAnalysisValidateFailed(t *testing.T) {
-	failed := func() model.Analysis {
-		return model.Analysis{
+	failed := func() testutil.Listed {
+		return testutil.Listed{
 			Kind: model.AnalysisBaseline, Status: model.AnalysisFailed,
 			Inputs: []model.SnapshotRef{}, Endpoints: []model.Endpoint{}, Paths: []model.Path{},
 			Problems:   []model.Problem{{Reason: model.ReasonAnalysisTimeout, Subject: "prod"}},
@@ -488,7 +489,7 @@ func TestAnalysisValidateFailed(t *testing.T) {
 }
 
 func TestAnalysisValidateListOrder(t *testing.T) {
-	type A = model.Analysis
+	type A = testutil.Listed
 	tests := slices.Concat(
 		unordered("inputs", func(a *A) *[]model.SnapshotRef { return &a.Inputs }),
 		unordered("endpoints", func(a *A) *[]model.Endpoint { return &a.Endpoints }),
@@ -505,12 +506,12 @@ func TestAnalysisValidateListOrder(t *testing.T) {
 
 func TestAnalysisValidateProblemOrder(t *testing.T) {
 	// Identical neighbors are valid, so problems are only swapped.
-	tests := unordered("problems", func(a *model.Analysis) *[]model.Problem { return &a.Problems })
+	tests := unordered("problems", func(a *testutil.Listed) *[]model.Problem { return &a.Problems })
 	runAnalyses(t, false, tests[:len(tests)-1])
 }
 
 func TestAnalysisValidateEndpointOrder(t *testing.T) {
-	type A = model.Analysis
+	type A = testutil.Listed
 	tests := slices.Concat(
 		unordered("classes by node group and subnet", func(a *A) *[]model.PlacementClass { return &a.Endpoints[databaseEnd].Classes }),
 		unordered("classes by addresses and name", func(a *A) *[]model.PlacementClass { return &a.Endpoints[internetEnd].Classes }),
@@ -543,7 +544,7 @@ func TestAnalysisValidateChangeOrder(t *testing.T) {
 	var tests []analysisChange
 	for _, l := range changePairLists {
 		// The second change shows that every one is checked.
-		pairs := func(a *model.Analysis) *[]model.ClassPair { return l.get(&a.Changes[1]) }
+		pairs := func(a *testutil.Listed) *[]model.ClassPair { return l.get(&a.Changes[1]) }
 		tests = append(tests, unordered(l.name, pairs)...)
 	}
 	runAnalyses(t, false, tests)
@@ -573,15 +574,15 @@ func TestAnalysisValidateChangeClassListOrder(t *testing.T) {
 	var valid, broken []analysisChange
 	for _, l := range changePairLists {
 		// single cuts the list to its first pair, in the second change.
-		single := func(a *model.Analysis) *model.ClassPair {
+		single := func(a *testutil.Listed) *model.ClassPair {
 			s := l.get(&a.Changes[1])
 			*s = (*s)[:1]
 			return &(*s)[0]
 		}
-		valid = append(valid, analysisChange{l.name + " with one pair", func(a *model.Analysis) { single(a) }})
+		valid = append(valid, analysisChange{l.name + " with one pair", func(a *testutil.Listed) { single(a) }})
 		for _, end := range ends {
 			for _, f := range faults {
-				broken = append(broken, analysisChange{l.name + " " + end.name + " " + f.name, func(a *model.Analysis) {
+				broken = append(broken, analysisChange{l.name + " " + end.name + " " + f.name, func(a *testutil.Listed) {
 					f.change(end.get(single(a)))
 				}})
 			}
@@ -593,8 +594,8 @@ func TestAnalysisValidateChangeClassListOrder(t *testing.T) {
 
 // The endpoint has a single class, so no class order can be broken.
 func TestAnalysisValidateAddressTie(t *testing.T) {
-	only := func(addresses ...string) func(a *model.Analysis) {
-		return func(a *model.Analysis) {
+	only := func(addresses ...string) func(a *testutil.Listed) {
+		return func(a *testutil.Listed) {
 			a.Endpoints[internetEnd].Classes = []model.PlacementClass{place("a", "", "", addresses...)}
 		}
 	}
@@ -608,42 +609,42 @@ func TestAnalysisValidateAddressTie(t *testing.T) {
 // Entries that differ outside their sort keys are still tied.
 func TestAnalysisValidateTies(t *testing.T) {
 	runAnalyses(t, false, []analysisChange{
-		{"inputs with one key", func(a *model.Analysis) {
+		{"inputs with one key", func(a *testutil.Listed) {
 			r := a.Inputs[0]
 			r.Digest = sha("z")
 			a.Inputs = slices.Insert(a.Inputs, 1, r)
 		}},
-		{"endpoints with one key", func(a *model.Analysis) {
+		{"endpoints with one key", func(a *testutil.Listed) {
 			e := a.Endpoints[internetEnd]
 			e.Name = "other"
 			a.Endpoints = slices.Insert(a.Endpoints, internetEnd+1, e)
 		}},
-		{"paths that differ in the range end", func(a *model.Analysis) {
+		{"paths that differ in the range end", func(a *testutil.Listed) {
 			p := a.Paths[0]
 			p.Key.Ports.To = 600
 			a.Paths = slices.Insert(a.Paths, 1, p)
 		}},
-		{"changes that differ in the range end", func(a *model.Analysis) {
+		{"changes that differ in the range end", func(a *testutil.Listed) {
 			c := a.Changes[0]
 			c.Key.Ports.To = 600
 			a.Changes = slices.Insert(a.Changes, 1, c)
 		}},
-		{"finding paths that differ in the range end", func(a *model.Analysis) {
+		{"finding paths that differ in the range end", func(a *testutil.Listed) {
 			k := a.Findings[0].Paths[0]
 			k.Ports.To = 600
 			a.Findings[0].Paths = slices.Insert(a.Findings[0].Paths, 1, k)
 		}},
-		{"findings that differ in status", func(a *model.Analysis) {
+		{"findings that differ in status", func(a *testutil.Listed) {
 			f := a.Findings[2]
 			f.Status = model.Unverifiable
 			a.Findings = slices.Insert(a.Findings, 3, f)
 		}},
-		{"services with one name", func(a *model.Analysis) {
+		{"services with one name", func(a *testutil.Listed) {
 			s := a.Endpoints[apiEnd].Services[0]
 			s.Mappings = []model.PortMapping{{Protocol: model.ProtocolTCP, Port: 1}}
 			a.Endpoints[apiEnd].Services = slices.Insert(a.Endpoints[apiEnd].Services, 1, s)
 		}},
-		{"mappings of one port", func(a *model.Analysis) {
+		{"mappings of one port", func(a *testutil.Listed) {
 			m := a.Endpoints[apiEnd].Services[0].Mappings[0]
 			m.TargetPort = 9000
 			a.Endpoints[apiEnd].Services[0].Mappings = slices.Insert(a.Endpoints[apiEnd].Services[0].Mappings, 1, m)
