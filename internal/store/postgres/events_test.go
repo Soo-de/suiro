@@ -442,7 +442,7 @@ func TestEventUpgradeFromVersionFour(t *testing.T) {
 		VALUES ('shop/a', 0, 'rev-1', 'digest-1', 1, '2030-01-01Z', '2030-01-02Z', '2030-01-03Z')`)
 	rows := func() []string {
 		return testPGStrings(t, conn, `SELECT r::text FROM reads r
-			UNION ALL SELECT b::text FROM read_bodies b ORDER BY 1`)
+			UNION ALL SELECT (b.digest, b.body)::text FROM read_bodies b ORDER BY 1`)
 	}
 	wantRows := rows()
 	if n := testPGCount(t, conn, "analysis_records"); n != 1 {
@@ -450,8 +450,8 @@ func TestEventUpgradeFromVersionFour(t *testing.T) {
 	}
 
 	s := testPGOpenClock(t, url, time.Now)
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5"}) {
-		t.Errorf("versions = %v, want [1 2 3 4 5]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5", "6"}) {
+		t.Errorf("versions = %v, want [1 2 3 4 5 6]", got)
 	}
 	for _, table := range testEventTables() {
 		if n := testPGCount(t, conn, table); n != 0 {

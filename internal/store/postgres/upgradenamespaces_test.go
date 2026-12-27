@@ -64,8 +64,8 @@ func TestUpgradeFromVersionTwo(t *testing.T) {
 			('shop/a', 0, 'rev-2', 'digest-2', 1, '2030-02-01Z', '2030-02-02Z', '2030-02-03Z')`)
 
 	s := testPGOpenClock(t, url, time.Now)
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5"}) {
-		t.Errorf("versions = %v, want [1 2 3 4 5]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5", "6"}) {
+		t.Errorf("versions = %v, want [1 2 3 4 5 6]", got)
 	}
 	var analyses, packets, reads, bodies int
 	err := conn.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM analyses),

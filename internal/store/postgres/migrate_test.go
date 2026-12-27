@@ -117,7 +117,7 @@ func testPGApplied(t *testing.T, conn *pgx.Conn) []string {
 
 func testPGVersions(t *testing.T, conn *pgx.Conn) []string {
 	t.Helper()
-	return testPGStrings(t, conn, `SELECT version::text FROM schema_migrations ORDER BY version`)
+	return testPGStrings(t, conn, `SELECT version::text FROM schema_migrations ORDER BY schema_migrations.version`)
 }
 
 func testPGOpenSet(t *testing.T, url string, set fs.FS) *Store {
@@ -173,13 +173,14 @@ func TestLoadMigrationsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(got) != 5 || got[0].version != 1 || got[0].name != "0001_initial.sql" || got[0].sql == "" ||
+	if len(got) != 6 || got[0].version != 1 || got[0].name != "0001_initial.sql" || got[0].sql == "" ||
 		got[1].version != 2 || got[1].name != "0002_path_sets.sql" || got[1].sql == "" ||
 		got[2].version != 3 || got[2].name != "0003_used_namespaces.sql" || got[2].sql == "" ||
 		got[3].version != 4 || got[3].name != "0004_analysis_list.sql" || got[3].sql == "" ||
-		got[4].version != 5 || got[4].name != "0005_events.sql" || got[4].sql == "" {
+		got[4].version != 5 || got[4].name != "0005_events.sql" || got[4].sql == "" ||
+		got[5].version != 6 || got[5].name != "0006_retention.sql" || got[5].sql == "" {
 		t.Errorf("migrations = %d, want 0001_initial.sql, 0002_path_sets.sql, 0003_used_namespaces.sql, "+
-			"0004_analysis_list.sql and 0005_events.sql", len(got))
+			"0004_analysis_list.sql, 0005_events.sql and 0006_retention.sql", len(got))
 	}
 }
 
@@ -243,13 +244,13 @@ func TestOpenBadSetChangesNothing(t *testing.T) {
 func TestMigrateEmptySchema(t *testing.T) {
 	_, url := testOpen(t)
 	conn := pgtest.Conn(t, url)
-	want := []string{"analyses", "analysis_path_sets", "analysis_records", "event_path_sets", "events",
-		"read_bodies", "reads", "schema_migrations"}
+	want := []string{"analyses", "analysis_inputs", "analysis_path_sets", "analysis_records", "event_path_sets",
+		"events", "read_bodies", "reads", "schema_migrations"}
 	if got := testPGTables(t, conn); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5"}) {
-		t.Errorf("versions = %v, want [1 2 3 4 5]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5", "6"}) {
+		t.Errorf("versions = %v, want [1 2 3 4 5 6]", got)
 	}
 }
 
@@ -307,7 +308,7 @@ func TestMigrateConcurrentOpens(t *testing.T) {
 		set  fs.FS
 		want []string
 	}{
-		"the build's set": {migrations.FS, []string{"1", "2", "3", "4", "5"}},
+		"the build's set": {migrations.FS, []string{"1", "2", "3", "4", "5", "6"}},
 		"a slow set":      {slow, []string{"1", "2"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -391,11 +392,11 @@ func TestOpenNewerSchema(t *testing.T) {
 	if !errors.Is(err, ErrSchemaTooNew) {
 		t.Errorf("error = %v, want ErrSchemaTooNew", err)
 	}
-	if !strings.Contains(err.Error(), "58") || !strings.Contains(err.Error(), "5") {
-		t.Errorf("error %q does not name versions 58 and 5", err)
+	if !strings.Contains(err.Error(), "58") || !strings.Contains(err.Error(), "6") {
+		t.Errorf("error %q does not name versions 58 and 6", err)
 	}
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5", "58"}) {
-		t.Errorf("versions = %v, want [1 2 3 4 5 58]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5", "6", "58"}) {
+		t.Errorf("versions = %v, want [1 2 3 4 5 6 58]", got)
 	}
 }
 

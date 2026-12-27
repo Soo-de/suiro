@@ -120,8 +120,7 @@ func (s *Store) SaveSourceStates(ctx context.Context, environment string, states
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockSaveAnalysis); err != nil {
 			return err
 		}
-		at := s.clock().UTC().Truncate(time.Microsecond)
-		_, err := tx.Exec(ctx, insertSourceEvents, at, []byte(environment), sources, values, causes)
+		_, err := tx.Exec(ctx, insertSourceEvents, s.now(), []byte(environment), sources, values, causes)
 		return err
 	})
 	if err != nil {
