@@ -186,18 +186,18 @@ func TestUpgradeFromVersionThree(t *testing.T) {
 	columns := func() []string {
 		return testPGStrings(t, conn, `SELECT table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable
 			FROM information_schema.columns
-			WHERE table_schema = current_schema() AND table_name IN ('analyses', 'reads', 'read_bodies')
+			WHERE table_schema = current_schema() AND table_name IN ('analyses', 'reads', 'read_bodies') AND column_name <> 'last_used_at'
 			ORDER BY table_name, ordinal_position`)
 	}
 	rows := func() []string {
 		return testPGStrings(t, conn, `SELECT r::text FROM reads r
-			UNION ALL SELECT b::text FROM read_bodies b ORDER BY 1`)
+			UNION ALL SELECT (b.digest, b.body)::text FROM read_bodies b ORDER BY 1`)
 	}
 	wantColumns, wantRows := columns(), rows()
 
 	s := testPGOpenClock(t, url, time.Now)
-	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5"}) {
-		t.Errorf("versions = %v, want [1 2 3 4 5]", got)
+	if got := testPGVersions(t, conn); !slices.Equal(got, []string{"1", "2", "3", "4", "5", "6"}) {
+		t.Errorf("versions = %v, want [1 2 3 4 5 6]", got)
 	}
 	for _, table := range []string{"analyses", "analysis_path_sets", "analysis_records"} {
 		if n := testPGCount(t, conn, table); n != 0 {

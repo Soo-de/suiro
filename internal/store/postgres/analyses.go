@@ -73,7 +73,7 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 		return 0, err
 	}
 	// Read under the lock, so CreatedAt follows ID order.
-	created := s.clock().UTC().Truncate(time.Microsecond)
+	created := s.now()
 
 	var repoURL, number any
 	if pr := a.PullRequest; pr != nil {
@@ -97,6 +97,9 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 	if err != nil {
 		return 0, err
 	}
+	if err := insertInputs(ctx, tx, id, a.Inputs); err != nil {
+		return 0, err
+	}
 	var previous any
 	if t := a.Transition; t != nil && t.From != 0 {
 		previous = int64(t.From)
@@ -112,6 +115,18 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 		return 0, err
 	}
 	return id, insertEvents(ctx, tx, id, created, a)
+}
+
+// insertInputs writes the reads analysis id rests on, whose bodies are kept as
+// long as the analysis is.
+func insertInputs(ctx context.Context, tx pgx.Tx, id int64, inputs []model.SnapshotRef) error {
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"analysis_inputs"},
+		[]string{"analysis_id", "source", "pull_request", "digest"},
+		pgx.CopyFromSlice(len(inputs), func(i int) ([]any, error) {
+			in := inputs[i]
+			return []any{id, []byte(in.Key.Source), int64(in.Key.PullRequest), []byte(in.Digest)}, nil
+		}))
+	return err
 }
 
 // selectAnalysis reads one analysis without its paths and changes.
