@@ -101,6 +101,7 @@
 // newer one fail reports it once the limit passes.
 //
 // A Before made with another model.SchemaVersion or model.AlgorithmVersion,
+// whose paths and changes cannot be read or break an invariant,
 // or, for a pull request, resting on another aws read than the Bundle's, is
 // analyzed again with this build and the Bundle's aws read before anything
 // is compared with it; when that fails, the Bundle carries

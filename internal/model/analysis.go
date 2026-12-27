@@ -91,7 +91,8 @@ type Bundle struct {
 	// for a baseline the previous one; nil on first install, when there are no
 	// changes and every finding that is not satisfied is New. Before is never
 	// compared when it was made with another SchemaVersion or
-	// AlgorithmVersion or, for a pull request, rests on another aws read than
+	// AlgorithmVersion, when its rows cannot be read or break an invariant
+	// or, for a pull request, when it rests on another aws read than
 	// Snapshots holds: inputs first analyzes that baseline again, with this
 	// build and the Bundle's aws read, and when it cannot it raises
 	// ReasonBeforeOutdated, on which core gives no changes and marks New,
