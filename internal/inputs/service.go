@@ -55,8 +55,8 @@ type Service struct {
 	clock        Clock
 
 	running atomic.Bool
-	// slot holds one token while an Analyze call runs; the whole Service
-	// analyzes one Bundle at a time.
+	// slot holds one token per baseline run that may load and analyze (see
+	// takeSlot); the whole Service runs one at a time.
 	slot chan struct{}
 	wake chan struct{} // cap 1; tells the supervisor that pending changed
 
@@ -193,7 +193,7 @@ func (s *Service) supervise(ctx context.Context, wg *sync.WaitGroup) {
 				continue
 			}
 			wctx, cancel := context.WithCancel(ctx)
-			w := &worker{env: env, sig: make(chan struct{}, 1), cancel: cancel, done: make(chan struct{})}
+			w := &worker{env: env, sig: make(chan struct{}, 1), cancel: cancel, done: make(chan struct{}), stopping: ctx.Err}
 			prior := retired[env]
 			delete(retired, env)
 			workers[env] = w

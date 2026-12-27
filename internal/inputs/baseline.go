@@ -17,17 +17,21 @@ import (
 // the baseline in force does not already have its fingerprint, analyzes and
 // saves it. It reports whether a store read failed and the run should be
 // tried again after QuietPeriod. It saves nothing once ctx is done.
+//
+// It holds a slot from before the first store call until it returns, so a
+// waiting environment holds no loaded data.
 func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	env := w.env
-	view, err := s.reads.View(env)
-	if err != nil {
-		if !errors.Is(err, ErrUnknownEnvironment) {
-			s.log.Warn("reading the environment failed", "environment", env, "err", err)
-		}
+	if _, ok := s.baselineView(env); !ok {
 		return false
 	}
-	if len(view.Sources) == 0 {
-		s.log.Info("environment has no sources; no baseline", "environment", env)
+	if !s.takeSlot(ctx, w.stopping) {
+		return false
+	}
+	defer func() { <-s.slot }()
+	// Read again: the reads may have changed during the wait.
+	view, ok := s.baselineView(env)
+	if !ok {
 		return false
 	}
 	latest, found, unreadable, err := s.latestBaseline(ctx, env)
@@ -78,6 +82,23 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	}
 	s.log.Info("baseline saved", "environment", env, "analysis", id, "status", a.Status, "base", a.Base)
 	return false
+}
+
+// baselineView returns what Reads holds of env; ok is false, and logged, when
+// there is nothing to build a baseline from.
+func (s *Service) baselineView(env string) (view View, ok bool) {
+	view, err := s.reads.View(env)
+	if err != nil {
+		if !errors.Is(err, ErrUnknownEnvironment) {
+			s.log.Warn("reading the environment failed", "environment", env, "err", err)
+		}
+		return View{}, false
+	}
+	if len(view.Sources) == 0 {
+		s.log.Info("environment has no sources; no baseline", "environment", env)
+		return View{}, false
+	}
+	return view, true
 }
 
 // beforeSide chooses what a run is compared with, given latest, the baseline in
