@@ -160,7 +160,9 @@ const (
 	// SourceConnecting means the source is registered and has no complete
 	// read yet.
 	SourceConnecting SourceState = "connecting"
-	// SourceConnected means the last read attempt completed.
+	// SourceConnected means the last read attempt completed, or git-collector
+	// holds a complete read of the source and fewer than 3 reads in a row have
+	// failed since.
 	SourceConnected SourceState = "connected"
 	// SourceAccessError means the collector's identity cannot read the
 	// source. Earlier complete reads stay published.
