@@ -18,6 +18,8 @@
 // When they could not be compared, that event holds neither, and its list of
 // added endpoints is NULL rather than empty. The record names the baseline that
 // was in force, so earlier verdicts can be walked back to without the maps.
+// SaveSourceStates adds an event for every source whose state changed, comparing
+// with its last event, so it keeps no table of current states.
 //
 // A read is one row, and its objects and problems are one body kept once per
 // digest.

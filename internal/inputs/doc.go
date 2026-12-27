@@ -70,6 +70,12 @@
 // nothing. What cannot be compared is recorded as incomparable, never as
 // unchanged.
 //
+// Each run also gives the store the state of every source of its environment
+// (store.AnalysisStore.SaveSourceStates) before it waits for its turn, since a
+// state can change without any analysis changing. A source connecting again
+// while a read is held counts as not known, so that a collector restart is no
+// change.
+//
 // An analysis that fails is stored as a failed record, which is never the
 // baseline in force and never causes a skip. It holds the Bundle's header
 // fields, its Inputs and its profile, the analyzer's limits, empty endpoint,

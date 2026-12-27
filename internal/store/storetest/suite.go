@@ -367,6 +367,8 @@ func testCanceled(t *testing.T, open opener) {
 		wantCanceled(t, "PathSet", err)
 		_, err = s.Analyses(ctx, store.AnalysisFilter{}, 0, 0)
 		wantCanceled(t, "Analyses", err)
+		wantCanceled(t, "SaveSourceStates", s.SaveSourceStates(ctx, "lab", sourceStates()))
+		wantCanceled(t, "SaveSourceStates of none", s.SaveSourceStates(ctx, "lab", nil))
 	})
 	t.Run("a canceled save stores nothing", func(t *testing.T) {
 		s := open(t)
@@ -377,9 +379,20 @@ func testCanceled(t *testing.T, open opener) {
 	})
 }
 
-// A Transition is for the events: saving it succeeds and no read gives it back.
+func sourceStates() []store.SourceStatus {
+	return []store.SourceStatus{{Source: "shop/a", State: model.SourceConnected,
+		Cause: model.Cause{Kind: model.CauseCollector, Subject: "shop/a"}}}
+}
+
+// Source states and a Transition are for the events: saving them succeeds and
+// no read gives the Transition back.
 func testEventsAreNotRead(t *testing.T, open opener) {
 	s := open(t)
+	for _, states := range [][]store.SourceStatus{sourceStates(), sourceStates(), nil} {
+		if err := s.SaveSourceStates(t.Context(), "lab", states); err != nil {
+			t.Errorf("SaveSourceStates: %v", err)
+		}
+	}
 	a := Lab()
 	a.Transition = &model.Transition{Incomparable: true, Causes: []model.Cause{{Kind: model.CauseUnknown}}}
 	id := save(t, s, a)

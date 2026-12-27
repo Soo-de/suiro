@@ -21,6 +21,7 @@ import (
 	"github.com/Soo-de/suiro/internal/core"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/pathset"
+	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/postgres/pgtest"
 	"github.com/Soo-de/suiro/internal/store/storetest"
 	"github.com/Soo-de/suiro/internal/testutil"
@@ -313,6 +314,20 @@ func TestEventPathsOnlyWhenStated(t *testing.T) {
 				t.Errorf("causes %s, want []", e.Causes)
 			}
 		})
+	}
+}
+
+func TestEventSourceHasNoAdded(t *testing.T) {
+	s, url := testOpen(t)
+	conn := pgtest.Conn(t, url)
+	states := []store.SourceStatus{{Source: "shop/a", State: model.SourceState("connected"),
+		Cause: model.Cause{Kind: model.CauseCollector, Subject: "shop/a"}}}
+	if err := s.SaveSourceStates(t.Context(), "lab", states); err != nil {
+		t.Fatalf("SaveSourceStates: %v", err)
+	}
+	events := testEventRows(t, conn, "")
+	if len(events) != 1 || events[0].Added != nil {
+		t.Errorf("events = %+v, want one source event with a NULL added", events)
 	}
 }
 
