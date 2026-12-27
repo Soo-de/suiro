@@ -49,66 +49,122 @@ func unmatchedAt(e model.Expectation, locator string) model.Finding {
 	return f
 }
 
-// judgeForbidden returns the findings of a forbidden rule over the after
-// paths, and the problem of its first untranslatable Service port. Its cost
-// is that of forbidden over the after paths; with a compared Before it adds
-// that of markForbidden.
-func (j *judge) judgeForbidden(e model.Expectation) ([]model.Finding, *sourced) {
-	out, targets, problem := j.forbidden(e)
-	if j.before != nil {
-		j.before.markForbidden(e, out, targets)
-	}
-	return out, problem
+// openForbidden is a forbidden rule being judged over one side.
+type openForbidden struct {
+	rule model.Expectation
+	// sources and targets are sorted by key, and both empty when either end of
+	// the rule picks nothing.
+	sources []model.EndpointKey
+	targets []target
+	// problem is that of the first untranslatable Service port.
+	problem *sourced
+	// found are the findings so far: the unmatched forms, then the paths.
+	found []model.Finding
+	// computed says that a computed pair of the rule was met.
+	computed bool
+	// before is the rule opened over the before side, nil when none is
+	// compared. Its paths are only met, so it finds only what is unmatched.
+	before *openForbidden
 }
 
-// forbidden judges e over j's paths: the findings (all New), the targets
-// they were judged on and the problem of the first untranslatable port. Its
-// cost is O(forms × endpoints) plus O(sources × destinations × paths of a
-// pair × port ranges of the rule).
-func (j *judge) forbidden(e model.Expectation) ([]model.Finding, []target, *sourced) {
+// openForbidden resolves e over j's endpoints. Cost O(forms × endpoints).
+func (j *judge) openForbidden(e model.Expectation) *openForbidden {
+	o := &openForbidden{rule: e}
 	sources, badSources := j.pick(e.Origin.Source, e.Sources, false)
 	destinations, badDestinations := j.pick(e.Origin.Source, e.Destinations, true)
-	var out []model.Finding
 	for _, locator := range slices.Concat(badSources, badDestinations) {
-		out = append(out, unmatchedAt(e, locator))
+		o.found = append(o.found, unmatchedAt(e, locator))
 	}
 	if len(sources) == 0 || len(destinations) == 0 {
 		// A side with no form has no form finding to report it, so the rule
 		// is reported once as a whole and never read as satisfied.
 		if (len(sources) == 0 && len(badSources) == 0) || (len(destinations) == 0 && len(badDestinations) == 0) {
-			out = append(out, unmatchedAt(e, ""))
+			o.found = append(o.found, unmatchedAt(e, ""))
 		}
-		return out, nil, nil
+		return o
 	}
+	o.sources = j.keys(sources)
 	// The Service form picks only as the one form of the destinations, so
 	// when it is set and picked, every destination is one of its backends.
 	viaService := e.Destinations.Service != "" && !slices.Contains(badDestinations, "destinations.service")
 	targets, failure := j.forbiddenTargets(e, destinations, viaService)
-	var problem *sourced
+	o.targets = targets
 	if failure != "" {
-		origin := e.Origin
-		problem = &sourced{model.Problem{
-			Reason: model.ReasonServicePortUnresolved, Subject: e.ID, Message: failure, Origin: &origin,
-		}, origin.Source}
+		o.problem = unresolvedPort(e, failure)
 		f := unmatchedAt(e, "destinations.service")
 		f.Reasons = []model.ReasonCode{model.ReasonServicePortUnresolved}
-		out = append(out, f)
+		o.found = append(o.found, f)
 	}
-	computed := false
-	for _, i := range sources {
-		for _, d := range targets {
-			paths, ok := j.paths[pairKey{j.endpoints[i].Key, d.key}]
-			if !ok {
-				continue
-			}
-			computed = true
-			out = appendPathFindings(out, e, paths, d.ports)
+	return o
+}
+
+// visit adds the findings on the paths of one source the rule picks, New
+// included.
+func (o *openForbidden) visit(rows sourceRows) {
+	for _, d := range o.targets {
+		paths := pathsTo(rows.after, d.key)
+		if len(paths) == 0 {
+			continue
+		}
+		o.computed = true
+		first := len(o.found)
+		o.found = appendPathFindings(o.found, o.rule, paths, d.ports)
+		if o.before == nil || len(o.found) == first {
+			continue
+		}
+		b := pairBefore{
+			paths:   pathsTo(rows.before, d.key),
+			ports:   o.before.portsOn(rows.source, d.key),
+			changes: rows.changes,
+		}
+		for i := first; i < len(o.found); i++ {
+			o.found[i].New = b.newPath(o.found[i], d.ports)
 		}
 	}
-	if !computed {
-		out = append(out, unmatchedAt(e, ""))
+}
+
+// meet notes whether a source the rule picks has a computed pair with one of
+// its targets.
+func (o *openForbidden) meet(paths []model.Path) {
+	o.computed = o.computed || slices.ContainsFunc(o.targets, func(d target) bool {
+		return len(pathsTo(paths, d.key)) > 0
+	})
+}
+
+// portsOn returns the ports the rule forbids from source to destination, nil
+// when it does not pick both.
+func (o *openForbidden) portsOn(source, destination model.EndpointKey) []model.PortRange {
+	if _, picked := slices.BinarySearch(o.sources, source); !picked {
+		return nil
 	}
-	return out, targets, problem
+	i, picked := slices.BinarySearchFunc(o.targets, destination, func(t target, k model.EndpointKey) int {
+		return cmp.Compare(t.key, k)
+	})
+	if !picked {
+		return nil
+	}
+	return o.targets[i].ports
+}
+
+// close returns the findings, once every source was visited.
+func (o *openForbidden) close() []model.Finding {
+	out := o.found
+	if len(o.targets) > 0 && !o.computed {
+		out = append(out, unmatchedAt(o.rule, ""))
+	}
+	if o.before == nil {
+		return out
+	}
+	unmatchedBefore := map[string]bool{}
+	for _, f := range o.before.close() {
+		unmatchedBefore[f.Origin.Locator] = true
+	}
+	for i := range out {
+		if f := &out[i]; f.Kind == model.FindingUnmatched {
+			f.New = !unmatchedBefore[f.Origin.Locator]
+		}
+	}
+	return out
 }
 
 // forbiddenTargets are the destinations with the rule's ports on each, as the
