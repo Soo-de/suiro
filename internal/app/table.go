@@ -126,6 +126,42 @@ func writeEnvironmentTable(w io.Writer, envs []api.Environment) error {
 	})
 }
 
+// writeAnalysesTable writes one row per stored analysis.
+func writeAnalysesTable(w io.Writer, list []api.ListedAnalysis) error {
+	return writeTable(w, func(t io.Writer) {
+		row(t, "ANALYSIS", "ENVIRONMENT", "KIND", "PULL REQUEST", "STATUS", "CREATED", "VERSION",
+			"ALLOW", "DENY", "PLACEMENT", "UNKNOWN", "NEW FINDINGS")
+		for _, a := range list {
+			pr := "-"
+			if a.PullRequest != 0 {
+				pr = a.RepoURL + "#" + strconv.Itoa(a.PullRequest)
+			}
+			cells := []string{fmt.Sprint(a.ID), a.Environment, string(a.Kind), pr, string(a.Status),
+				timeText(a.CreatedAt), a.ToolVersion}
+			row(t, append(cells, countCells(a)...)...)
+		}
+	})
+}
+
+// countCells are the verdict and new findings cells of a. Without a done or
+// partial status they are dashes, so that no zero reads as clean.
+func countCells(a api.ListedAnalysis) []string {
+	cells := []string{"-", "-", "-", "-", "-"}
+	if a.Status != model.AnalysisDone && a.Status != model.AnalysisPartial {
+		return cells
+	}
+	if v := a.Verdicts; v != nil {
+		for i, n := range []int{v.Allow, v.Deny, v.Placement, v.Unknown} {
+			cells[i] = strconv.Itoa(n)
+		}
+	}
+	cells[4] = "not compared"
+	if a.NewFindings != nil {
+		cells[4] = strconv.Itoa(*a.NewFindings)
+	}
+	return cells
+}
+
 func timeText(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
