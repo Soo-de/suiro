@@ -194,3 +194,34 @@ func TestRebuildNeedsNoOtherAnalysis(t *testing.T) {
 	last := links[2]
 	testRebuildSame(t, testRebuildOK(t, h, svc, last.analysis), last)
 }
+
+// A stored read of an older contract version is read again under this one,
+// without a new commit: the digest is the same, and it is recorded.
+func TestReadsSameDigestOfANewContractVersion(t *testing.T) {
+	h := testReadsSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
+	current := fakeSnapshot(t, "prod/t/a", "a")
+	old := current
+	old.ContractVersion = model.ContractVersion - 1
+	old = fakeRehash(t, old)
+	if old.Digest != current.Digest {
+		t.Fatalf("setup: the digests differ: %s, %s", old.Digest, current.Digest)
+	}
+	h.store.preload(t, old)
+
+	w := h.start(t)
+	if got := h.source(t, "prod", "prod/t/a").Digest; got != "" {
+		t.Fatalf("Digest = %q before the source was read again, want none", got)
+	}
+	h.git.serve(current)
+	w.emit(t, testReadsAnnounce(current.Digest, 1))
+	testReadsFetches(t, h, 1)
+	testReadsKept(t, h, current.Digest)
+	h.stop(t)
+
+	// The record now is of this version, so a restart holds it.
+	h.open(t)
+	if got := h.source(t, "prod", "prod/t/a").Digest; got != current.Digest {
+		t.Errorf("after a restart: Digest = %q, want %q", got, current.Digest)
+	}
+	h.wantProblems(t, "prod", "prod/t/a")
+}

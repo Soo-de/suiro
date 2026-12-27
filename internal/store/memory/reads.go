@@ -31,9 +31,9 @@ type readBody struct {
 }
 
 // SaveRead records snap as given, with no validation and no time truncation.
-// When the key's last saved read has the same digest, only that read's
-// LastCompleteReadAt is set, to snap.ReadFinishedAt; otherwise a new read is
-// added. The first body saved under a digest is the one kept, and nothing is
+// When the key's last saved read has the same digest and contract version, only
+// that read's LastCompleteReadAt is set, to snap.ReadFinishedAt; otherwise a
+// new read is added. The first body saved under a digest is the one kept, and nothing is
 // ever removed. With a done ctx it stores nothing.
 func (s *Store) SaveRead(ctx context.Context, snap model.Snapshot) error {
 	if err := done(ctx); err != nil {
@@ -43,7 +43,8 @@ func (s *Store) SaveRead(ctx context.Context, snap model.Snapshot) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	history := s.reads[snap.Key]
-	if n := len(history); n > 0 && history[n-1].digest == snap.Digest {
+	if n := len(history); n > 0 && history[n-1].digest == snap.Digest &&
+		history[n-1].contractVersion == snap.ContractVersion {
 		history[n-1].lastComplete = snap.ReadFinishedAt
 		return nil
 	}
