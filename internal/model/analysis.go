@@ -102,10 +102,9 @@ type Bundle struct {
 	// selectors resolve over, which is all the comparison and the re-check
 	// read. Core errors on a compared Before that has no ID, another
 	// SchemaVersion or AlgorithmVersion, a status other than done or partial,
-	// paths of a pair that do not partition both protocols' ports or disagree
-	// on SameNode, or that fails pathset.Validate, as one whose Paths were not
-	// read does: inputs marks such a Before outdated instead. It is no part of
-	// the Bundle's JSON.
+	// or that fails pathset.ValidateBefore, as one whose Paths were not read
+	// does: inputs marks such a Before outdated instead. It is no part of the
+	// Bundle's JSON.
 	Before *Analysis `json:"-"`
 	// Fingerprint identifies what the Bundle yields: ComputeFingerprint of
 	// the Bundle under the analyzer's Limits. inputs skips the analysis when

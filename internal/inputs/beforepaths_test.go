@@ -252,7 +252,7 @@ func TestServiceUnreadableBeforeIsAnalyzedAgain(t *testing.T) {
 
 // An unreadable previous result that cannot be analyzed again either is marked
 // outdated as unreadable, not as one of another build.
-func TestServiceUnreadableBeforeThatCannotBeAnalyzedAgain(t *testing.T) {
+func TestServiceUnreadableBeforeSaysWhy(t *testing.T) {
 	failing := &fakeLoopFirstFails{fail: 2} // the first baseline's analysis passes
 	r := testBeforeFirst(t, func(c *inputs.Config) {
 		failing.Analyzer = c.Analyzer

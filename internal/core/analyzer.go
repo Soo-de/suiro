@@ -85,10 +85,9 @@ type Analyzer interface {
 	// compares (one the Bundle's Problems do not mark
 	// model.ReasonBeforeOutdated) that inputs should have marked outdated:
 	// no ID, another SchemaVersion or AlgorithmVersion, a status other than
-	// done or partial, paths of a pair that do not partition both
-	// protocols' ports or disagree on SameNode, or a failed
-	// pathset.Validate, which one whose Paths were not read or are damaged
-	// fails);
+	// done or partial, or a failed pathset.ValidateBefore, as of paths of
+	// a pair that do not partition both protocols' ports or disagree on
+	// SameNode, or of Paths that were not read or are damaged);
 	// it then returns no partial result, and an error from ctx wraps
 	// ctx.Err(). With a compared Before it sets Base to its ID, computes
 	// the changes and marks New as model.Finding.New defines; with none, Base

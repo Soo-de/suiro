@@ -28,7 +28,7 @@ func compared(b model.Bundle) *model.Analysis {
 // plain on purpose: ErrVersion tells callers a Bundle's own versions are not
 // this build's, while a Before of another version is for inputs to mark
 // outdated. It returns the opened dictionary of a's paths. Cost: unpacking every
-// row twice, O(endpoints + paths + changes).
+// row once, O(endpoints + paths + changes).
 func checkBefore(a *model.Analysis) (*pathset.Dictionary, error) {
 	fail := func(format string, args ...any) (*pathset.Dictionary, error) {
 		return nil, fmt.Errorf("before side %d: %s", a.ID, fmt.Sprintf(format, args...))
@@ -41,53 +41,11 @@ func checkBefore(a *model.Analysis) (*pathset.Dictionary, error) {
 	case a.Status != model.AnalysisDone && a.Status != model.AnalysisPartial:
 		return fail("status %q", a.Status)
 	}
-	if err := pathset.Validate(*a); err != nil {
-		return fail("%v", err)
-	}
-	d, err := pathset.Open(a.Paths.Format, a.Paths.Dictionary)
-	if err != nil {
-		return fail("%v", err)
-	}
-	err = d.Walk(a.Paths.Packets, func(_ model.EndpointKey, paths []model.Path, _ []model.Change) error {
-		return checkPairs(paths)
-	})
+	d, err := pathset.ValidateBefore(*a)
 	if err != nil {
 		return fail("%v", err)
 	}
 	return d, nil
-}
-
-// checkPairs errors unless the paths of every pair of one source cover tcp and
-// udp, each 0-65535 in contiguous ranges, and no other protocol, and agree on
-// SameNode. pathset.Validate checks neither; the port cut relies on the first
-// and the class pair indexes, built once per pair, on the second.
-func checkPairs(paths []model.Path) error {
-	protocols := [...]model.Protocol{model.ProtocolTCP, model.ProtocolUDP}
-	for i := 0; i < len(paths); {
-		k := paths[i].Key
-		next := uint32(0) // first port the current protocol still needs
-		at := 0           // index into protocols
-		j := i
-		for ; j < len(paths) && paths[j].Key.Source == k.Source && paths[j].Key.Destination == k.Destination; j++ {
-			if paths[j].SameNode != paths[i].SameNode {
-				return fmt.Errorf("paths of %s → %s disagree on SameNode", k.Source, k.Destination)
-			}
-			r := paths[j].Key.Ports
-			if at >= len(protocols) || r.Protocol != protocols[at] || uint32(r.From) != next || r.To < r.From {
-				return fmt.Errorf("paths of %s → %s do not partition the ports", k.Source, k.Destination)
-			}
-			if r.To == lastPort {
-				at, next = at+1, 0
-			} else {
-				next = uint32(r.To) + 1
-			}
-		}
-		if at != len(protocols) {
-			return fmt.Errorf("paths of %s → %s do not partition the ports", k.Source, k.Destination)
-		}
-		i = j
-	}
-	return nil
 }
 
 // findingKey is what identifies a finding across two analyses.
