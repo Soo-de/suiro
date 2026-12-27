@@ -24,6 +24,34 @@ touched="$(git diff --name-status "$base"...HEAD -- '*_test.go' ':(glob)**/testd
 skips="$(git diff -U0 "$base"...HEAD -- '*.go' |
 	grep -E '^\+[^+]' | grep -E '\.Skip(Now|f)?\(' || true)"
 
+# Names the functions whose lines were changed or removed, for the reviewer. A
+# hunk header gives the top-level declaration a hunk starts in; new functions
+# are left out.
+functions="$(git -c diff.noprefix=false -c diff.golang.xfuncname='^((func|type|var|const)[ (].*)$' \
+	diff -U0 "$base"...HEAD -- '*_test.go' \
+	':(glob)**/internal/store/storetest/*.go' ':(glob)**/internal/api/apitest/*.go' |
+	awk '
+		function name(line) {
+			sub(/^func (\([^)]*\) )?/, "", line)
+			sub(/[^A-Za-z0-9_].*/, "", line)
+			return line
+		}
+		/^diff / { current = ""; next }
+		/^--- a\// { file = substr($0, 7); next }
+		/^\+\+\+ / { next }
+		/^@@ / {
+			sub(/^@@ [^@]* @@ ?/, "")
+			current = /^func / ? name($0) : ""
+			next
+		}
+		/^[-+]/ {
+			sign = substr($0, 1, 1)
+			line = substr($0, 2)
+			if (line ~ /^func /) current = sign == "-" ? name(line) : ""
+			else if (line ~ /^(var|const|type|import)[ (]/) current = ""
+			if (current != "" && line !~ /^(}|[ \t]*|\/\/.*)$/) print file ": " current
+		}' | sort -u)"
+
 if [[ -z "$touched" && -z "$skips" ]]; then
 	echo "No existing test or test data was changed, and no Skip was added."
 	exit 0
@@ -32,6 +60,10 @@ fi
 if [[ -n "$touched" ]]; then
 	echo "Existing tests or test data changed (M=modified, D=deleted, R=renamed):"
 	echo "$touched"
+fi
+if [[ -n "$functions" ]]; then
+	echo "Changed or removed functions in them:"
+	echo "$functions"
 fi
 if [[ -n "$skips" ]]; then
 	echo "Added Skip calls:"
@@ -43,5 +75,5 @@ if [[ "$approved" == "true" ]]; then
 	exit 0
 fi
 
-echo "::error::This PR weakens existing tests. Fix the code instead, or get the test-change-approved label after review."
+echo "::error::This PR changes existing test files. Leave existing tests as they are and fix the code, or get the test-change-approved label after review."
 exit 1

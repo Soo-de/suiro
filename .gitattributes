@@ -8,3 +8,5 @@
 *.pb.go linguist-generated=true
 go.sum linguist-generated=true
 ui/package-lock.json linguist-generated=true
+# Hunk headers name the Go function; the test guard reads them.
+*.go diff=golang
