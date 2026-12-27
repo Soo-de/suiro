@@ -30,6 +30,7 @@ func TestAnalysisStore(t *testing.T, open func(t *testing.T) store.AnalysisStore
 	t.Run("filters", func(t *testing.T) { testFilters(t, open) })
 	t.Run("concurrency", func(t *testing.T) { testConcurrency(t, open) })
 	t.Run("gaps", func(t *testing.T) { testGaps(t, open) })
+	t.Run("list", func(t *testing.T) { testList(t, open) })
 }
 
 func save(t *testing.T, s store.AnalysisStore, a testutil.Listed) model.AnalysisID {
@@ -363,6 +364,8 @@ func testCanceled(t *testing.T, open opener) {
 		wantCanceled(t, "Paths", err)
 		_, err = s.PathSet(ctx, id)
 		wantCanceled(t, "PathSet", err)
+		_, err = s.Analyses(ctx, store.AnalysisFilter{}, 0, 0)
+		wantCanceled(t, "Analyses", err)
 	})
 	t.Run("a canceled save stores nothing", func(t *testing.T) {
 		s := open(t)

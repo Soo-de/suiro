@@ -18,6 +18,17 @@ func Validate(a model.Analysis) error {
 	return err
 }
 
+// ValidateEach is Validate, also handing the paths of each source to each once
+// they passed. each must not keep the slice; it may have seen some sources
+// before an error.
+func ValidateEach(a model.Analysis, each func([]model.Path)) error {
+	_, err := validate(a, func(paths []model.Path) error {
+		each(paths)
+		return nil
+	})
+	return err
+}
+
 // ValidateBefore is Validate for a previous result to compare with: it also
 // errors unless the paths of every pair partition the ports of both protocols
 // and agree on SameNode, which a stored result need not. It returns the opened

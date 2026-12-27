@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
-	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/packed"
 )
+
+const defaultAnalysisLimit = 200
 
 // Store keeps analyses and reads in memory. Create it with New.
 type Store struct {
@@ -43,6 +44,8 @@ type record struct {
 	// every read decodes its own copy.
 	data      []byte
 	createdAt time.Time
+	// listed is what Analyses returns.
+	listed store.AnalysisRecord
 	// set serves PathSet and holds the packets, in ascending source order, that
 	// opened, the set's dictionary, reads for Paths.
 	set    model.PathSet
@@ -74,7 +77,8 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 	if err := done(ctx); err != nil {
 		return 0, err
 	}
-	if err := pathset.Validate(a); err != nil {
+	counts, err := packed.Validate(a)
+	if err != nil {
 		return 0, fmt.Errorf("memory: save analysis: %w", err)
 	}
 	if err := packed.CheckKeys(a.Endpoints); err != nil {
@@ -89,10 +93,23 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 	defer s.mu.Unlock()
 	// Taken under the lock, so CreatedAt follows ID order.
 	r.createdAt = s.clock().UTC().Truncate(time.Microsecond)
+	id := model.AnalysisID(len(s.records) + 1)
+	r.listed = listed(id, r.createdAt, saved, counts)
 	s.records = append(s.records, r)
-	id := model.AnalysisID(len(s.records))
 	s.index(id, saved)
 	return id, nil
+}
+
+// listed is the short record of a, saved under id.
+func listed(id model.AnalysisID, createdAt time.Time, a model.Analysis, c store.AnalysisCounts) store.AnalysisRecord {
+	r := store.AnalysisRecord{
+		ID: id, CreatedAt: createdAt, Environment: a.Environment, Kind: a.Kind, Status: a.Status,
+		ToolVersion: a.ToolVersion, Compared: a.Base != 0, AnalysisCounts: c,
+	}
+	if pr := a.PullRequest; pr != nil {
+		r.RepoURL, r.PullRequest = pr.RepoURL, pr.Number
+	}
+	return r
 }
 
 // newRecord copies a into a record and returns the decoded copy, without the
@@ -188,6 +205,49 @@ func (s *Store) LatestPullRequest(ctx context.Context, environment, repoURL stri
 			repoURL, number, environment, store.ErrNotFound)
 	}
 	return s.Analysis(ctx, id)
+}
+
+// Analyses returns the short records f keeps, newest first, below before; 0
+// starts at the newest. A zero limit means 200, and a negative one is an error.
+// It walks the records backwards until the page is full.
+func (s *Store) Analyses(ctx context.Context, f store.AnalysisFilter, before model.AnalysisID, limit int) (store.AnalysisPage, error) {
+	if err := done(ctx); err != nil {
+		return store.AnalysisPage{}, err
+	}
+	if limit < 0 {
+		return store.AnalysisPage{}, errors.New("memory: negative analysis limit")
+	}
+	limit = cmp.Or(limit, defaultAnalysisLimit)
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	// The record with ID i+1 is at index i.
+	end := int64(len(s.records))
+	if before != 0 {
+		end = min(end, int64(before)-1)
+	}
+	page := store.AnalysisPage{Records: []store.AnalysisRecord{}}
+	for i := end - 1; i >= 0; i-- {
+		r := s.records[i].listed
+		if !keeps(f, r) {
+			continue
+		}
+		if len(page.Records) == limit {
+			page.More = true
+			break
+		}
+		page.Records = append(page.Records, r)
+	}
+	return page, nil
+}
+
+// keeps reports whether f keeps r.
+func keeps(f store.AnalysisFilter, r store.AnalysisRecord) bool {
+	return (f.Environment == "" || r.Environment == f.Environment) &&
+		(f.Kind == "" || r.Kind == f.Kind) &&
+		(f.RepoURL == "" || r.RepoURL == f.RepoURL) &&
+		(f.PullRequest == 0 || r.PullRequest == f.PullRequest) &&
+		(!f.Completed || r.Status == model.AnalysisDone || r.Status == model.AnalysisPartial)
 }
 
 // Paths returns one page of the paths of analysis id that f keeps, in

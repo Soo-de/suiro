@@ -9,6 +9,9 @@
 // the packets of sources that can match, and the dictionaries opened last are
 // kept in memory.
 //
+// Each save also writes a short record to analysis_records, the counts a list
+// shows, so that listing opens no document.
+//
 // A read is one row, and its objects and problems are one body kept once per
 // digest.
 //
@@ -22,5 +25,5 @@
 // IDs never repeat and increase across servers that share a database. When two
 // such servers save the same read of a key at once, only one row is added.
 // CreatedAt comes from the saving server's clock (see store.AnalysisStore).
-// Nothing is ever removed.
+// No save removes anything; only a migration may remove stored analyses.
 package postgres

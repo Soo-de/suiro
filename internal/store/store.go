@@ -94,6 +94,12 @@ type AnalysisStore interface {
 	// environments, because registrations in several environments can read
 	// the same repository.
 	LatestPullRequest(ctx context.Context, environment, repoURL string, number int) (model.Analysis, error)
+	// Analyses returns the analyses f keeps as short records, newest first,
+	// from the first ID below before; 0 starts at the newest. limit is the most
+	// records to return: 0 means the store's default, a negative one is an
+	// error. It reads no document and no paths, so an analysis costs the same
+	// whatever its size. Nothing kept is an empty page, never ErrNotFound.
+	Analyses(ctx context.Context, f AnalysisFilter, before model.AnalysisID, limit int) (AnalysisPage, error)
 	// Paths returns one page of the paths of analysis id that f keeps, in
 	// canonical order (see package model), after p.After. It returns
 	// ErrNotFound when the analysis does not exist.
@@ -103,6 +109,52 @@ type AnalysisStore interface {
 	// when the analysis does not exist, and an error rather than a set with a
 	// packet missing, altered or of another analysis.
 	PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet, error)
+}
+
+// AnalysisFilter narrows the list of analyses: a zero field keeps every
+// analysis, and the set fields must all hold.
+type AnalysisFilter struct {
+	Environment string
+	Kind        model.AnalysisKind
+	// RepoURL and PullRequest are those of the pull request analyzed.
+	RepoURL     string
+	PullRequest int
+	// Completed keeps only analyses that are done or partial.
+	Completed bool
+}
+
+// AnalysisRecord is what a list shows of one stored analysis.
+type AnalysisRecord struct {
+	ID          model.AnalysisID
+	CreatedAt   time.Time
+	Environment string
+	Kind        model.AnalysisKind
+	Status      model.AnalysisStatus
+	// RepoURL and PullRequest are zero without a pull request.
+	RepoURL     string
+	PullRequest int
+	// ToolVersion is the Suiro version that computed the result.
+	ToolVersion string
+	// Compared says that there was a previous result to compare with. Without
+	// it NewFindings counts every finding that is not satisfied.
+	Compared bool
+	AnalysisCounts
+}
+
+// AnalysisCounts are taken when an analysis is saved. A failed analysis has
+// only zeros, which never mean clean.
+type AnalysisCounts struct {
+	// Allow, Deny, Placement and Unknown count the paths by verdict.
+	Allow, Deny, Placement, Unknown int
+	// NewFindings counts the findings marked New.
+	NewFindings int
+}
+
+// AnalysisPage is one page of analyses.
+type AnalysisPage struct {
+	Records []AnalysisRecord
+	// More says that more analyses follow the last one returned.
+	More bool
 }
 
 // PathFilter narrows the paths of one analysis: a zero field keeps every
