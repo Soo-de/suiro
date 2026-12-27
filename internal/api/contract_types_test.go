@@ -26,6 +26,7 @@ var topLevelTypes = map[string]reflect.Type{
 	"PathList":        reflect.TypeFor[api.PathList](),
 	"PathDetail":      reflect.TypeFor[model.PathDetail](),
 	"ReasonList":      reflect.TypeFor[api.ReasonList](),
+	"AnalysisList":    reflect.TypeFor[api.AnalysisList](),
 	"Error":           reflect.TypeFor[api.Error](),
 }
 
@@ -429,8 +430,13 @@ func TestEnvelopeSchemasFollowTheNote(t *testing.T) {
 		"VerdictCounts":   {required: []string{"allow", "deny", "placement", "unknown"}},
 		"PathList":        {required: []string{"items"}, optional: []string{"next"}},
 		"ReasonList":      {required: []string{"items"}},
-		"Reason":          {required: []string{"code", "level", "scope"}},
-		"Error":           {required: []string{"type", "title", "status", "detail", "code"}},
+		"AnalysisList":    {required: []string{"items"}, optional: []string{"next"}},
+		"ListedAnalysis": {
+			required: []string{"id", "environment", "kind", "status", "createdAt", "toolVersion"},
+			optional: []string{"repoURL", "pullRequest", "verdicts", "newFindings"},
+		},
+		"Reason": {required: []string{"code", "level", "scope"}},
+		"Error":  {required: []string{"type", "title", "status", "detail", "code"}},
 		"AnalysisSummary": {
 			required: []string{
 				"kind", "environment", "status", "fingerprint", "toolVersion", "schemaVersion",
@@ -479,6 +485,7 @@ func TestEnvelopeListsAreAlwaysPresent(t *testing.T) {
 		"AnalysisSummary": {"endpoints", "edges", "findings", "problems"},
 		"PathList":        {"items"},
 		"ReasonList":      {"items"},
+		"AnalysisList":    {"items"},
 	}
 	doc := loadSpec(t)
 	for _, name := range slices.Sorted(maps.Keys(lists)) {

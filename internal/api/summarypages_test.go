@@ -135,6 +135,10 @@ func newSumReader(a testutil.Listed) *sumReader {
 	return r
 }
 
+func (r *sumReader) Analyses(context.Context, store.AnalysisFilter, model.AnalysisID, int) (store.AnalysisPage, error) {
+	return store.AnalysisPage{}, nil
+}
+
 func (r *sumReader) Analysis(context.Context, model.AnalysisID) (model.Analysis, error) {
 	r.analyses++
 	return r.header, nil

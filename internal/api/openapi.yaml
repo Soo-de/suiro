@@ -86,6 +86,73 @@ paths:
                   $ref: "#/components/examples/EnvironmentNotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/analyses:
+    get:
+      operationId: listAnalyses
+      summary: Stored analyses, newest first, filtered and paged
+      description: >-
+        Short records without endpoints, paths or findings. All given
+        parameters must hold; one that matches nothing gives an empty list. An
+        analysis stored or removed between two pages moves no other. Old
+        analyses may be removed.
+      parameters:
+        - name: environment
+          in: query
+          description: Environment name.
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: Kind of analysis.
+          schema:
+            $ref: "#/components/schemas/AnalysisKind"
+        - name: repoURL
+          in: query
+          description: Repository URL of the pull request.
+          schema:
+            type: string
+        - name: pullRequest
+          in: query
+          description: Pull request number.
+          schema:
+            type: integer
+            minimum: 1
+        - name: limit
+          in: query
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+        - name: cursor
+          in: query
+          description: >-
+            The previous response's next, unchanged, with the same filter
+            parameters. Opaque.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of analyses, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisList"
+              examples:
+                lab:
+                  $ref: "#/components/examples/Analyses"
+        "400":
+          description: "`invalid-parameter`."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                invalidParameter:
+                  $ref: "#/components/examples/LimitOutOfRange"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/v1/analyses/{id}:
     get:
       operationId: getAnalysis
@@ -407,6 +474,55 @@ components:
         next:
           type: string
           description: Cursor of the following page; absent on the last one.
+    AnalysisList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/ListedAnalysis"
+        next:
+          type: string
+          description: Cursor of the following page; absent on the last one.
+    ListedAnalysis:
+      type: object
+      description: One stored analysis without its content.
+      required: [id, environment, kind, status, createdAt, toolVersion]
+      properties:
+        id:
+          $ref: "#/components/schemas/AnalysisID"
+        environment:
+          type: string
+        kind:
+          $ref: "#/components/schemas/AnalysisKind"
+        status:
+          $ref: "#/components/schemas/AnalysisStatus"
+        createdAt:
+          type: string
+          format: date-time
+        repoURL:
+          type: string
+          description: Set for a pull request's analysis only.
+        pullRequest:
+          type: integer
+          description: Set for a pull request's analysis only.
+        toolVersion:
+          type: string
+          description: The Suiro version that computed the result.
+        verdicts:
+          description: >-
+            The sum of the summary's edges; absent for an analysis that is
+            neither done nor partial, which is never clean.
+          allOf:
+            - $ref: "#/components/schemas/VerdictCounts"
+        newFindings:
+          type: integer
+          minimum: 0
+          description: >-
+            The number of the summary's findings marked new; absent also when
+            there was no previous result to compare with.
     SourceList:
       type: object
       required: [items]
@@ -1320,6 +1436,31 @@ components:
               "latestAttempt": {"id": 43, "status": "failed", "createdAt": "2026-12-08T09:31:40Z"}
             }
           ]
+        }
+    Analyses:
+      summary: A failed analysis and the partial one before it, with more to follow
+      value:
+        {
+          "items": [
+            {
+              "id": 43,
+              "environment": "lab",
+              "kind": "baseline",
+              "status": "failed",
+              "createdAt": "2026-12-08T09:31:40Z",
+              "toolVersion": "v0.1.0"
+            },
+            {
+              "id": 42,
+              "environment": "lab",
+              "kind": "baseline",
+              "status": "partial",
+              "createdAt": "2026-12-08T09:14:05Z",
+              "toolVersion": "v0.1.0",
+              "verdicts": {"allow": 24, "deny": 69, "placement": 0, "unknown": 1}
+            }
+          ],
+          "next": "NDI"
         }
     PartialAnalysis:
       summary: A partial analysis, with one source not read yet
