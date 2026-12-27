@@ -25,6 +25,7 @@ type analysisDocument struct {
 	RuleSetVersion   int64                       `json:"ruleSetVersion"`
 	CreatedAt        time.Time                   `json:"createdAt,omitzero"`
 	Inputs           []model.SnapshotRef         `json:"inputs"`
+	Sources          []model.AnalyzedSource      `json:"sources,omitempty"`
 	UsedNamespaces   map[model.SourceID][]string `json:"usedNamespaces,omitempty"`
 	Profile          model.ClusterProfile        `json:"profile"`
 	Endpoints        []model.Endpoint            `json:"endpoints"`
@@ -60,6 +61,7 @@ func newAnalysisDocument(a model.Analysis) (analysisDocument, error) {
 		RuleSetVersion:   a.RuleSetVersion,
 		CreatedAt:        a.CreatedAt,
 		Inputs:           a.Inputs,
+		Sources:          a.Sources,
 		UsedNamespaces:   a.UsedNamespaces,
 		Profile:          a.Profile,
 		Endpoints:        a.Endpoints,

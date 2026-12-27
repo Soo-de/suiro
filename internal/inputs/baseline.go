@@ -40,10 +40,16 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	}
 	var before *model.Analysis
 	var outdated []model.Problem
+	var prior priorBaseline
 	compare := false
 	if found {
-		if before, compare, outdated, err = s.beforeSide(ctx, env, latest, unreadable); err != nil {
+		prior = priorBaseline{analysis: &latest, opaque: errors.Is(unreadable, errDocumentUnreadable)}
+		if before, compare, outdated, err = s.beforeSide(ctx, env, prior, unreadable); err != nil {
 			return false
+		}
+		// A re-analysis took the place of the baseline in force.
+		if before.ID != latest.ID {
+			prior = priorBaseline{analysis: before}
 		}
 	}
 	in, err := s.baselineInput(ctx, w, view, before)
@@ -65,14 +71,17 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 		return false
 	}
 	if err != nil {
-		s.saveFailed(ctx, b, err)
+		s.saveFailed(ctx, b, prior, err)
 		return false
 	}
 	if a.Limits != s.limits {
 		s.log.Error("analyzer limits differ from Config.Limits", "environment", env)
 		return false
 	}
-	id, err := s.analyses.SaveAnalysis(ctx, a)
+	var id model.AnalysisID
+	if err = s.recordChanges(ctx, b, prior, &a); err == nil {
+		id, err = s.analyses.SaveAnalysis(ctx, a)
+	}
 	if ctx.Err() != nil {
 		return false
 	}
@@ -102,11 +111,12 @@ func (s *Service) baselineView(env string) (view View, ok bool) {
 }
 
 // beforeSide chooses what a run is compared with, given latest, the baseline in
-// force: latest itself when it can be compared with, else its inputs analyzed
-// again. When that fails too, before is latest, compare is false and outdated
-// holds the problem that says so. unreadable is latestBaseline's. It errors only
-// when ctx is done.
-func (s *Service) beforeSide(ctx context.Context, env string, latest model.Analysis, unreadable error) (before *model.Analysis, compare bool, outdated []model.Problem, err error) {
+// force that inForce holds: latest itself when it can be compared with, else its
+// inputs analyzed again. When that fails too, before is latest, compare is false
+// and outdated holds the problem that says so. unreadable is latestBaseline's.
+// It errors only when ctx is done.
+func (s *Service) beforeSide(ctx context.Context, env string, inForce priorBaseline, unreadable error) (before *model.Analysis, compare bool, outdated []model.Problem, err error) {
+	latest := *inForce.analysis
 	unusable := unreadable
 	if unusable == nil {
 		unusable = checkBaseline(latest)
@@ -118,7 +128,7 @@ func (s *Service) beforeSide(ctx context.Context, env string, latest model.Analy
 	if !errors.Is(unusable, errOtherBuild) {
 		s.log.Warn("before cannot be read", "environment", env, "before", latest.ID, "err", unusable)
 	}
-	again, err := s.reanalyze(ctx, latest)
+	again, err := s.reanalyze(ctx, inForce)
 	if ctx.Err() != nil {
 		return nil, false, nil, ctx.Err()
 	}
@@ -130,11 +140,13 @@ func (s *Service) beforeSide(ctx context.Context, env string, latest model.Analy
 	return &again, true, nil, nil
 }
 
-// reanalyze analyzes the inputs of the stored baseline before again with this
-// build, with no Before, and saves the result so that it can be compared with.
-// It errors when before can no longer be rebuilt, or the analysis or the save
-// fails; it never stores a failed record and saves nothing once ctx is done.
-func (s *Service) reanalyze(ctx context.Context, before model.Analysis) (model.Analysis, error) {
+// reanalyze analyzes the inputs of the stored baseline prior again with this
+// build, with no Before, and saves the result so that it can be compared with;
+// the result returned has no Transition. It errors when prior can no longer be
+// rebuilt, or the analysis or the save fails; it never stores a failed record
+// and saves nothing once ctx is done.
+func (s *Service) reanalyze(ctx context.Context, prior priorBaseline) (model.Analysis, error) {
+	before := *prior.analysis
 	b, err := s.rebuild(ctx, before, before.Limits)
 	if err != nil {
 		return model.Analysis{}, err
@@ -151,12 +163,17 @@ func (s *Service) reanalyze(ctx context.Context, before model.Analysis) (model.A
 	if a.Limits != s.limits {
 		return model.Analysis{}, errors.New("inputs: analyzer limits differ from Config.Limits")
 	}
+	if err := s.recordChanges(ctx, b, prior, &a); err != nil {
+		return model.Analysis{}, err
+	}
 	if err := ctx.Err(); err != nil {
 		return model.Analysis{}, err
 	}
 	if a.ID, err = s.analyses.SaveAnalysis(ctx, a); err != nil {
 		return model.Analysis{}, err
 	}
+	// Saved: the next comparison must not carry its packets along.
+	a.Transition = nil
 	return a, nil
 }
 
@@ -172,14 +189,15 @@ func (s *Service) postpone(ctx context.Context, env string, err error) bool {
 // latestBaseline returns the environment's baseline in force with its packed
 // paths and changes; found is false when there is none. unreadable says why
 // this build cannot read it, whole or in part; a then holds what could be read,
-// at least its ID. err is any other store error, worth a retry.
+// at least its ID, and unreadable wraps errDocumentUnreadable when that is all.
+// err is any other store error, worth a retry.
 func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analysis, found bool, unreadable, err error) {
 	a, err = s.analyses.LatestBaseline(ctx, env)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return model.Analysis{}, false, nil, nil
 	case errors.Is(err, store.ErrUnreadable):
-		return a, true, err, nil
+		return a, true, fmt.Errorf("%w: %w", errDocumentUnreadable, err), nil
 	case err != nil:
 		return model.Analysis{}, false, nil, err
 	}
@@ -286,6 +304,9 @@ func cloneProblems(ps []model.Problem) []model.Problem {
 	}
 	return out
 }
+
+// errDocumentUnreadable: the store cannot decode a stored analysis.
+var errDocumentUnreadable = errors.New("inputs: unreadable document")
 
 // errOtherBuild: a result of another schema or algorithm version.
 var errOtherBuild = errors.New("inputs: analysis of another schema or algorithm")

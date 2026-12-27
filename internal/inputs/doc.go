@@ -34,8 +34,8 @@
 //
 // Service wraps Reads with the stores and the analyzer. Rebuild gives a stored
 // done or partial baseline its Bundle back, so core.Analyzer.Explain can
-// compute a path's detail later. An analysis keeps neither its Sources nor
-// its input problems apart, so Rebuild takes the sources from the
+// compute a path's detail later. A stored analysis holds no registration and
+// keeps no input problems apart, so Rebuild takes the sources from the
 // registrations in force, the snapshots from the read store by the analysis's
 // inputs, the input problems from the analysis's own problems (the codes only
 // inputs raises), the admin part of the profile from the values the analysis
@@ -60,6 +60,15 @@
 // be rebuilt: the profile through the admin part, and the namespaces of a git
 // source without a usable read from those the Bundle's Before keeps, with no
 // memory kept between runs.
+//
+// Every analysis the loop saves holds a model.AnalyzedSource for each of its
+// Bundle's Sources, never the registration itself, and a
+// model.Transition: what it changed from the baseline in force, or from the
+// re-analysis that took its place. Its causes are read off the two results, so
+// nothing has to be kept between runs for them; its added endpoints and verdicts
+// are the analyzer's, or core.VerdictChanges' when the analyzer compared
+// nothing. What cannot be compared is recorded as incomparable, never as
+// unchanged.
 //
 // An analysis that fails is stored as a failed record, which is never the
 // baseline in force and never causes a skip. It holds the Bundle's header

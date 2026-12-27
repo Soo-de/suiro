@@ -781,6 +781,9 @@ func testAnalyzeRaw(t testing.TB, b model.Bundle, limits model.Limits) model.Ana
 // testWantTransition checks what Analyze sets when it compared before.
 func testWantTransition(t testing.TB, before, a model.Analysis) {
 	t.Helper()
+	if a.Sources != nil {
+		t.Errorf("Analyze set Sources: %v", a.Sources)
+	}
 	tr := a.Transition
 	if tr == nil {
 		t.Error("no Transition although a Before was compared")
@@ -942,8 +945,8 @@ func TestVerdictChangesOfGeneratedBundles(t *testing.T) {
 
 func TestVerdictChangesTransitionWithoutComparison(t *testing.T) {
 	b := testLab(t, denyIngress("default"))
-	if a := testAnalyzeRaw(t, b, roomy()); a.Transition != nil {
-		t.Errorf("with no Before: Transition %+v", a.Transition)
+	if a := testAnalyzeRaw(t, b, roomy()); a.Transition != nil || a.Sources != nil {
+		t.Errorf("with no Before: Transition %+v, Sources %v", a.Transition, a.Sources)
 	}
 	old := testBefore(t, testLab(t))
 	marked := b

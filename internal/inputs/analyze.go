@@ -80,9 +80,10 @@ func failedRecord(b model.Bundle, l model.Limits, timeout time.Duration, timedOu
 	return a, err
 }
 
-// saveFailed logs why Analyze of b failed and stores the failed record. It
-// does nothing once ctx is done, so a stopped run leaves no record.
-func (s *Service) saveFailed(ctx context.Context, b model.Bundle, err error) {
+// saveFailed logs why Analyze of b failed and stores the failed record, with
+// what it changed from prior. It does nothing once ctx is done, so a stopped run
+// leaves no record.
+func (s *Service) saveFailed(ctx context.Context, b model.Bundle, prior priorBaseline, err error) {
 	if ctx.Err() != nil {
 		return
 	}
@@ -93,6 +94,9 @@ func (s *Service) saveFailed(ctx context.Context, b model.Bundle, err error) {
 		s.log.Error("baseline failed", "environment", b.Environment, "err", err)
 	}
 	record, err := failedRecord(b, s.limits, s.timeout, timedOut)
+	if err == nil {
+		err = s.recordChanges(ctx, b, prior, &record)
+	}
 	if err == nil {
 		_, err = s.analyses.SaveAnalysis(ctx, record)
 	}
