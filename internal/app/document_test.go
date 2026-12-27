@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Soo-de/suiro/internal/api"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/testutil"
 )
@@ -78,6 +79,7 @@ func testFullAnalysis(t *testing.T) testutil.Listed {
 		Status: model.AnalysisDone, Fingerprint: "f", ToolVersion: "v", SchemaVersion: 2, AlgorithmVersion: 1,
 		RuleSetVersion: 4, CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC),
 		Inputs:         []model.SnapshotRef{{Key: model.ReadKey{Source: "s"}, Digest: "d"}},
+		Sources:        []model.AnalyzedSource{{ID: "s", Definition: "d", KeptTagKeys: []string{"team"}}},
 		UsedNamespaces: map[model.SourceID][]string{"s": {"shop"}},
 		Profile:        model.ClusterProfile{CNI: "calico"},
 		Endpoints:      []model.Endpoint{workload("a"), workload("b")},
@@ -203,6 +205,22 @@ func TestTransitionIsNoPartOfTheDocument(t *testing.T) {
 	}
 }
 
+// Sources stands between inputs and usedNamespaces, and is left out when nil.
+func TestDocumentSources(t *testing.T) {
+	a := testFullAnalysis(t).ToModel(t)
+	got := testDocumentJSON(t, a)
+	inputs := strings.Index(got, `"inputs":`)
+	sources := strings.Index(got, `"sources":[{`)
+	used := strings.Index(got, `"usedNamespaces":`)
+	if inputs < 0 || sources < inputs || used < sources {
+		t.Errorf("inputs at %d, sources at %d, usedNamespaces at %d in %s", inputs, sources, used, got)
+	}
+	a.Sources = nil
+	if got := testDocumentJSON(t, a); strings.Contains(got, `"sources":`) {
+		t.Errorf("a sources key without sources: %s", got)
+	}
+}
+
 // Causes are stored as JSON; empty descriptions are left out.
 func TestCausesJSON(t *testing.T) {
 	for _, tc := range []struct {
@@ -219,5 +237,12 @@ func TestCausesJSON(t *testing.T) {
 		if got := string(testMarshal(t, tc.cause)); got != tc.want {
 			t.Errorf("got %s, want %s", got, tc.want)
 		}
+	}
+}
+
+// The list of analyses does not show sources.
+func TestAnalysisSummaryHasNoSources(t *testing.T) {
+	if _, ok := reflect.TypeFor[api.AnalysisSummary]().FieldByName("Sources"); ok {
+		t.Error("api.AnalysisSummary has Sources")
 	}
 }

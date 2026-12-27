@@ -118,7 +118,7 @@ func (p *prepared) openJudging(
 		return g
 	}
 	g.stored = newStoredFindings(before.Findings)
-	// The sources are the Bundle's, since a stored analysis keeps none.
+	// The Bundle's sources on this side too: a stored analysis may keep none.
 	j = newJudge(sources, before.Endpoints)
 	for _, o := range g.forbidden {
 		o.before = j.openForbidden(o.rule)

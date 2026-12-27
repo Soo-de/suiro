@@ -93,7 +93,7 @@ type Analyzer interface {
 	// the changes, marks New as model.Finding.New defines and sets Transition,
 	// without Causes, to the From, Added and Verdicts VerdictChanges gives for
 	// Before and the result; with none, Base is 0, there are no changes, Transition is
-	// nil and every finding is New.
+	// nil and every finding is New. It never sets Sources.
 	// Unusable content becomes Undetermined steps and Unknown verdicts with
 	// reasons, never an error and never a clean result.
 	Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error)

@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // AnalysisID is a stored analysis's number; 0 before it is stored.
 type AnalysisID int64
@@ -157,6 +160,29 @@ type SnapshotRef struct {
 	Digest   Digest  `json:"digest"`
 }
 
+// AnalyzedSource is what an analysis keeps of one registered source: enough to
+// tell whether its definition changed, without holding the registration (see
+// FileAPIVersion).
+type AnalyzedSource struct {
+	ID SourceID `json:"id"`
+	// Definition names everything the registration says of the source.
+	// KeptTagKeys is left out of it because it comes from the profile.
+	Definition  Digest   `json:"definition"`
+	KeptTagKeys []string `json:"keptTagKeys,omitempty"`
+}
+
+// NewAnalyzedSource returns what an analysis keeps of src, sharing no memory
+// with it. It errors where ComputeDigest does.
+func NewAnalyzedSource(src Source) (AnalyzedSource, error) {
+	keys := slices.Clone(src.KeptTagKeys)
+	src.KeptTagKeys = nil
+	definition, err := canonicalDigest(src)
+	if err != nil {
+		return AnalyzedSource{}, err
+	}
+	return AnalyzedSource{ID: src.ID, Definition: definition, KeptTagKeys: keys}, nil
+}
+
 // Analysis is the result of one Bundle: the map (endpoints and paths), the
 // difference from the before side and the findings.
 type Analysis struct {
@@ -180,6 +206,10 @@ type Analysis struct {
 	RuleSetVersion   int64         `json:"ruleSetVersion"`
 	CreatedAt        time.Time     `json:"createdAt,omitzero"`
 	Inputs           []SnapshotRef `json:"inputs"`
+	// Sources are the registered sources the analysis covered, in the Bundle's
+	// order; nil when the analysis did not come from registrations. The next
+	// analysis is compared with them to tell a changed registration from a commit.
+	Sources []AnalyzedSource `json:"sources,omitempty"`
 	// UsedNamespaces is the Bundle's: for each git source, the namespaces of
 	// its newest usable read, this analysis's own or an earlier one's. The
 	// next analysis covers them when the source has no usable read, and a
@@ -375,7 +405,7 @@ const (
 // Analysis.Endpoints, never over snapshots, on the after side and on Before
 // alike, so one rule picks the same way from both (see Finding.New). A form
 // that reads a git source's registered namespace reads it from the Bundle's
-// Sources on both sides, since a stored analysis keeps none. An
+// Sources on both sides, since a stored analysis keeps no registration. An
 // expectations file names endpoints the way their own platform does (see
 // ExpectationsFile); All, ResourceKinds and Endpoints, which reach
 // everything or use internal keys, are for forbidden rules.
