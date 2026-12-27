@@ -2,7 +2,6 @@ package core
 
 import (
 	"cmp"
-	"context"
 	"slices"
 
 	"github.com/Soo-de/suiro/internal/core/sets"
@@ -58,34 +57,6 @@ func (c *comparer) source(before, after []model.Path) []model.Change {
 	}
 	slices.SortFunc(out, func(a, b model.Change) int { return comparePathKey(a.Key, b.Key) })
 	return out
-}
-
-// compare is step 5 over whole lists, each in path order. It errors only with
-// ctx's.
-func compare(ctx context.Context, space sets.Space, before *model.Analysis, endpoints []model.Endpoint, paths []model.Path) ([]model.Change, error) {
-	c := newComparer(space, before.Endpoints, endpoints)
-	var out []model.Change
-	old := before.Paths
-	for len(old) > 0 || len(paths) > 0 {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		source := firstSource(old, paths)
-		var b, a []model.Path
-		b, old = sourceRun(old, source)
-		a, paths = sourceRun(paths, source)
-		out = append(out, c.source(b, a)...)
-	}
-	return out, nil
-}
-
-// firstSource is the lower of the first sources of two lists in path order,
-// not both empty.
-func firstSource(a, b []model.Path) model.EndpointKey {
-	if len(b) == 0 || (len(a) > 0 && a[0].Key.Source < b[0].Key.Source) {
-		return a[0].Key.Source
-	}
-	return b[0].Key.Source
 }
 
 // pairRun splits the leading run of paths of one pair off paths.

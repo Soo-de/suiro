@@ -175,30 +175,6 @@ func (g *judging) close() ([]model.Finding, []sourced) {
 	return findings, problems
 }
 
-// findings is step 6 over whole lists, each in path order.
-func (p *prepared) findings(
-	rules model.RuleSet, sources []model.Source, endpoints []model.Endpoint, paths []model.Path,
-	before *model.Analysis, changes []model.Change,
-) ([]model.Finding, []sourced) {
-	g := p.openJudging(rules, sources, endpoints, before)
-	var old []model.Path
-	if before != nil {
-		old = before.Paths
-	}
-	for len(old) > 0 || len(paths) > 0 {
-		rows := sourceRows{source: firstSource(old, paths)}
-		rows.before, old = sourceRun(old, rows.source)
-		rows.after, paths = sourceRun(paths, rows.source)
-		n := 0
-		for n < len(changes) && changes[n].Key.Source == rows.source {
-			n++
-		}
-		rows.changes, changes = changes[:n], changes[n:]
-		g.visit(rows)
-	}
-	return g.close()
-}
-
 // openRequired is a required expectation being judged.
 type openRequired struct {
 	rule model.Expectation
