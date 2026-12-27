@@ -335,6 +335,11 @@ func (r *record) analysis(id model.AnalysisID) (model.Analysis, error) {
 	return a, nil
 }
 
+// SaveSourceStates keeps nothing; it errors only when ctx is done.
+func (s *Store) SaveSourceStates(ctx context.Context, _ string, _ []store.SourceStatus) error {
+	return done(ctx)
+}
+
 // done returns ctx's error, wrapped, once ctx is done.
 func done(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {

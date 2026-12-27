@@ -66,7 +66,7 @@ type ReadRecord struct {
 }
 
 // AnalysisStore keeps analyses with their paths, changes and findings, and as
-// events what each changed. An
+// events what each changed and how the states of sources changed. An
 // analysis is stored once it has finished, failed ones included. inputs
 // decides whether to skip an analysis from LatestBaseline and
 // LatestPullRequest (see package inputs).
@@ -112,6 +112,19 @@ type AnalysisStore interface {
 	// when the analysis does not exist, and an error rather than a set with a
 	// packet missing, altered or of another analysis.
 	PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet, error)
+	// SaveSourceStates records an event for every source of environment whose
+	// state differs from the last one recorded. states are all its registered
+	// sources: one missing from them is recorded as no longer registered. An
+	// empty State means not known now and records nothing. Saving the same
+	// states again records nothing, so a failed save is made up by the next.
+	SaveSourceStates(ctx context.Context, environment string, states []SourceStatus) error
+}
+
+// SourceStatus is the state of one source and what the collector said of it.
+type SourceStatus struct {
+	Source model.SourceID
+	State  model.SourceState
+	Cause  model.Cause
 }
 
 // AnalysisFilter narrows the list of analyses: a zero field keeps every

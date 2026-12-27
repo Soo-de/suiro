@@ -1,6 +1,7 @@
 package inputs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,11 +19,17 @@ import (
 // saves it. It reports whether a store read failed and the run should be
 // tried again after QuietPeriod. It saves nothing once ctx is done.
 //
-// It holds a slot from before the first store call until it returns, so a
-// waiting environment holds no loaded data.
+// It records the sources' states first, whether or not a baseline follows. It
+// holds a slot from before the first call that loads data until it returns, so
+// a waiting environment holds no loaded data.
 func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	env := w.env
-	if _, ok := s.baselineView(env); !ok {
+	view, ok := s.environmentView(env)
+	if !ok {
+		return false
+	}
+	s.recordSourceStates(ctx, view)
+	if !s.hasSources(view) {
 		return false
 	}
 	if !s.takeSlot(ctx, w.stopping) {
@@ -30,8 +37,8 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	}
 	defer func() { <-s.slot }()
 	// Read again: the reads may have changed during the wait.
-	view, ok := s.baselineView(env)
-	if !ok {
+	view, ok = s.environmentView(env)
+	if !ok || !s.hasSources(view) {
 		return false
 	}
 	latest, found, unreadable, err := s.latestBaseline(ctx, env)
@@ -93,9 +100,9 @@ func (s *Service) runBaseline(ctx context.Context, w *worker) (retry bool) {
 	return false
 }
 
-// baselineView returns what Reads holds of env; ok is false, and logged, when
-// there is nothing to build a baseline from.
-func (s *Service) baselineView(env string) (view View, ok bool) {
+// environmentView returns what Reads holds of env; ok is false, and logged
+// unless env is unknown, when it cannot be read.
+func (s *Service) environmentView(env string) (view View, ok bool) {
 	view, err := s.reads.View(env)
 	if err != nil {
 		if !errors.Is(err, ErrUnknownEnvironment) {
@@ -103,11 +110,53 @@ func (s *Service) baselineView(env string) (view View, ok bool) {
 		}
 		return View{}, false
 	}
-	if len(view.Sources) == 0 {
-		s.log.Info("environment has no sources; no baseline", "environment", env)
-		return View{}, false
-	}
 	return view, true
+}
+
+// hasSources reports whether there is anything to build a baseline of view
+// from, and logs when there is not.
+func (s *Service) hasSources(view View) bool {
+	if len(view.Sources) == 0 {
+		s.log.Info("environment has no sources; no baseline", "environment", view.Environment)
+		return false
+	}
+	return true
+}
+
+// recordSourceStates saves the state of every source of view. A failure is only
+// logged: the next run records what this one could not.
+func (s *Service) recordSourceStates(ctx context.Context, view View) {
+	err := s.analyses.SaveSourceStates(ctx, view.Environment, sourceStates(view.Sources))
+	if err != nil && ctx.Err() == nil {
+		s.log.Warn("recording source states failed", "environment", view.Environment, "err", err)
+	}
+}
+
+// sourceStates is what is known now of each source's state.
+func sourceStates(sources []SourceView) []store.SourceStatus {
+	states := make([]store.SourceStatus, len(sources))
+	for i, sv := range sources {
+		state := sv.State
+		switch state {
+		case "", model.SourceConnected, model.SourceAccessError, model.SourceReadError:
+		case model.SourceConnecting:
+			// With a read held, only the collector restarted.
+			if sv.Digest != "" {
+				state = ""
+			}
+		default:
+			state = model.SourceReadError
+		}
+		id := sv.Source.ID
+		states[i] = store.SourceStatus{
+			Source: id,
+			State:  state,
+			Cause: model.Cause{
+				Kind: model.CauseCollector, Subject: string(id), After: cmp.Or(string(sv.Reason), sv.Message),
+			},
+		}
+	}
+	return states
 }
 
 // beforeSide chooses what a run is compared with, given latest, the baseline in
