@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/api"
@@ -21,6 +22,7 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/rpc"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/postgres"
 )
 
 // ErrServerMode is returned by RunServer unless exactly one of bundle mode
@@ -45,11 +47,14 @@ func serveLive(ctx context.Context, cfg config.Server, git rpc.Collector, clock 
 }
 
 // liveParts is the Service to run, the API to serve and what closes the store
-// under both. db is nil when the store is in memory.
+// under both. db is nil when the store is in memory; expirer is nil then and
+// when keep holds no period.
 type liveParts struct {
 	svc        *inputs.Service
 	handler    http.Handler
 	db         pinger
+	expirer    expirer
+	keep       postgres.Retention
 	closeStore func()
 }
 
@@ -117,11 +122,17 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		"environments", svc.Environments())
 	built = true
 	db, _ := st.(pinger)
-	return liveParts{svc: svc, handler: h, db: db, closeStore: closeStore}, nil
+	keep := postgres.Retention{Maps: live.MapRetention, Events: live.EventRetention}
+	var exp expirer
+	if keep != (postgres.Retention{}) {
+		exp, _ = st.(expirer)
+	}
+	return liveParts{svc: svc, handler: h, db: db, expirer: exp, keep: keep, closeStore: closeStore}, nil
 }
 
-// runLive listens on addr and serves the handler beside the Service until ctx
-// is done, then stops the Service and waits for it before returning.
+// runLive listens on addr and serves the handler beside the Service and
+// retention until ctx is done, then stops both and waits for them before
+// returning.
 func runLive(ctx context.Context, addr string, parts liveParts, log *slog.Logger) error {
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", addr)
@@ -129,17 +140,19 @@ func runLive(ctx context.Context, addr string, parts liveParts, log *slog.Logger
 		return err
 	}
 	runCtx, cancel := context.WithCancel(ctx)
-	ran := make(chan struct{})
-	go func() {
-		defer close(ran)
+	var running sync.WaitGroup
+	running.Go(func() {
 		if err := parts.svc.Run(runCtx); err != nil {
 			log.ErrorContext(runCtx, "inputs service stopped", "err", err)
 		}
-	}()
+	})
+	if parts.expirer != nil {
+		running.Go(func() { runRetention(runCtx, parts.expirer, parts.keep, log) })
+	}
 	h := withHealth(serverHandler(runCtx, parts.handler, log), parts.db, log)
 	err = serve(runCtx, ln, h, log)
 	cancel()
-	<-ran
+	running.Wait()
 	return err
 }
 

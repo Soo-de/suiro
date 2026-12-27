@@ -52,6 +52,10 @@ type LiveMode struct {
 	// DatabaseURL is the PostgreSQL connection string (URL or key=value) with
 	// its password; never logged. "" keeps results in memory.
 	DatabaseURL string
+	// MapRetention and EventRetention are how long results are kept (see
+	// postgres.Retention).
+	MapRetention   time.Duration
+	EventRetention time.Duration
 }
 
 // GitCollector configures the service that reads repositories.
@@ -149,6 +153,11 @@ const (
 	defaultPortRangeLimit  = 64
 	defaultEvaluationLimit = 5000000
 
+	defaultMapRetentionDays   = 60
+	defaultEventRetentionDays = 400
+	// maxRetentionDays, a hundred years, keeps the Duration from overflowing.
+	maxRetentionDays = 36500
+
 	defaultParallelAnalyses = 2
 	// maxParallelAnalyses keeps a typo from loading every environment at once.
 	maxParallelAnalyses = 16
@@ -221,6 +230,12 @@ func loadLiveMode(env Lookup, registrations string) (*LiveMode, error) {
 		return nil, err
 	}
 	if live.ParallelAnalyses, err = getInt(env, "SUIRO_PARALLEL_ANALYSES", defaultParallelAnalyses, 1, maxParallelAnalyses); err != nil {
+		return nil, err
+	}
+	if live.MapRetention, err = getDays(env, "SUIRO_MAP_RETENTION_DAYS", defaultMapRetentionDays); err != nil {
+		return nil, err
+	}
+	if live.EventRetention, err = getDays(env, "SUIRO_EVENT_RETENTION_DAYS", defaultEventRetentionDays); err != nil {
 		return nil, err
 	}
 	for _, l := range []struct {
@@ -363,6 +378,12 @@ func getInt(env Lookup, key string, fallback, lowest, highest int) (int, error) 
 		return 0, fmt.Errorf("%s: %d is not between %d and %d", key, n, lowest, highest)
 	}
 	return n, nil
+}
+
+// getDays reads a retention period in whole days; 0 keeps for good.
+func getDays(env Lookup, key string, fallback int) (time.Duration, error) {
+	days, err := getInt(env, key, fallback, 0, maxRetentionDays)
+	return time.Duration(days) * 24 * time.Hour, err
 }
 
 // getDuration reads a duration above zero, such as "30s".
