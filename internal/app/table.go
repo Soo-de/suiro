@@ -19,7 +19,7 @@ import (
 // paths, and the findings and problems when there are any. Rows keep a's
 // order. note is the text of the summary's "local mode" row; empty means no
 // row.
-func writeAnalysisTable(w io.Writer, a model.Analysis, note string) error {
+func writeAnalysisTable(w io.Writer, a analysisDocument, note string) error {
 	return writeTable(w, func(t io.Writer) {
 		summaryRows(t, a, note)
 		pathRows(t, a.Paths)
@@ -130,7 +130,7 @@ func timeText(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func summaryRows(w io.Writer, a model.Analysis, note string) {
+func summaryRows(w io.Writer, a analysisDocument, note string) {
 	var c api.VerdictCounts
 	for _, p := range a.Paths {
 		switch p.Verdict {

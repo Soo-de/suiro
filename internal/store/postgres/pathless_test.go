@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -63,8 +64,8 @@ func TestHeaderReadsDoNotTouchThePathsTable(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 			continue
 		}
-		if got.Paths != nil {
-			t.Errorf("%s: Paths holds %d paths, want nil", c.name, len(got.Paths))
+		if !reflect.DeepEqual(got.Paths, model.PathSet{}) {
+			t.Errorf("%s: Paths has format %d and %d packets, want the zero PathSet", c.name, got.Paths.Format, len(got.Paths.Packets))
 		}
 		want := c.saved
 		want.ID, want.CreatedAt, want.Paths, want.Changes = c.id, got.CreatedAt, nil, nil

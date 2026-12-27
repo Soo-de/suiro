@@ -2,11 +2,13 @@ package memory_test
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/memory"
 	"github.com/Soo-de/suiro/internal/store/storetest"
@@ -77,10 +79,12 @@ func TestErrorTexts(t *testing.T) {
 	_, err = s.Paths(ctx, id, store.PathFilter{}, store.Page{Limit: -1})
 	wantText(t, err, "memory: negative page limit", nil)
 
+	// The third path's source comes before that of the first two.
 	invalid := storetest.Lab()
-	invalid.Paths[1], invalid.Paths[2] = invalid.Paths[2], invalid.Paths[1]
-	_, err = s.SaveAnalysis(ctx, invalid.ToModel(t))
-	wantText(t, err, "memory: save analysis: "+invalid.Validate().Error(), nil)
+	invalid.Paths = slices.Concat(invalid.Paths[2:3], invalid.Paths[:2], invalid.Paths[3:])
+	a := invalid.ToModel(t)
+	_, err = s.SaveAnalysis(ctx, a)
+	wantText(t, err, "memory: save analysis: "+pathset.Validate(a).Error(), nil)
 }
 
 // wantText checks err's message and, when wrapped is not nil, that err wraps it.

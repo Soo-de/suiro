@@ -27,6 +27,8 @@ type ScopeFilter interface {
 	//   - verdicts stay, so a developer still sees where a path is blocked.
 	// Filter never changes a verdict and never reveals a hidden endpoint by
 	// name.
+	// a's Paths are packed, and so are the result's; when a's cannot be read, the
+	// result holds the zero PathSet, never an empty one.
 	Filter(c model.Caller, a model.Analysis) model.Analysis
 
 	// FilterDetail fills the Owners of every step of d, a path of a, and

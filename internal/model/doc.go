@@ -60,11 +60,11 @@
 //
 // # Canonical order
 //
-// Every list in an Analysis or PathDetail that core returns is sorted by a
-// total order, and a list field without omitempty is [] rather than null
-// when empty, so the same Bundle gives byte-equal JSON however the work was
-// scheduled:
-//   - Endpoints by Key; Paths and Changes by Key in PathKey order (Source,
+// Every list in an Analysis or PathDetail that core returns, the rows packed in
+// Analysis.Paths included, is sorted by a total order, and a list field
+// without omitempty is [] rather than null when empty, so the same Bundle gives
+// byte-equal JSON and packets however the work was scheduled:
+//   - Endpoints by Key; paths and changes by Key in PathKey order (Source,
 //     Destination, then the port range's Protocol and From); each
 //     finding's Paths in PathKey order; Inputs by Key (Source, then
 //     PullRequest).

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Soo-de/suiro/internal/core/sets"
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 )
 
 // ErrNoPath is returned by Explain for a key that names no path of the
@@ -72,7 +73,7 @@ type Analyzer interface {
 	// Analyze computes the analysis of b in the steps the package comment
 	// lists. Status is AnalysisDone, or AnalysisPartial when an input- or
 	// partial-level reason holds, a reached limit included (see
-	// model.Limits). The result passes model.Analysis.Validate. Analyze
+	// model.Limits). The result passes pathset.Validate. Analyze
 	// returns an error only when it cannot run at all (a Bundle of another
 	// version, ErrVersion; a canceled ctx or one past its deadline; a source
 	// or snapshot of a kind no adapter reads; a fragment that fails
@@ -86,11 +87,12 @@ type Analyzer interface {
 	// no ID, another SchemaVersion or AlgorithmVersion, a status other than
 	// done or partial, paths of a pair that do not partition both
 	// protocols' ports or disagree on SameNode, or a failed
-	// model.Analysis.Validate);
+	// pathset.Validate, which one whose Paths were not read or are damaged
+	// fails);
 	// it then returns no partial result, and an error from ctx wraps
 	// ctx.Err(). With a compared Before it sets Base to its ID, computes
-	// Changes and marks New as model.Finding.New defines; with none, Base
-	// is 0, Changes is empty and every finding is New.
+	// the changes and marks New as model.Finding.New defines; with none, Base
+	// is 0, there are no changes and every finding is New.
 	// Unusable content becomes Undetermined steps and Unknown verdicts with
 	// reasons, never an error and never a clean result.
 	Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error)
@@ -138,21 +140,21 @@ func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis,
 		out.Endpoints = append(out.Endpoints, n.Endpoint)
 	}
 	before := compared(b)
-	var old []model.Path
+	var old beforeRows
 	var c *comparer
 	if before != nil {
 		out.Base = before.ID
-		old = before.Paths
+		old = beforeRows{dictionary: p.before, packets: before.Paths.Packets}
 		c = newComparer(p.space, before.Endpoints, out.Endpoints)
 	}
 	g := p.openJudging(b.Rules, b.Sources, out.Endpoints, before)
-	reached, err := p.run(ctx, a.opts.Limits, old, c, g,
-		func(_ model.EndpointKey, paths []model.Path, changes []model.Change) error {
-			out.Paths = append(out.Paths, paths...)
-			out.Changes = append(out.Changes, changes...)
-			return nil
-		})
+	// The writer names out by its Fingerprint and Base, so both are set by now.
+	w := pathset.NewWriter(out)
+	reached, err := p.run(ctx, a.opts.Limits, old, c, g, w.Add)
 	if err != nil {
+		return fail(err)
+	}
+	if out.Paths, err = w.Finish(); err != nil {
 		return fail(err)
 	}
 	findings, raised := g.close()
@@ -178,35 +180,39 @@ type prepared struct {
 	// views are the labels of every workload namespace.
 	views     map[string]labelView
 	overrides overrides
+	// before opens the packets of the Before, nil when none is compared.
+	before *pathset.Dictionary
 }
 
-// check errors for a Bundle this build cannot analyze at all.
-func check(ctx context.Context, b model.Bundle) error {
+// check errors for a Bundle this build cannot analyze at all. It returns the
+// opened dictionary of the Before to compare, nil when there is none.
+func check(ctx context.Context, b model.Bundle) (*pathset.Dictionary, error) {
 	if b.SchemaVersion != model.SchemaVersion || b.AlgorithmVersion != model.AlgorithmVersion {
-		return fmt.Errorf("%w: schema %d, algorithm %d", ErrVersion, b.SchemaVersion, b.AlgorithmVersion)
+		return nil, fmt.Errorf("%w: schema %d, algorithm %d", ErrVersion, b.SchemaVersion, b.AlgorithmVersion)
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := checkRules(b.Rules); err != nil {
-		return err
+		return nil, err
 	}
 	if before := compared(b); before != nil {
 		return checkBefore(before)
 	}
-	return nil
+	return nil, nil
 }
 
 // prepare takes the serial steps that come before any pair is evaluated.
 func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, error) {
-	if err := check(ctx, b); err != nil {
+	before, err := check(ctx, b)
+	if err != nil {
 		return nil, err
 	}
 	fragments, err := a.translate(ctx, b)
 	if err != nil {
 		return nil, err
 	}
-	p := &prepared{merged: merge(b, fragments)}
+	p := &prepared{merged: merge(b, fragments), before: before}
 	profile, problems, err := mergeProfile(b.Profile, fragments)
 	if err != nil {
 		return nil, err
@@ -227,7 +233,7 @@ func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, erro
 }
 
 // envelope is the result with everything that is copied from the Bundle and
-// the options, and every list that must not be nil empty.
+// the options, and every list that must not be nil empty. Paths are left out.
 func (a *analyzer) envelope(b model.Bundle) model.Analysis {
 	out := model.Analysis{
 		Kind:             b.Kind,
@@ -240,7 +246,6 @@ func (a *analyzer) envelope(b model.Bundle) model.Analysis {
 		Limits:           a.opts.Limits,
 		Inputs:           make([]model.SnapshotRef, 0, len(b.Snapshots)),
 		Endpoints:        []model.Endpoint{},
-		Paths:            []model.Path{},
 		// Sorted by value.
 		Unexamined: []model.Unexamined{
 			model.UnexaminedApplication, model.UnexaminedCloudLayer, model.UnexaminedHostFirewall,

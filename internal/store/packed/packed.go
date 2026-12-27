@@ -18,16 +18,16 @@ const (
 	maxBatch = 64
 )
 
-// Pack packs the paths and changes of a for a store to keep. It refuses an
-// endpoint key that is not valid UTF-8: a store keeps endpoints as JSON, which
-// would change the key while the packets keep it, and filters would miss it.
-func Pack(a model.Analysis) (model.PathSet, error) {
-	for _, e := range a.Endpoints {
+// CheckKeys refuses an endpoint key that is not valid UTF-8. A store calls it
+// before a save: it keeps endpoints as JSON, which would change the key while the
+// packets keep it, and filters would miss it.
+func CheckKeys(endpoints []model.Endpoint) error {
+	for _, e := range endpoints {
 		if !utf8.ValidString(string(e.Key)) {
-			return model.PathSet{}, fmt.Errorf("packed: endpoint key %q is not valid UTF-8", e.Key)
+			return fmt.Errorf("packed: endpoint key %q is not valid UTF-8", e.Key)
 		}
 	}
-	return pathset.Pack(a, a.Paths, a.Changes)
+	return nil
 }
 
 // Analysis is one analysis opened for reading its paths. It is immutable and

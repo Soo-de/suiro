@@ -294,10 +294,14 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	if err != nil {
 		return fail(stderr, err)
 	}
+	document, err := newAnalysisDocument(a)
+	if err != nil {
+		return fail(stderr, err)
+	}
 	if flags.format == formatJSON {
-		err = writeJSON(stdout, a)
+		err = writeJSON(stdout, document)
 	} else {
-		err = writeAnalysisTable(stdout, a, note)
+		err = writeAnalysisTable(stdout, document, note)
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -373,7 +377,7 @@ func loadBundle(file string, profile *model.ClusterProfile, stderr io.Writer) (m
 	if err != nil {
 		return model.Bundle{}, err
 	}
-	read, err := readBundle(bytes.NewReader(data))
+	read, hadBefore, err := readBundle(bytes.NewReader(data))
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("%s: %w", file, err)
 	}
@@ -381,7 +385,7 @@ func loadBundle(file string, profile *model.ClusterProfile, stderr io.Writer) (m
 	if err != nil {
 		return model.Bundle{}, fmt.Errorf("%s: %w", file, err)
 	}
-	if ignored {
+	if ignored || hadBefore {
 		// A lost notice does not change the result.
 		_, _ = fmt.Fprintln(stderr, "suiro: local mode ignores the bundle's cluster profile, rule set and before side")
 	}

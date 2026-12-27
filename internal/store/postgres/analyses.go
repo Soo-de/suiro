@@ -21,30 +21,29 @@ const (
 	lockSaveAnalysis int64 = 0x7375_6972_6f61_6e61
 )
 
-// analysisRows is what SaveAnalysis encodes before its transaction.
-type analysisRows struct {
-	document []byte
-	set      model.PathSet
-}
-
 // SaveAnalysis stores a in one transaction and returns its new ID. It stores
-// nothing and errors when a fails a.Validate or has a Kind or Status the model
-// does not define.
+// nothing and errors when a fails pathset.Validate, which unpacks every row, or
+// has an endpoint key that is not valid UTF-8, or a Kind or Status the model does
+// not define.
 func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.AnalysisID, error) {
 	if err := done(ctx); err != nil {
 		return 0, err
 	}
-	if err := a.Validate(); err != nil {
+	if err := pathset.Validate(a); err != nil {
 		return 0, fmt.Errorf("postgres: save analysis: %w", err)
 	}
-	rows, err := encodeAnalysis(a)
+	if err := packed.CheckKeys(a.Endpoints); err != nil {
+		return 0, fmt.Errorf("postgres: save analysis: %w", err)
+	}
+	// Before the transaction, so the lock is not held for it.
+	document, err := encodeAnalysis(a)
 	if err != nil {
 		return 0, fmt.Errorf("postgres: save analysis: %w", err)
 	}
 	var id int64
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		id, err = s.insertAnalysis(ctx, tx, a, rows)
+		id, err = s.insertAnalysis(ctx, tx, a, document)
 		return err
 	})
 	if err != nil {
@@ -53,21 +52,15 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 	return model.AnalysisID(id), nil
 }
 
-// encodeAnalysis does the encoding before the transaction, so the lock is not
-// held for it.
-func encodeAnalysis(a model.Analysis) (analysisRows, error) {
-	set, err := packed.Pack(a)
-	if err != nil {
-		return analysisRows{}, err
-	}
-	// The paths and changes are in the set.
-	a.ID, a.CreatedAt, a.Paths, a.Changes = 0, time.Time{}, nil, nil
-	document, err := json.Marshal(a)
-	return analysisRows{document: document, set: set}, err
+// encodeAnalysis returns the stored document of a, which leaves out its ID,
+// CreatedAt and Paths: those have columns and rows of their own.
+func encodeAnalysis(a model.Analysis) ([]byte, error) {
+	a.ID, a.CreatedAt = 0, time.Time{}
+	return json.Marshal(a)
 }
 
-// insertAnalysis writes rows and returns the new ID.
-func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis, rows analysisRows) (int64, error) {
+// insertAnalysis writes a, with document as its JSON, and returns the new ID.
+func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis, document []byte) (int64, error) {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockSaveAnalysis); err != nil {
 		return 0, err
 	}
@@ -84,11 +77,11 @@ func (s *Store) insertAnalysis(ctx context.Context, tx pgx.Tx, a model.Analysis,
 		path_format, path_dictionary)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 		[]byte(a.Environment), string(a.Kind), string(a.Status), []byte(a.Fingerprint),
-		repoURL, number, created, rows.document, rows.set.Format, rows.set.Dictionary).Scan(&id)
+		repoURL, number, created, document, a.Paths.Format, a.Paths.Dictionary).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
-	packets := rows.set.Packets
+	packets := a.Paths.Packets
 	_, err = tx.CopyFrom(ctx, pgx.Identifier{"analysis_path_sets"}, []string{"analysis_id", "source", "body"},
 		pgx.CopyFromSlice(len(packets), func(i int) ([]any, error) {
 			return []any{id, []byte(packets[i].Source), packets[i].Data}, nil

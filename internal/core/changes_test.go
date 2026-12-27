@@ -541,7 +541,7 @@ func TestComparedBeforeBuildsOneSpace(t *testing.T) {
 }
 
 // testScribble overwrites every class list of every Change in place, so a
-// class that shares memory with a stored Before would show.
+// class that shares memory with another row or with a stored Before would show.
 func testScribble(changes []model.Change) {
 	for _, c := range changes {
 		for _, l := range testLists(c) {
@@ -567,11 +567,21 @@ func TestChangeOfRemovedEndpointSharesNothingWithBefore(t *testing.T) {
 
 	bf := testBefore(t, withDB)
 	passed := testWithBefore(t, base, bf)
-	a := analyze(t, passed)
+	res, err := try(context.Background(), t, newAnalyzerWith(t, adapters(), roomy()), passed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testutil.List(t, res)
 	if len(testChangesOf(a, dep("default", "db"), web)) == 0 {
 		t.Fatal("no Change for the removed db")
 	}
 	testScribble(a.Changes)
+	// The rows of the result itself: its dictionary, packets and their list.
+	clear(res.Paths.Dictionary)
+	for _, p := range res.Paths.Packets {
+		clear(p.Data)
+	}
+	clear(res.Paths.Packets)
 	if !reflect.DeepEqual(testutil.List(t, *passed.Before), testBefore(t, withDB)) {
 		t.Error("changing the classes listed for a removed endpoint changed the Before")
 	}

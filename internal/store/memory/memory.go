@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/pathset"
 	"github.com/Soo-de/suiro/internal/store"
 	"github.com/Soo-de/suiro/internal/store/packed"
 )
@@ -38,8 +39,8 @@ var _ store.ReadStore = (*Store)(nil)
 
 // record is one saved analysis; it never changes once it is in the store.
 type record struct {
-	// data is the analysis as JSON, without ID, CreatedAt, Paths and Changes,
-	// so that every read decodes its own copy.
+	// data is the analysis as JSON, without ID, CreatedAt and Paths, so that
+	// every read decodes its own copy.
 	data      []byte
 	createdAt time.Time
 	// set serves PathSet and holds the packets, in ascending source order, that
@@ -67,12 +68,16 @@ func New(clock func() time.Time) *Store {
 
 // SaveAnalysis stores a copy of a and returns its new ID, larger than every
 // earlier one. The ID and CreatedAt of a are ignored. It stores nothing and
-// errors when a fails a.Validate.
+// errors when a fails pathset.Validate, which unpacks every row, or has an
+// endpoint key that is not valid UTF-8.
 func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.AnalysisID, error) {
 	if err := done(ctx); err != nil {
 		return 0, err
 	}
-	if err := a.Validate(); err != nil {
+	if err := pathset.Validate(a); err != nil {
+		return 0, fmt.Errorf("memory: save analysis: %w", err)
+	}
+	if err := packed.CheckKeys(a.Endpoints); err != nil {
 		return 0, fmt.Errorf("memory: save analysis: %w", err)
 	}
 	r, saved, err := newRecord(a)
@@ -91,13 +96,10 @@ func (s *Store) SaveAnalysis(ctx context.Context, a model.Analysis) (model.Analy
 }
 
 // newRecord copies a into a record and returns the decoded copy, without the
-// paths and changes, as well.
+// paths, as well.
 func newRecord(a model.Analysis) (*record, model.Analysis, error) {
-	set, err := packed.Pack(a)
-	if err != nil {
-		return nil, model.Analysis{}, err
-	}
-	a.ID, a.CreatedAt, a.Paths, a.Changes = 0, time.Time{}, nil, nil
+	set := cloneSet(a.Paths)
+	a.ID, a.CreatedAt = 0, time.Time{}
 	data, err := json.Marshal(a)
 	if err != nil {
 		return nil, model.Analysis{}, err
@@ -227,13 +229,17 @@ func (s *Store) PathSet(ctx context.Context, id model.AnalysisID) (model.PathSet
 	if err != nil {
 		return model.PathSet{}, err
 	}
-	set := r.set
+	return cloneSet(r.set), nil
+}
+
+// cloneSet copies set with every byte it holds.
+func cloneSet(set model.PathSet) model.PathSet {
 	set.Dictionary = slices.Clone(set.Dictionary)
 	set.Packets = slices.Clone(set.Packets)
 	for i := range set.Packets {
 		set.Packets[i].Data = slices.Clone(set.Packets[i].Data)
 	}
-	return set, nil
+	return set
 }
 
 // packets returns the record's packets of sources, leaving out those it lacks.

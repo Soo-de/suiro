@@ -2,6 +2,7 @@ package memory_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -75,8 +76,8 @@ func TestReadsCarryNoPaths(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read: %v", err)
 			}
-			if got.Paths != nil {
-				t.Errorf("Paths = %d paths (nil: false), want nil", len(got.Paths))
+			if !reflect.DeepEqual(got.Paths, model.PathSet{}) {
+				t.Errorf("Paths = format %d with %d packets, want the zero PathSet", got.Paths.Format, len(got.Paths.Packets))
 			}
 			want := saved
 			want.ID, want.CreatedAt, want.Paths, want.Changes = id, got.CreatedAt, nil, nil

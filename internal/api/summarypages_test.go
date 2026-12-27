@@ -284,11 +284,15 @@ func TestEdgeCounterTakesPathsInAnyGrouping(t *testing.T) {
 func TestSummarizeReadsNoPaths(t *testing.T) {
 	a := storetest.Lab()
 	edges := []api.Edge{summaryEdge(summaryNS("data"), summaryNS("shop"), 4, 3, 2, 1)}
-	with := api.Summarize(a.ToModel(t), edges)
+	whole := a.ToModel(t)
+	with := api.Summarize(whole, edges)
 	a.Paths = nil
 	without := api.Summarize(a.ToModel(t), edges)
-	if !reflect.DeepEqual(with, without) || !reflect.DeepEqual(with.Edges, edges) {
-		t.Errorf("with paths %+v\nwithout %+v", with.Edges, without.Edges)
+	// Paths that no one can read make no difference either.
+	storetest.ScribbleSet(whole.Paths)
+	damaged := api.Summarize(whole, edges)
+	if !reflect.DeepEqual(with, without) || !reflect.DeepEqual(with, damaged) || !reflect.DeepEqual(with.Edges, edges) {
+		t.Errorf("with paths %+v\nwithout %+v\ndamaged %+v", with.Edges, without.Edges, damaged.Edges)
 	}
 }
 

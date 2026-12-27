@@ -139,9 +139,9 @@ func (s *Service) postpone(ctx context.Context, env string, err error) bool {
 	return true
 }
 
-// latestBaseline returns the environment's baseline in force with all its
-// paths and changes, in the stored order; found is false when there is none. It
-// errors rather than return part of them.
+// latestBaseline returns the environment's baseline in force with its packed
+// paths and changes; found is false when there is none. It errors when the store
+// cannot give the whole set; what the set holds is for current to check.
 func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analysis, found bool, err error) {
 	a, err = s.analyses.LatestBaseline(ctx, env)
 	if errors.Is(err, store.ErrNotFound) {
@@ -150,12 +150,8 @@ func (s *Service) latestBaseline(ctx context.Context, env string) (a model.Analy
 	if err != nil {
 		return model.Analysis{}, false, err
 	}
-	set, err := s.analyses.PathSet(ctx, a.ID)
-	if err != nil {
+	if a.Paths, err = s.analyses.PathSet(ctx, a.ID); err != nil {
 		return model.Analysis{}, false, err
-	}
-	if a.Paths, a.Changes, err = pathset.Unpack(set); err != nil {
-		return model.Analysis{}, false, fmt.Errorf("inputs: analysis %d: %w", a.ID, err)
 	}
 	return a, true, nil
 }
@@ -264,9 +260,11 @@ func cloneProblems(ps []model.Problem) []model.Problem {
 }
 
 // current reports whether a was made by this build's schema and algorithm and
-// is valid, so that it can be compared with.
+// is valid, its packed paths and changes included, so that it can be compared
+// with. Cost: unpacking every row of an analysis of this build.
 func current(a model.Analysis) bool {
-	return a.SchemaVersion == model.SchemaVersion && a.AlgorithmVersion == model.AlgorithmVersion && a.Validate() == nil
+	return a.SchemaVersion == model.SchemaVersion && a.AlgorithmVersion == model.AlgorithmVersion &&
+		pathset.Validate(a) == nil
 }
 
 // outdatedProblem marks a as a Before that this build could not analyze

@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -77,6 +78,24 @@ func Failed() testutil.Listed {
 	a.Endpoints = []model.Endpoint{}
 	a.Paths = []model.Path{}
 	a.Problems = []model.Problem{{Reason: model.ReasonAnalysisTimeout, Subject: "lab"}}
+	return a
+}
+
+// ScribbleSet overwrites every byte and packet of set in place, so that a copy
+// which shares memory with it shows.
+func ScribbleSet(set model.PathSet) {
+	clear(set.Dictionary)
+	for _, p := range set.Packets {
+		clear(p.Data)
+	}
+	clear(set.Packets)
+}
+
+// sourcesOutOfOrder is Lab with the paths of its second source first, which is
+// the broken order that packed paths can still have.
+func sourcesOutOfOrder() testutil.Listed {
+	a := Lab()
+	a.Paths = slices.Concat(a.Paths[2:3], a.Paths[:2], a.Paths[3:])
 	return a
 }
 

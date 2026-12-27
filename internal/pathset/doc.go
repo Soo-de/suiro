@@ -17,6 +17,7 @@
 // in memory. The format has a number (Format), stored by the caller beside the
 // bytes.
 //
-// The package only encodes: it computes no verdicts, does no I/O and does not
-// check model invariants (see model.Analysis.Validate).
+// The package only encodes: it computes no verdicts and does no I/O. Reading does
+// not check model invariants; Validate does, for an analysis with its packed
+// rows.
 package pathset
