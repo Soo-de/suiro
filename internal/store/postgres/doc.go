@@ -34,5 +34,5 @@
 // IDs never repeat and increase across servers that share a database. When two
 // such servers save the same read of a key at once, only one row is added.
 // CreatedAt comes from the saving server's clock (see store.AnalysisStore).
-// No save removes anything; only a migration may remove stored analyses.
+// No save or load removes anything; only DeleteExpired and migrations do.
 package postgres
