@@ -1660,7 +1660,7 @@ func TestChartDatabaseVolumeThere(t *testing.T) {
 				t.Errorf("storage %s, want %s", got.String(), c.want)
 			}
 			notes := out["suiro/templates/NOTES.txt"]
-			note := fmt.Sprintf("The database volume keeps its installed size, %s; database.bundled.size is %s.", c.want, c.set)
+			note := fmt.Sprintf("The database volume stays at %s; database.bundled.size is %s.", c.want, c.set)
 			if strings.Contains(notes, "The database volume") != c.note || c.note && !strings.Contains(notes, note) {
 				t.Errorf("want note %t %q, got notes:\n%s", c.note, note, notes)
 			}
