@@ -356,6 +356,52 @@ func TestReadsUnchangedDigestMovesOnlyLastComplete(t *testing.T) {
 	testPGWantReadRows(t, url, 2, 1)
 }
 
+func TestReadsSaveRepairsTheBody(t *testing.T) {
+	for name, damage := range map[string]string{
+		"damaged": `UPDATE read_bodies SET body = '[]'`,
+		"emptied": `UPDATE read_bodies SET body = ''`,
+		"deleted": `DELETE FROM read_bodies`,
+	} {
+		for saver, source := range map[string]model.SourceID{"the same key": "shop/a", "another key": "shop/b"} {
+			t.Run(name+", saved by "+saver, func(t *testing.T) {
+				s, url := testOpen(t)
+				first := testPGReadOf(t, model.ReadKey{Source: "shop/a"}, "rev", testPGBody, 1)
+				testPGSaveReads(t, s, first)
+				packetsExec(t, pgtest.Conn(t, url), damage)
+
+				again := first
+				again.Key.Source = source
+				testPGSaveReads(t, s, again)
+
+				testPGWantRead(t, testPGSnapshot(t, s, first.Key, first.Digest), first)
+				testPGWantRead(t, testPGSnapshot(t, s, again.Key, again.Digest), again)
+				reads := 1
+				if again.Key != first.Key {
+					reads = 2
+				}
+				testPGWantReadRows(t, url, reads, 1)
+			})
+		}
+	}
+}
+
+// A digest that comes back after another one adds a read, over the body its
+// first read left.
+func TestReadsSaveRepairsTheBodyOfAnEarlierRead(t *testing.T) {
+	s, url := testOpen(t)
+	key := model.ReadKey{Source: "shop/a"}
+	a := testPGReadOf(t, key, "rev-a", testPGBody, 1)
+	b := testPGReadOf(t, key, "rev-b", `{"kind":"Other"}`, 2)
+	testPGSaveReads(t, s, a, b)
+	if _, err := pgtest.Conn(t, url).Exec(t.Context(), `UPDATE read_bodies SET body = '[]' WHERE digest = $1`,
+		[]byte(a.Digest)); err != nil {
+		t.Fatalf("damage the body: %v", err)
+	}
+
+	testPGSaveReads(t, s, a)
+	testPGWantRead(t, testPGSnapshot(t, s, key, a.Digest), a)
+}
+
 func TestReadsLatestInByteOrder(t *testing.T) {
 	s, _ := testOpen(t)
 	if got := testPGRecords(t, s); len(got) != 0 {

@@ -241,7 +241,7 @@ func TestBodyLastUsed(t *testing.T) {
 	// The same content again only extends the read, whatever its revision.
 	clock.Set(testT0.Add(48 * time.Hour))
 	testPGSaveReads(t, s, testPGReadOf(t, key, "rev-2", testPGBody, 5))
-	testWantUsed(t, conn, d, testT0, "a save that only extends a read")
+	testWantUsed(t, conn, d, testT0.Add(48*time.Hour), "a save that only extends a read")
 
 	moved := testT0.Add(72 * time.Hour)
 	clock.Set(moved)
