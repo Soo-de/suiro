@@ -94,8 +94,8 @@ func (s *Service) rebuildSnapshots(ctx context.Context, a model.Analysis, regist
 		if !registered[ref.Key.Source] {
 			return nil, fmt.Errorf("%w: source %q of analysis %d is no longer registered", ErrNotRebuildable, ref.Key.Source, a.ID)
 		}
-		snap, err := s.readStore.Snapshot(ctx, ref.Key, ref.Digest)
-		if errors.Is(err, store.ErrNotFound) {
+		snap, err := s.loadRead(ctx, ref.Key, ref.Digest)
+		if lostRead(err) {
 			return nil, fmt.Errorf("%w: %w", ErrNotRebuildable, err)
 		}
 		if err != nil {

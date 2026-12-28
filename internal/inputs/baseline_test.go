@@ -300,7 +300,7 @@ func TestServiceBundleHeldReadMissingFromTheStore(t *testing.T) {
 	if reasons := testLoopReasons(got, "prod/t/a"); !slices.Contains(reasons, model.ReasonSourceUnread) {
 		t.Errorf("problems of prod/t/a = %v, want source-unread", reasons)
 	}
-	logged := fakeAwaitLog(t, lr.logs, "held read missing from the store", 1)[0]
+	logged := fakeAwaitLog(t, lr.logs, "held read cannot be used", 1)[0]
 	if logged.level != slog.LevelWarn || logged.attrs["environment"] != "prod" ||
 		logged.attrs["source"] != "prod/t/a" || logged.attrs["digest"] != string(a.Digest) {
 		t.Errorf("record = %v, want a Warn naming prod, prod/t/a and its digest", logged)

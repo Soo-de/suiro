@@ -401,8 +401,8 @@ func readsBodies(t *testing.T, s store.ReadStore, key model.ReadKey, d model.Dig
 	return bodies
 }
 
-// ReadStore.Snapshot: "It returns ErrNotFound when key has no read with digest
-// d."
+// ReadStore.Snapshot: "It returns ErrNotFound when key has no read with digest d
+// or its body is gone".
 func testReadsNotFound(t *testing.T, open readsOpener) {
 	s := open(t)
 	mine := readsSnapshot(t, readsTargetA, "rev-a", "one", 1)

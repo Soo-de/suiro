@@ -102,6 +102,12 @@ func sourceProblems(e *sourceEntry) []model.Problem {
 	return out
 }
 
+// ofHeldRead reports whether p is one that sourceProblems only says of a
+// source with a held read.
+func ofHeldRead(p model.Problem) bool {
+	return p.Reason == model.ReasonSourceStale || p.Reason == model.ReasonCodeUnknown
+}
+
 // statusText is what the collector last said of a source; st may be nil.
 func statusText(st *model.SourceStatus) string {
 	if st == nil {

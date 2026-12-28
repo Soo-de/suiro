@@ -1,6 +1,7 @@
 package inputs_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -341,11 +342,20 @@ type fakeStore struct {
 	mu          sync.Mutex
 	saveErr     error
 	snapshotErr error
-	saves       []model.Snapshot // every SaveRead call, failed ones included
-	afterSave   func()           // runs after a successful save, ignoring ctx
+	// damaged fails Snapshot of a digest until a read of it is saved.
+	damaged   map[model.Digest]error
+	saves     []model.Snapshot // every SaveRead call, failed ones included
+	afterSave func()           // runs after a successful save, ignoring ctx
+	held      map[model.Digest]func()
 }
 
-func fakeNewStore() *fakeStore { return &fakeStore{ReadStore: memory.New(time.Now)} }
+func fakeNewStore() *fakeStore {
+	return &fakeStore{
+		ReadStore: memory.New(time.Now),
+		damaged:   map[model.Digest]error{},
+		held:      map[model.Digest]func(){},
+	}
+}
 
 func (s *fakeStore) SaveRead(ctx context.Context, snap model.Snapshot) error {
 	s.mu.Lock()
@@ -359,6 +369,7 @@ func (s *fakeStore) SaveRead(ctx context.Context, snap model.Snapshot) error {
 		return err
 	}
 	s.mu.Lock()
+	delete(s.damaged, snap.Digest)
 	hook := s.afterSave
 	s.mu.Unlock()
 	if hook != nil {
@@ -375,12 +386,39 @@ func (s *fakeStore) setAfterSave(f func()) {
 
 func (s *fakeStore) Snapshot(ctx context.Context, key model.ReadKey, d model.Digest) (model.Snapshot, error) {
 	s.mu.Lock()
-	err := s.snapshotErr
+	err := cmp.Or(s.snapshotErr, s.damaged[d])
+	wait := s.held[d]
+	delete(s.held, d)
 	s.mu.Unlock()
+	if wait != nil {
+		wait()
+	}
 	if err != nil {
 		return model.Snapshot{}, fmt.Errorf("fake store: %w", err)
 	}
 	return s.ReadStore.Snapshot(ctx, key, d)
+}
+
+func (s *fakeStore) damage(d model.Digest, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.damaged[d] = err
+}
+
+// holdSnapshot makes the next Snapshot of d wait for release; entered delivers
+// once it waits. The test's end releases it too.
+func (s *fakeStore) holdSnapshot(t *testing.T, d model.Digest) (entered <-chan struct{}, release func()) {
+	t.Helper()
+	in, gate := make(chan struct{}, 1), make(chan struct{})
+	release = sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(release)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.held[d] = func() {
+		in <- struct{}{}
+		<-gate
+	}
+	return in, release
 }
 
 func (s *fakeStore) setSaveErr(err error) {
