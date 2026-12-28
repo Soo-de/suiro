@@ -5,11 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
-	"os"
-	"slices"
 	"sync"
 	"time"
 
@@ -58,7 +55,7 @@ type liveParts struct {
 	closeStore func()
 }
 
-// buildLive makes the analyzer, profiles, store, Service and handler, in that
+// buildLive makes the analyzer, profile, store, Service and handler, in that
 // order, and binds nothing; the first failing step ends it and leaves no store
 // open.
 func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clock inputs.Clock, log *slog.Logger) (liveParts, error) {
@@ -67,15 +64,14 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 	if err != nil {
 		return liveParts{}, fmt.Errorf("analyzer: %w", err)
 	}
-	profiles, err := liveProfiles(live)
+	profile, err := liveProfile(live)
 	if err != nil {
 		return liveParts{}, err
 	}
-	if profiles == nil {
+	if live.ClusterProfileFile == "" {
 		log.WarnContext(ctx, "no cluster profile file; every analysis assumes an unknown profile")
 	} else {
-		log.InfoContext(ctx, "cluster profile loaded", "file", live.ClusterProfileFile,
-			"environments", slices.Sorted(maps.Keys(profiles)))
+		log.InfoContext(ctx, "cluster profile loaded", "file", live.ClusterProfileFile)
 	}
 	st, closeStore, err := openLiveStore(ctx, live, log)
 	if err != nil {
@@ -94,7 +90,7 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		Heartbeat:        live.Heartbeat,
 		ReadStore:        st,
 		AnalysisStore:    st,
-		Profiles:         profiles,
+		GlobalProfile:    profile,
 		Analyzer:         analyzer,
 		Limits:           live.AnalysisLimits,
 		AnalysisTimeout:  live.AnalysisTimeout,
@@ -156,30 +152,21 @@ func runLive(ctx context.Context, addr string, parts liveParts, log *slog.Logger
 	return err
 }
 
-// liveProfiles returns the cluster profile file's profile for every
-// environment in force in the registrations folder; nil without a profile
-// file. Both are read once, so an environment a later reload adds has none.
-func liveProfiles(live config.LiveMode) (map[string]model.ClusterProfile, error) {
+// liveProfile returns the cluster profile file's profile, read once; zero
+// without one.
+func liveProfile(live config.LiveMode) (model.ClusterProfile, error) {
 	if live.ClusterProfileFile == "" {
-		return nil, nil
+		return model.ClusterProfile{}, nil
 	}
 	data, err := readLocalFile(live.ClusterProfileFile)
 	if err != nil {
-		return nil, fmt.Errorf("cluster profile file %q: %w", live.ClusterProfileFile, err)
+		return model.ClusterProfile{}, fmt.Errorf("cluster profile file %q: %w", live.ClusterProfileFile, err)
 	}
 	profile, err := inputs.LoadProfile(data)
 	if err != nil {
-		return nil, fmt.Errorf("cluster profile file %q: %w", live.ClusterProfileFile, err)
+		return model.ClusterProfile{}, fmt.Errorf("cluster profile file %q: %w", live.ClusterProfileFile, err)
 	}
-	regs, _, err := inputs.LoadRegistrationsFolder(os.DirFS(live.RegistrationsDir))
-	if err != nil {
-		return nil, fmt.Errorf("registrations folder %q: %w", live.RegistrationsDir, err)
-	}
-	out := map[string]model.ClusterProfile{}
-	for _, name := range regs.Environments() {
-		out[name] = profile
-	}
-	return out, nil
+	return profile, nil
 }
 
 // liveSet is live mode's api.EnvironmentLister, api.SourceLister and

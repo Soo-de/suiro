@@ -294,7 +294,7 @@ func (s *Service) baselineInput(ctx context.Context, w *worker, view View, befor
 	})
 	in.UsedNamespaces = fallback(in)
 	var err error
-	if in.Profile, err = adminPart(s.profiles[w.env], func(string) bool { return true }); err != nil {
+	if in.Profile, err = adminPart(view.Profile, func(string) bool { return true }); err != nil {
 		return BundleInput{}, err
 	}
 	if s.rules != nil {

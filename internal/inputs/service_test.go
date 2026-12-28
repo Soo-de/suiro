@@ -53,23 +53,11 @@ func TestNewServiceOptionalFieldsMayBeNil(t *testing.T) {
 	h := testServiceSetup(t, testServiceYAML())
 	h.cfg.Clock = nil
 	h.open(t, func(c *inputs.Config) {
-		c.Log, c.Clock, c.Profiles, c.RuleStore = nil, nil, nil, nil
+		c.Log, c.Clock, c.RuleStore = nil, nil, nil
 	})
 	h.open(t, func(c *inputs.Config) {
-		c.Profiles = map[string]model.ClusterProfile{"prod": {CNI: "calico"}}
 		c.RuleStore = fakeRulesOf(model.RuleSet{})
 	})
-}
-
-func TestNewServiceProfilesAreCloned(t *testing.T) {
-	h := testServiceSetup(t, testServiceYAML())
-	profiles := map[string]model.ClusterProfile{"prod": {CNI: "calico"}}
-	svc := h.open(t, func(c *inputs.Config) { c.Profiles = profiles })
-	profiles["dev"] = model.ClusterProfile{CNI: "cilium"}
-	delete(profiles, "prod")
-	if got := svc.Environments(); len(got) != 3 {
-		t.Errorf("Environments = %v after the caller changed Profiles", got)
-	}
 }
 
 func TestNewServiceConfigErrors(t *testing.T) {

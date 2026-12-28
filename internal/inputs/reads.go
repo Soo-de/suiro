@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,9 +28,10 @@ type ReadsConfig struct {
 	Cloud            rpc.Collector // reads aws and cluster sources; nil = no cloud-collector address
 	Heartbeat        time.Duration // the collectors' heartbeat interval; > 0
 	Store            store.ReadStore
-	// Profiles is the admin profile by environment; only KeptTagKeys are
-	// used, for the aws source. A missing environment counts as zero.
-	Profiles map[string]model.ClusterProfile
+	// GlobalProfile is the admin profile of every environment: View returns
+	// it, and the aws source carries its KeptTagKeys. The caller must not
+	// change it afterwards.
+	GlobalProfile model.ClusterProfile
 	// Changed, when set, is told that the View of an environment may differ:
 	// after a source's State, Reason or Message changed, after a read was
 	// accepted or rejected, and after a reload. It is called with no lock
@@ -52,7 +52,7 @@ type Reads struct {
 	heartbeat  time.Duration
 	collectors [collectorCount]rpc.Collector
 	store      store.ReadStore
-	profiles   map[string]model.ClusterProfile
+	global     model.ClusterProfile
 	changed    func(environment string)
 	log        *slog.Logger
 	clock      Clock
@@ -94,6 +94,9 @@ type View struct {
 	// Problems are Registrations.Problems of the environment and those of
 	// each source, sorted as Assemble sorts problems; nil when none.
 	Problems []model.Problem
+	// Profile is the admin profile of the environment; it is shared with
+	// Reads, so do not change it.
+	Profile model.ClusterProfile
 }
 
 // SourceView is one registered source and its read.
@@ -166,7 +169,7 @@ func newReads(c ReadsConfig) (*Reads, error) {
 		heartbeat:  c.Heartbeat,
 		collectors: [collectorCount]rpc.Collector{gitCollector: c.Git, cloudCollector: c.Cloud},
 		store:      c.Store,
-		profiles:   maps.Clone(c.Profiles),
+		global:     c.GlobalProfile,
 		changed:    c.Changed,
 		log:        cmp.Or(c.Log, slog.New(slog.DiscardHandler)),
 		clock:      c.Clock,
@@ -197,7 +200,7 @@ func (r *Reads) acceptSources(g registration) error {
 func (r *Reads) sourcesOf(regs *Registrations) []model.Source {
 	var sources []model.Source
 	for _, env := range regs.names {
-		sources = append(sources, regs.environments[env].sourcesWith(r.profiles[env])...)
+		sources = append(sources, regs.environments[env].sourcesWith(r.global)...)
 	}
 	slices.SortFunc(sources, func(a, b model.Source) int { return cmp.Compare(a.ID, b.ID) })
 	return sources
@@ -315,7 +318,7 @@ func (r *Reads) view(environment string) (View, error) {
 	if !ok {
 		return View{}, fmt.Errorf("%w: %q", ErrUnknownEnvironment, environment)
 	}
-	v := View{Environment: environment, Problems: r.regs.Problems(environment)}
+	v := View{Environment: environment, Problems: r.regs.Problems(environment), Profile: r.global}
 	for _, src := range registered.sources {
 		e := r.entries[src.ID]
 		sv := SourceView{Source: ownSource(e.src)}

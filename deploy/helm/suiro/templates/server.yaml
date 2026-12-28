@@ -1,8 +1,6 @@
 {{- $fn := include "suiro.fullname" . -}}
 {{- $ctx := dict "root" . "component" "server" -}}
-{{- /* Only a profile or environment change restarts the server: it reads both once, while applications reload live. */ -}}
-{{- $envNames := list -}}
-{{- range .Values.registrations.environments }}{{ $envNames = append $envNames .name }}{{ end -}}
+{{- /* Only a change of the global profile restarts the server, since it reads that once; registrations reload live. */ -}}
 {{ include "suiro.serviceAccount" $ctx }}
 ---
 apiVersion: apps/v1
@@ -24,7 +22,7 @@ spec:
       labels:
         {{- include "suiro.labels" $ctx | nindent 8 }}
       annotations:
-        checksum/start: {{ dict "profile" .Values.clusterProfile "environments" $envNames | toJson | sha256sum }}
+        checksum/start: {{ dict "profile" .Values.clusterProfile | toJson | sha256sum }}
     spec:
       serviceAccountName: {{ $fn }}-server
       automountServiceAccountToken: false

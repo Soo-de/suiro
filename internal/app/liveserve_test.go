@@ -531,3 +531,81 @@ func TestServeLiveRegistrationsFolderMissingWithProfile(t *testing.T) {
 		t.Errorf("error %q, want it to contain %s and not cluster profile file", err, want)
 	}
 }
+
+// testEnvProfileRecord returns the one log record with msg.
+func testEnvProfileRecord(t *testing.T, r *testLiveRun, msg, level string) map[string]any {
+	t.Helper()
+	got := r.log.records(t, msg)
+	if len(got) != 1 || got[0]["level"] != level {
+		t.Fatalf("records %q = %v, want one of level %s", msg, got, level)
+	}
+	return got[0]
+}
+
+func TestServeLiveLogsAMissingProfile(t *testing.T) {
+	r := testLiveStart(t, testLiveConfig(t, testLiveRegistrations("deploy")))
+	testEnvProfileRecord(t, r, "no cluster profile file; every analysis assumes an unknown profile", "WARN")
+	if got := r.log.records(t, "cluster profile loaded"); len(got) != 0 {
+		t.Errorf("records %v without a profile file", got)
+	}
+}
+
+func TestServeLiveLogsTheProfileFile(t *testing.T) {
+	cfg := testLiveConfig(t, testLiveRegistrations("deploy"))
+	cfg.Live.ClusterProfileFile = testLiveWriteFile(t, "profile.yaml", "cni: calico\n")
+	r := testLiveStart(t, cfg)
+	rec := testEnvProfileRecord(t, r, "cluster profile loaded", "INFO")
+	if rec["file"] != cfg.Live.ClusterProfileFile {
+		t.Errorf("file = %v, want %q", rec["file"], cfg.Live.ClusterProfileFile)
+	}
+	for key := range rec {
+		if !slices.Contains([]string{"time", "level", "msg", "file"}, key) {
+			t.Errorf("record %v holds the attribute %q, want file only", rec, key)
+		}
+	}
+}
+
+func TestServeLiveProfileOfAnEnvironmentAddedAfterStart(t *testing.T) {
+	cfg := testLiveConfig(t, testLiveRegistrations("deploy"))
+	cfg.Live.ClusterProfileFile = testLiveWriteFile(t, "profile.yaml", "cni: calico\n")
+	r := testLiveStart(t, cfg)
+	r.git.nextWatch(t)
+	r.awaitWorker(t)
+
+	regs := testLiveRegistrations("deploy") + `  - name: "worker"
+    team: "payments"
+    environment: "prod"
+    source: {repoURL: "https://github.com/acme/payments", path: "deploy", targetRevision: main, render: plain}
+    destination: {namespace: "payments"}
+`
+	regs = strings.Replace(regs, "environments:\n  - name: \"lab\"\n", "environments:\n  - name: \"lab\"\n  - name: \"prod\"\n", 1)
+	testutil.WriteRegistrations(t, cfg.Live.RegistrationsDir, regs)
+	r.clock.fireUntil(t, inputs.QuietPeriod, "the registrations reload", func() bool {
+		return len(r.log.records(t, "registrations reloaded")) > 0
+	})
+
+	w := r.git.nextWatch(t)
+	deadline := time.After(testLiveWait)
+	for r.clock.requests(inputs.FirstBaselineWait) < 2 {
+		select {
+		case <-deadline:
+			t.Fatal("the new environment's baseline loop never started")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	r.git.publish(w, testutil.Snapshot(t, model.ReadKey{Source: "prod/payments/worker"}, "api.yaml", testAPIManifests))
+	var id model.AnalysisID
+	r.clock.fireUntil(t, inputs.QuietPeriod, "the baseline of prod", func() bool {
+		for _, e := range r.environments(t) {
+			if e.Name == "prod" && e.Baseline != nil {
+				id = e.Baseline.ID
+				return true
+			}
+		}
+		return false
+	})
+	p := testLiveSummary(t, r, id).Profile
+	if p.CNI != "calico" || p.Sources["cni"] != model.ProfileFromAdmin {
+		t.Errorf("prod: profile cni %q from %q, want calico from admin", p.CNI, p.Sources["cni"])
+	}
+}

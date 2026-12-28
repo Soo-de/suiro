@@ -950,8 +950,8 @@ func TestChartChecksumStart(t *testing.T) {
 		{"application added", []string{testChartRegValues(t, envLab, []model.ApplicationSpec{web, testChartApp("a", "b", "lab")}), calico}, true},
 		{"application changed", []string{testChartRegValues(t, envLab, []model.ApplicationSpec{changedApp}), calico}, true},
 		{"application removed", []string{testChartRegValues(t, envLab, nil), calico}, true},
-		{"environment added", []string{testChartRegValues(t, prodEnv, []model.ApplicationSpec{web}), calico}, false},
-		{"environment renamed", []string{testChartRegValues(t, awsEnv, []model.ApplicationSpec{web}), calico}, false},
+		{"environment added", []string{testChartRegValues(t, prodEnv, []model.ApplicationSpec{web}), calico}, true},
+		{"environment renamed", []string{testChartRegValues(t, awsEnv, []model.ApplicationSpec{web}), calico}, true},
 		{"profile changed", []string{testChartRegValues(t, envLab, []model.ApplicationSpec{web}), "yaml:clusterProfile: {cni: cilium}"}, false},
 		{"profile removed", []string{testChartRegValues(t, envLab, []model.ApplicationSpec{web})}, false},
 	}
