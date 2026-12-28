@@ -45,11 +45,12 @@
 // registrations in force, the snapshots from the read store by the analysis's
 // inputs, the input problems from the analysis's own problems (the codes only
 // inputs raises), the admin part of the profile from the values the analysis
-// took from the admin, and the rule set from the rule store by version. The
-// used namespaces are the analysis's own (model.Analysis.UsedNamespaces). It
-// returns the Bundle only when its
+// took from the admin, the aws source's tag keys from the analysis's own
+// sources (from its profile in a record without them), and the rule set from
+// the rule store by version. The used namespaces are the analysis's own
+// (model.Analysis.UsedNamespaces). It returns the Bundle only when its
 // fingerprint is the analysis's; a read that is gone or damaged, a changed
-// registration or limits, or any other difference is ErrNotRebuildable.
+// source definition or limits, or any other difference is ErrNotRebuildable.
 //
 // Service.Run keeps one baseline loop per environment in force.
 // A loop runs a baseline once the environment's inputs have stayed unchanged
