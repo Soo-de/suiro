@@ -101,7 +101,7 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 	if err != nil {
 		return liveParts{}, fmt.Errorf("registrations folder %q: %w", live.RegistrationsDir, err)
 	}
-	set := liveSet{environments: svc.Environments, view: svc.View, rebuild: svc.Rebuild, analyses: st, analyzer: analyzer}
+	set := liveSet{environments: svc.Environments, view: svc.View, rebuild: shareOpening(svc.Rebuild), analyses: st, analyzer: analyzer}
 	h, err := api.NewHandler(api.Options{
 		Analyses:       st,
 		Environments:   set,
