@@ -303,8 +303,9 @@ type ClusterProfile struct {
 	ExternalSNAT Toggle `json:"externalSNAT,omitempty"`
 	// ExcludeSNATCIDRs are destinations outside the VPC toward which the VPC
 	// CNI does not translate (AWS_VPC_K8S_CNI_EXCLUDE_SNAT_CIDRS, for
-	// peered or transit networks). It is read with ExternalSNAT, so when
-	// that is known an empty list means none.
+	// peered or transit networks). It matters only with ExternalSNAT off,
+	// where an empty list means none: an entered profile that sets off must
+	// write the list, even empty.
 	ExcludeSNATCIDRs []netip.Prefix `json:"excludeSNATCIDRs,omitempty"`
 	CustomNetworking Toggle         `json:"customNetworking,omitempty"`
 	// EphemeralPorts are the client ports pods use for outgoing

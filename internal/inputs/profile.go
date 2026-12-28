@@ -30,6 +30,7 @@ var (
 // YAML boolean, true meaning on. KeptTagKeys come back sorted and without
 // repeats. The error wraps ErrInvalidProfile: on what decodeYAML refuses, on
 // a value of no allowed form, and on "sources", which only an analysis sets.
+// It also errors when externalSNAT is off and excludeSNATCIDRs is not written.
 func LoadProfile(data []byte) (model.ClusterProfile, error) {
 	p, err := loadProfile(data)
 	if err != nil {
@@ -97,6 +98,9 @@ func checkProfileValues(p model.ClusterProfile) error {
 	case "", "standard", "strict":
 	default:
 		return fmt.Errorf("networkPolicyMode %q is neither standard nor strict", p.NetworkPolicyMode)
+	}
+	if p.ExternalSNAT == model.ToggleOff && p.ExcludeSNATCIDRs == nil {
+		return errors.New("externalSNAT is off: excludeSNATCIDRs must be written too, [] for none")
 	}
 	if r := p.EphemeralPorts; r != nil {
 		if r.From > r.To {
