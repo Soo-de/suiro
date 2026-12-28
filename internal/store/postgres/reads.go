@@ -30,9 +30,10 @@ type encodedRead struct {
 
 // SaveRead records snap, with its times to the microsecond. When the key's
 // last saved read has the same digest and contract version, only that read's
-// LastCompleteReadAt is set, to snap.ReadFinishedAt; otherwise a read is added. The first body saved
-// under a digest is the one kept, and adding a read counts as a use of it. It
-// stores nothing and errors when an object body is not valid JSON.
+// LastCompleteReadAt is set, to snap.ReadFinishedAt; otherwise a read is added.
+// The first body saved under a digest is kept while it can be read, else
+// replaced, and every save counts as a use of it. It stores nothing and errors
+// when an object body is not valid JSON.
 func (s *Store) SaveRead(ctx context.Context, snap model.Snapshot) error {
 	if err := done(ctx); err != nil {
 		return err
@@ -73,6 +74,9 @@ func saveRead(ctx context.Context, tx pgx.Tx, snap model.Snapshot, encoded encod
 		source, number); err != nil {
 		return err
 	}
+	if err := keepBody(ctx, tx, snap.Digest, encoded.body, now); err != nil {
+		return err
+	}
 	var (
 		last    int64
 		digest  []byte
@@ -88,19 +92,39 @@ func saveRead(ctx context.Context, tx pgx.Tx, snap model.Snapshot, encoded encod
 		_, err = tx.Exec(ctx, `UPDATE reads SET last_complete_at = $2 WHERE id = $1`, last, finished)
 		return err
 	}
-	// The update locks a body already there, so that it is not deleted before
-	// the read that names it commits.
-	if _, err := tx.Exec(ctx, `INSERT INTO read_bodies (digest, body, last_used_at) VALUES ($1, $2, $3)
-		ON CONFLICT (digest) DO UPDATE SET last_used_at = excluded.last_used_at`,
-		[]byte(snap.Digest), encoded.body, now); err != nil {
-		return err
-	}
 	_, err = tx.Exec(ctx, `INSERT INTO reads (source, pull_request, pull_request_info, revision, digest,
 		contract_version, read_started_at, read_finished_at, last_complete_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
 		source, number, encoded.pullRequest, []byte(snap.Revision), []byte(snap.Digest),
 		snap.ContractVersion, snap.ReadStartedAt.Truncate(time.Microsecond), finished)
 	return err
+}
+
+// keepBody stores body under d, or records a use of the one there. A stored
+// body that can be read is never replaced: saved analyses are rebuilt from its
+// bytes, and bodies of one digest need not be equal byte for byte. The row lock
+// keeps retention from deleting the body before the commit.
+func keepBody(ctx context.Context, tx pgx.Tx, d model.Digest, body []byte, now time.Time) error {
+	var other []byte // the stored body, when it is not body
+	err := tx.QueryRow(ctx, `INSERT INTO read_bodies (digest, body, last_used_at) VALUES ($1, $2, $3)
+		ON CONFLICT (digest) DO UPDATE SET last_used_at = excluded.last_used_at
+		RETURNING CASE WHEN body = $2 THEN NULL ELSE body END`, []byte(d), body, now).Scan(&other)
+	if err != nil || other == nil {
+		return err
+	}
+	if _, err := decodeBody(other); err == nil {
+		return nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE read_bodies SET body = $2 WHERE digest = $1`, []byte(d), body)
+	return err
+}
+
+// decodeBody reads a stored body. One it cannot read is replaced by the next
+// save of its digest.
+func decodeBody(data []byte) (readBody, error) {
+	var content readBody
+	err := json.Unmarshal(data, &content)
+	return content, err
 }
 
 // LatestReads returns the last saved read of every key, sorted by Key.Source
@@ -186,8 +210,8 @@ func (s *Store) Snapshot(ctx context.Context, key model.ReadKey, d model.Digest)
 	if snap.PullRequest, err = decodePullRequest(pullRequest); err != nil {
 		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: %w", err)
 	}
-	var content readBody
-	if err := json.Unmarshal(body, &content); err != nil {
+	content, err := decodeBody(body)
+	if err != nil {
 		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: body of %s: %w", d, err)
 	}
 	snap.Objects, snap.Problems = content.Objects, content.Problems

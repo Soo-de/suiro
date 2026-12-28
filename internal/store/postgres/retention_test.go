@@ -950,8 +950,8 @@ func testRandomStep(f *testFixture, m *testModel, r *rand.Rand, contents []model
 		}
 		if last != s.Digest {
 			m.reads = append(m.reads, testModelRef{s.Key, s.Digest})
-			m.used[s.Digest] = now
 		}
+		m.used[s.Digest] = now
 	case n < 8:
 		if len(m.reads) > 0 {
 			m.load(f, m.reads[r.IntN(len(m.reads))])

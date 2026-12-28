@@ -25,6 +25,7 @@ func TestReadStore(t *testing.T, open func(t *testing.T) store.ReadStore) {
 	t.Run("unchanged digest", func(t *testing.T) { testReadsUnchanged(t, open) })
 	t.Run("shared digest", func(t *testing.T) { testReadsSharedDigest(t, open) })
 	t.Run("history", func(t *testing.T) { testReadsHistory(t, open) })
+	t.Run("readable body stays", func(t *testing.T) { testReadsBodyStays(t, open) })
 	t.Run("not found", func(t *testing.T) { testReadsNotFound(t, open) })
 }
 
@@ -285,8 +286,8 @@ func testReadsEveryKey(t *testing.T, open readsOpener) {
 	}
 }
 
-// ReadStore.SaveRead: "When the latest read of the same key has the same
-// digest, only its LastCompleteReadAt moves."
+// ReadStore.SaveRead: "When the latest read of the same key has the same digest
+// and contract version, only its LastCompleteReadAt moves."
 func testReadsUnchanged(t *testing.T, open readsOpener) {
 	for _, c := range []struct {
 		name string
@@ -350,6 +351,54 @@ func testReadsHistory(t *testing.T, open readsOpener) {
 	readsWantSnapshot(t, s, c)
 	readsWantSnapshot(t, s, b)
 	readsWantRecord(t, readsLatest(t, s, 1)[readsPullA], c)
+}
+
+// ReadStore.SaveRead: "the body stored for the digest stays as it is while it
+// can be read".
+func testReadsBodyStays(t *testing.T, open readsOpener) {
+	for _, c := range []struct {
+		name string
+		key  model.ReadKey
+	}{
+		{"unchanged read", readsTargetA},
+		{"new read", readsTargetB},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := open(t)
+			first := readsSnapshot(t, readsTargetA, "rev-1", "one", 1)
+			readsSave(t, s, first)
+			kept := readsBodies(t, s, first.Key, first.Digest)
+
+			second := readsSnapshot(t, c.key, "rev-2", "one", 2)
+			// The same JSON value in other bytes.
+			second.Objects[0].Body = json.RawMessage(`{"kind":"Namespace","apiVersion":"v1","metadata":{"name":"one"}}`)
+			readsSetDigest(t, &second)
+			if second.Digest != first.Digest {
+				t.Fatalf("fixture digests differ: %s and %s", first.Digest, second.Digest)
+			}
+			readsSave(t, s, second)
+
+			for _, key := range []model.ReadKey{first.Key, second.Key} {
+				if got := readsBodies(t, s, key, first.Digest); !slices.Equal(got, kept) {
+					t.Errorf("bodies of %+v = %q, want the first ones %q", key, got, kept)
+				}
+			}
+		})
+	}
+}
+
+// readsBodies loads the object bodies of a read, byte for byte.
+func readsBodies(t *testing.T, s store.ReadStore, key model.ReadKey, d model.Digest) []string {
+	t.Helper()
+	got, err := s.Snapshot(t.Context(), key, d)
+	if err != nil {
+		t.Fatalf("Snapshot(%+v, %s): %v", key, d, err)
+	}
+	bodies := make([]string, len(got.Objects))
+	for i, o := range got.Objects {
+		bodies[i] = string(o.Body)
+	}
+	return bodies
 }
 
 // ReadStore.Snapshot: "It returns ErrNotFound when key has no read with digest
