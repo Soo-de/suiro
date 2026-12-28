@@ -14,8 +14,8 @@ There is no login yet: anyone who can reach the server can read every result.
 {{- $size := include "suiro.installedVolumeSize" . }}
 {{- if and $size (ne $size (toString .Values.database.bundled.size)) }}
 
-The database volume keeps its installed size, {{ $size }}; database.bundled.size is {{ .Values.database.bundled.size }}.
-To enlarge it, if its storage class allows expansion:
+The database volume stays at {{ $size }}; database.bundled.size is {{ .Values.database.bundled.size }}.
+A volume can only grow. If {{ .Values.database.bundled.size }} is larger and the storage class allows expansion:
   kubectl -n {{ .Release.Namespace }} patch pvc data-{{ $sts }}-0 -p '{"spec":{"resources":{"requests":{"storage":"{{ .Values.database.bundled.size }}"}}}}'
   kubectl -n {{ .Release.Namespace }} delete statefulset {{ $sts }} --cascade=orphan
 then run helm upgrade again.
