@@ -57,6 +57,9 @@ The server also serves the UI when it was built first (`cd ui && npm ci && npm r
 `make image` builds one image with every program. `deploy/helm/suiro` runs the server, git-collector and renderer from
 it, with a bundled PostgreSQL unless `database.url` is set. `deploy/lab/README.md` is the runbook for the lab cluster.
 
+To upgrade a release and keep its earlier values, pass `--reset-then-reuse-values` to `helm upgrade`: `--reuse-values`
+leaves out the defaults a newer chart adds, and the render fails without them.
+
 ## CLI
 
 The server commands ask `http://localhost:8080` unless `--server` or `SUIRO_SERVER_URL` names another server. In a
