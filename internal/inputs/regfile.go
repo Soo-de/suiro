@@ -1,9 +1,10 @@
 package inputs
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -52,7 +53,7 @@ func parseRegistration(data []byte) (registration, error) {
 		APIVersion string `json:"apiVersion"`
 		Kind       string `json:"kind"`
 	}
-	if err := json.Unmarshal(j, &header); err != nil {
+	if err := decodeJSON(j, &header); err != nil {
 		return registration{}, err
 	}
 	var c fieldCheck
@@ -67,11 +68,11 @@ func parseRegistration(data []byte) (registration, error) {
 	var g registration
 	switch header.Kind {
 	case model.EnvironmentFileKind:
-		// The outer Profile hides the embedded one in any letter case, so
-		// every profile goes through profileFromJSON.
+		// The outer Profile hides the embedded one, so that every profile
+		// goes through profileFromJSON.
 		var f struct {
 			model.EnvironmentFile
-			Profile json.RawMessage `json:"profile"`
+			Profile jsontext.Value `json:"profile"`
 		}
 		if err := decodeStrictJSON(j, &f); err != nil {
 			return registration{}, joinBroken(append(broken, err.Error()))
@@ -95,11 +96,30 @@ func parseRegistration(data []byte) (registration, error) {
 	default:
 		broken = append(broken, fmt.Sprintf("kind %q is not %q or %q",
 			header.Kind, model.EnvironmentFileKind, model.ApplicationFileKind))
+		broken = append(broken, misspeltHeader(j)...)
 	}
 	if len(broken) > 0 {
 		return registration{}, joinBroken(broken)
 	}
 	return g, nil
+}
+
+// misspeltHeader names the header fields written in another letter case. The
+// strict decode of a known kind reports them; a file without one has none.
+func misspeltHeader(j []byte) []string {
+	var fields map[string]jsontext.Value
+	if err := decodeJSON(j, &fields); err != nil {
+		return []string{err.Error()}
+	}
+	var c fieldCheck
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		for _, exact := range []string{"apiVersion", "kind"} {
+			if name != exact && strings.EqualFold(name, exact) {
+				c.add("unknown field %q", name)
+			}
+		}
+	}
+	return c.broken
 }
 
 func joinBroken(broken []string) error {

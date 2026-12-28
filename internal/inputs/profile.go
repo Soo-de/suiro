@@ -1,13 +1,12 @@
 package inputs
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/netip"
 	"regexp"
-	"strings"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -27,7 +26,8 @@ var (
 
 // LoadProfile reads a cluster profile file: the YAML of an admin-entered
 // model.ClusterProfile, with no header. A Toggle takes "on", "off", "" or a
-// YAML boolean, true meaning on. KeptTagKeys come back sorted and without
+// YAML boolean, true meaning on. A field name is taken only in its exact
+// spelling, at every depth. KeptTagKeys come back sorted and without
 // repeats. The error wraps ErrInvalidProfile: on a file over the size limit, on
 // anything but exactly one non-empty document, on a duplicate key, on a field
 // or value of no allowed form, on "sources", which only an analysis sets, and
@@ -55,26 +55,22 @@ func profileFromJSON(j []byte) (model.ClusterProfile, error) {
 	if string(j) == "null" {
 		return p, errors.New("the profile is empty; write {} for all unknown, or leave it out")
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(j, &fields); err != nil {
+	var fields map[string]jsontext.Value
+	if err := decodeJSON(j, &fields); err != nil {
 		return p, err
 	}
-	for name := range fields {
-		// The decoder below matches names in any case.
-		if strings.EqualFold(name, "sources") {
-			return p, errors.New("sources cannot be set")
-		}
+	if _, ok := fields[profileSourcesField]; ok {
+		return p, errors.New("sources cannot be set")
 	}
 	if err := readToggles(fields); err != nil {
 		return p, err
 	}
-	converted, err := json.Marshal(fields)
+	// Sorted, so that the same file always names the same unknown field.
+	converted, err := json.Marshal(fields, json.Deterministic(true))
 	if err != nil {
 		return p, err
 	}
-	d := json.NewDecoder(bytes.NewReader(converted))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&p); err != nil {
+	if err := decodeStrictJSON(converted, &p); err != nil {
 		return p, err
 	}
 	if err := checkProfileValues(p); err != nil {
@@ -86,7 +82,7 @@ func profileFromJSON(j []byte) (model.ClusterProfile, error) {
 
 // readToggles rewrites the Toggle fields to their written form: YAML 1.1
 // reads an unquoted on or off as a boolean, as Helm does.
-func readToggles(fields map[string]json.RawMessage) error {
+func readToggles(fields map[string]jsontext.Value) error {
 	for _, name := range toggleFields {
 		raw, ok := fields[name]
 		if !ok {
@@ -94,9 +90,9 @@ func readToggles(fields map[string]json.RawMessage) error {
 		}
 		switch string(raw) {
 		case "true":
-			fields[name] = json.RawMessage(`"on"`)
+			fields[name] = jsontext.Value(`"on"`)
 		case "false":
-			fields[name] = json.RawMessage(`"off"`)
+			fields[name] = jsontext.Value(`"off"`)
 		case `"on"`, `"off"`, `""`:
 		default:
 			return fmt.Errorf(`%s: %s is not "on", "off", "" or a boolean`, name, raw)
