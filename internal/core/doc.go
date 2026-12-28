@@ -39,9 +39,13 @@
 // So besides the Before and the result, both packed, only one window of paths and
 // the Before's paths of one source are held.
 //
-// Explain takes steps 1 to 4 for one path and keeps its chains. It reads
-// neither Before nor Rules, since neither changes a path, beyond checking them;
-// it errors wherever Analyze does.
+// Explain takes steps 1 to 4 for one path and keeps its chains. What steps 1
+// to 3 make of a Bundle, and the pair from which the evaluation budget cuts
+// every other, are kept for the paths asked next, by the Bundle's fingerprint
+// (computed here, never read from it). Such an environment is built by one run
+// that outlives its callers, one at a time, and is only read afterwards.
+// Explain reads neither Before nor Rules, since neither changes a path, beyond
+// checking them; it errors wherever Analyze does.
 // shadowed-acl-rule checks Network ACLs, which only an aws snapshot holds:
 // this build reads none (it errors on an aws source), so the check yields
 // nothing and Unexamined lists cloud-layer.

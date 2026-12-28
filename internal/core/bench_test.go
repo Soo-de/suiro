@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -104,20 +105,55 @@ func BenchmarkAnalyzeDense(b *testing.B) {
 	benchAnalyze(b, "namespace-15.yaml")
 }
 
+// benchLive is the heap still in use after a collection.
+func benchLive() uint64 {
+	var stats runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&stats)
+	return stats.HeapAlloc
+}
+
+// BenchmarkExplain measures a path detail whose environment has to be prepared
+// (cold) and one whose environment is kept, with the memory that keeping costs.
 func BenchmarkExplain(b *testing.B) {
-	b.Run("large", func(b *testing.B) {
-		bundle, an := benchBundle(b, "namespace.yaml", 20), benchAnalyzer(b)
-		out, err := an.Analyze(context.Background(), bundle)
-		if err != nil {
-			b.Fatal(err)
-		}
-		paths := testutil.List(b, out).Paths
-		key := paths[len(paths)/2].Key
-		b.ReportAllocs()
-		for b.Loop() {
-			if _, err := an.Explain(context.Background(), bundle, key); err != nil {
+	for _, size := range []struct {
+		name       string
+		namespaces int
+	}{{"large", 20}, {"limit", benchNamespaces}} {
+		b.Run(size.name, func(b *testing.B) {
+			bundle, an := benchBundle(b, "namespace.yaml", size.namespaces), benchAnalyzer(b)
+			out, err := an.Analyze(context.Background(), bundle)
+			if err != nil {
 				b.Fatal(err)
 			}
-		}
-	})
+			paths := testutil.List(b, out).Paths
+			key := paths[len(paths)/2].Key
+			explain := func(b *testing.B, bundle model.Bundle) {
+				if _, err := an.Explain(context.Background(), bundle, key); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.Run("cold", func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; b.Loop(); i++ {
+					// Another name is another fingerprint, so nothing kept serves it.
+					other := bundle
+					other.Environment = fmt.Sprint("cold-", i)
+					explain(b, other)
+				}
+			})
+			b.Run("kept", func(b *testing.B) {
+				an = benchAnalyzer(b)
+				before := benchLive()
+				explain(b, bundle)
+				kept := float64(benchLive()) - float64(before)
+				b.ReportAllocs()
+				for b.Loop() {
+					explain(b, bundle)
+				}
+				b.ReportMetric(kept/(1<<20), "live-MiB/env")
+				b.ReportMetric(float64(len(out.Endpoints)), "endpoints")
+			})
+		})
+	}
 }

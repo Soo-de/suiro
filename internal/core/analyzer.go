@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"slices"
 
 	"github.com/Soo-de/suiro/internal/core/sets"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/pathset"
+	"github.com/Soo-de/suiro/internal/recent"
 )
 
 // ErrNoPath is returned by Explain for a key that names no path of the
@@ -22,9 +24,11 @@ var ErrVersion = errors.New("core: bundle of another schema or algorithm version
 
 // NewAnalyzer returns the Analyzer that translates each snapshot with the
 // adapter of its kind, builds every set from a Space that newSpace returns
-// (one per analysis, building every set a parallel step reads before that
-// step starts, see sets.Space) and runs
-// under opts. It errors when an adapter is nil, two adapters share a Kind,
+// (one per analysis and per environment prepared for Explain, building every
+// set a parallel step reads before that step starts, see sets.Space) and runs
+// under opts. It keeps the environments Explain prepared last, as many as fit
+// a share of the Go memory limit at this call, each for an hour after its last
+// use. It errors when an adapter is nil, two adapters share a Kind,
 // newSpace is nil, or a limit in opts is not positive.
 func NewAnalyzer(adapters []Adapter, newSpace func() sets.Space, opts Options) (Analyzer, error) {
 	byKind := make(map[model.SourceKind]Adapter, len(adapters))
@@ -44,13 +48,25 @@ func NewAnalyzer(adapters []Adapter, newSpace func() sets.Space, opts Options) (
 	if min(l.Endpoints, l.Rules, l.PrefixesPerEndpoint, l.PortRangesPerPair, l.Evaluations) <= 0 {
 		return nil, fmt.Errorf("core: every limit must be positive: %+v", l)
 	}
-	return &analyzer{adapters: byKind, newSpace: newSpace, opts: opts}, nil
+	return &analyzer{
+		adapters: byKind, newSpace: newSpace, opts: opts,
+		kept: recent.Cache[*explainable]{
+			Bound: keptSize(debug.SetMemoryLimit(-1)), // -1 only reads it
+			Size:  (*explainable).size,
+			Idle:  keptIdle,
+		},
+		building: make(chan struct{}, 1),
+	}, nil
 }
 
 type analyzer struct {
 	adapters map[model.SourceKind]Adapter
 	newSpace func() sets.Space
 	opts     Options
+	// kept are the environments Explain prepared last, by fingerprint.
+	kept recent.Cache[*explainable]
+	// building holds the turn of the one environment being prepared.
+	building chan struct{}
 }
 
 // Options are the settings an Analyzer is built with. Limits live here and
@@ -115,32 +131,27 @@ func (a *analyzer) Explain(ctx context.Context, b model.Bundle, k model.PathKey)
 	fail := func(err error) (model.PathDetail, error) {
 		return model.PathDetail{}, fmt.Errorf("core: explain: %w", err)
 	}
-	// The Before changes no path; it is only checked, as Analyze would.
+	// Every call checks, kept environment or not: the key covers neither the
+	// content of the rules nor ctx. The Before changes no path.
 	if _, err := check(ctx, b); err != nil {
 		return fail(err)
 	}
-	p, err := a.explainable(ctx, b)
+	// Computed here: b.Fingerprint is the caller's word.
+	key, err := model.ComputeFingerprint(b, a.opts.Limits)
 	if err != nil {
 		return fail(err)
 	}
-	detail, err := p.explain(ctx, k, a.opts.Limits)
+	p, err := a.kept.Get(ctx, string(key), func(ctx context.Context) (*explainable, error) {
+		return a.prepareExplainable(ctx, b)
+	})
+	if err != nil {
+		return fail(err)
+	}
+	detail, err := p.explain(ctx, k)
 	if err != nil {
 		return fail(err)
 	}
 	return detail, nil
-}
-
-// explainable prepares b, which passed check, for Explain.
-func (a *analyzer) explainable(ctx context.Context, b model.Bundle) (*explainable, error) {
-	p, err := a.prepare(ctx, b)
-	if err != nil {
-		return nil, err
-	}
-	from, err := p.cutFrom(ctx, a.opts.Limits)
-	if err != nil {
-		return nil, err
-	}
-	return &explainable{prepared: p, cutFrom: from}, nil
 }
 
 // Analyze implements Analyzer.
