@@ -106,7 +106,7 @@ func TestServiceRebuildOfWhatTheLoopSaved(t *testing.T) {
 	profile := testLoopUnsorted()
 	h := testServiceSetup(t, yaml)
 	lr := h.startLoop(t, func(c *inputs.Config) {
-		c.Profiles = map[string]model.ClusterProfile{"prod": profile}
+		c.GlobalProfile = profile
 	})
 	w := h.git.nextWatch(t)
 

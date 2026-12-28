@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -26,10 +25,10 @@ type Config struct {
 
 	ReadStore     store.ReadStore     // required
 	AnalysisStore store.AnalysisStore // required
-	// Profiles is the profile file's admin profile by environment: Reads takes
-	// the aws source's KeptTagKeys from it, and a Bundle its Profile. A missing
-	// environment counts as zero.
-	Profiles        map[string]model.ClusterProfile
+	// GlobalProfile is the profile of every environment: Reads takes the aws
+	// source's KeptTagKeys from it, and a Bundle its Profile. Zero means every
+	// value is unknown. The caller must not change it afterwards.
+	GlobalProfile   model.ClusterProfile
 	RuleStore       store.RuleStore // optional; nil = no rules (model.RuleSet{}, version 0)
 	Analyzer        core.Analyzer   // required
 	Limits          model.Limits    // the limits Analyzer was built with; every field > 0
@@ -47,7 +46,6 @@ type Service struct {
 	reads     *Reads
 	readStore store.ReadStore
 	analyses  store.AnalysisStore
-	profiles  map[string]model.ClusterProfile
 	rules     store.RuleStore
 	analyzer  core.Analyzer
 	limits    model.Limits
@@ -84,7 +82,6 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		return nil, errors.New("inputs: Config.ParallelAnalyses must be at least 1")
 	}
 	log := cmp.Or(c.Log, slog.New(slog.DiscardHandler))
-	profiles := maps.Clone(c.Profiles)
 	clock := c.Clock
 	if clock == nil {
 		clock = systemClock{}
@@ -92,7 +89,6 @@ func New(ctx context.Context, c Config) (*Service, error) {
 	s := &Service{
 		readStore: c.ReadStore,
 		analyses:  c.AnalysisStore,
-		profiles:  profiles,
 		rules:     c.RuleStore,
 		analyzer:  c.Analyzer,
 		limits:    c.Limits,
@@ -110,7 +106,7 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		Cloud:            c.Cloud,
 		Heartbeat:        c.Heartbeat,
 		Store:            c.ReadStore,
-		Profiles:         profiles,
+		GlobalProfile:    c.GlobalProfile,
 		Changed:          s.changed,
 		Log:              log,
 		Clock:            c.Clock,

@@ -175,9 +175,9 @@ func TestServiceBundleFromTheView(t *testing.T) {
 }
 
 func TestServiceBundleProfile(t *testing.T) {
-	t.Run("Profiles", func(t *testing.T) {
+	t.Run("the global profile", func(t *testing.T) {
 		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) {
-			c.Profiles = map[string]model.ClusterProfile{"prod": testLoopUnsorted()}
+			c.GlobalProfile = testLoopUnsorted()
 		})
 		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
@@ -191,7 +191,7 @@ func TestServiceBundleProfile(t *testing.T) {
 		stored.CNI = "from-store"
 		stored.Sources = map[string]model.ProfileSource{"cni": model.ProfileFromAdmin}
 		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) {
-			c.Profiles = map[string]model.ClusterProfile{"prod": stored}
+			c.GlobalProfile = stored
 		})
 		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
@@ -203,18 +203,6 @@ func TestServiceBundleProfile(t *testing.T) {
 		}
 		if got.Profile.Sources != nil {
 			t.Errorf("Profile.Sources = %v, want nil", got.Profile.Sources)
-		}
-	})
-	t.Run("changing Profiles after New changes no Bundle", func(t *testing.T) {
-		profiles := map[string]model.ClusterProfile{"prod": testLoopUnsorted()}
-		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) { c.Profiles = profiles })
-		profiles["prod"] = model.ClusterProfile{CNI: "changed"}
-		profiles["dev"] = model.ClusterProfile{CNI: "other"}
-		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
-		lr.propagate()
-		got := lr.untilAnalysis(t)
-		if !reflect.DeepEqual(got.Profile, testLoopSorted()) {
-			t.Errorf("Profile = %#v, want the one given to New, %#v", got.Profile, testLoopSorted())
 		}
 	})
 	t.Run("no profile at all", func(t *testing.T) {
@@ -413,7 +401,7 @@ func TestServiceFailedRecordOnAnalyzerError(t *testing.T) {
 	boom := errors.New("analyzer exploded")
 	profile := testLoopUnsorted()
 	lr, w := testLoopStart(t, testLoopFailedFixture(), func(c *inputs.Config) {
-		c.Profiles = map[string]model.ClusterProfile{"prod": profile}
+		c.GlobalProfile = profile
 		c.RuleStore = &fakeRuleStore{get: func(int64) (model.RuleSet, error) { return model.RuleSet{Version: 5}, nil }}
 	})
 	lr.an.failWith(boom)

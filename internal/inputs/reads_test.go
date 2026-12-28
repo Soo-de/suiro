@@ -82,7 +82,7 @@ func TestNewReadsEnvironmentWithoutSources(t *testing.T) {
 
 func TestNewReadsOptionalConfig(t *testing.T) {
 	h := testReadsSetup(t, testRegistrations([]string{"prod"}, fakeApp("a", "prod")))
-	h.cfg.Changed, h.cfg.Log, h.cfg.Clock, h.cfg.Profiles = nil, nil, nil, nil
+	h.cfg.Changed, h.cfg.Log, h.cfg.Clock = nil, nil, nil
 	h.open(t)
 	h.wantProblems(t, "prod", "prod/t/a", model.ReasonSourceUnread)
 }
@@ -291,11 +291,11 @@ func TestReadsStartKeptTagKeys(t *testing.T) {
 	yaml = fakeLayers(t, yaml, "prod", fakeAWSLayer+fakeClusterLayer)
 	yaml = fakeLayers(t, yaml, "dev", fakeAWSLayer)
 	h := testReadsSetup(t, yaml)
-	h.cfg.Profiles = map[string]model.ClusterProfile{"prod": {KeptTagKeys: []string{"b", "a", "b"}}}
+	h.cfg.GlobalProfile = model.ClusterProfile{KeptTagKeys: []string{"b", "a", "b"}}
 	h.open(t).run(t)
 
 	w := h.cloud.nextWatch(t)
-	want := map[model.SourceID][]string{"aws/dev": nil, "aws/prod": {"a", "b"}, "cluster/prod": nil}
+	want := map[model.SourceID][]string{"aws/dev": {"a", "b"}, "aws/prod": {"a", "b"}, "cluster/prod": nil}
 	if len(w.sources) != len(want) {
 		t.Fatalf("cloud Watch list = %q", w.ids())
 	}

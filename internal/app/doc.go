@@ -46,8 +46,7 @@
 // that cannot be read stops the start; an invalid file is refused on its
 // own. aws and cluster sources have no collector yet, so an environment file
 // that registers one is refused. The cluster profile file is read once at
-// start and is the admin profile of every environment in force then; an
-// environment a later reload adds has none until a restart. A path's detail is computed again
+// start and is the admin profile of every environment. A path's detail is computed again
 // from the rebuilt Bundle, and one that can no longer be rebuilt is gone.
 // Both modes serve the embedded UI next to the API: /api/ goes to the API
 // and other GETs fall back to index.html.
