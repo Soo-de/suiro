@@ -65,11 +65,20 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version }}
 {{- end }}
 {{- end -}}
 
+{{/* A value as quoted text; a whole number from a values file is a float, which quote alone can print as 6e+07. */}}
+{{- define "suiro.envValue" -}}
+{{- if and (kindIs "float64" .) (eq . (floor .)) -}}
+{{- toJson . | quote -}}
+{{- else -}}
+{{- quote . -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Extra env from a values map, in key order. */}}
 {{- define "suiro.extraEnv" -}}
 {{- range $k, $v := . }}
 - name: {{ $k }}
-  value: {{ $v | quote }}
+  value: {{ include "suiro.envValue" $v }}
 {{- end }}
 {{- end -}}
 
