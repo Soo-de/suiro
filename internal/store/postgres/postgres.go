@@ -10,7 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Soo-de/suiro/db/migrations"
+	"github.com/Soo-de/suiro/internal/recent"
 	"github.com/Soo-de/suiro/internal/store"
+	"github.com/Soo-de/suiro/internal/store/packed"
 )
 
 var _ store.AnalysisStore = (*Store)(nil)
@@ -18,13 +20,17 @@ var _ store.AnalysisStore = (*Store)(nil)
 // connectTimeout bounds Open's check of the connection.
 const connectTimeout = 15 * time.Second
 
+// cachedAnalyses is how many opened analyses a Store keeps; one can hold tens of
+// megabytes.
+const cachedAnalyses = 4
+
 // Store keeps results in one PostgreSQL schema. Create it with Open and end it
 // with Close; it is safe for concurrent use.
 type Store struct {
 	pool  *pgxpool.Pool
 	clock func() time.Time
 	// opened serves Paths.
-	opened cache
+	opened recent.Cache[*packed.Analysis]
 }
 
 // Open connects to url, checks the connection within a connect timeout and
@@ -64,7 +70,10 @@ func open(ctx context.Context, url string, clock func() time.Time, fsys fs.FS) (
 		pool.Close()
 		return nil, err
 	}
-	return &Store{pool: pool, clock: clock}, nil
+	return &Store{
+		pool: pool, clock: clock,
+		opened: recent.Cache[*packed.Analysis]{Bound: cachedAnalyses},
+	}, nil
 }
 
 func ping(ctx context.Context, pool *pgxpool.Pool) error {

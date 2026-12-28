@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -309,7 +310,10 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 	if p.Limit < 0 {
 		return store.PathPage{}, errors.New("postgres: negative page limit")
 	}
-	a, err := s.opened.get(ctx, id, func() (*packed.Analysis, error) { return s.openAnalysis(ctx, id) })
+	key := strconv.FormatInt(int64(id), 10)
+	a, err := s.opened.Get(ctx, key, func(ctx context.Context) (*packed.Analysis, error) {
+		return s.openAnalysis(ctx, id)
+	})
 	if err != nil {
 		return store.PathPage{}, fail(ctx, "paths", err)
 	}
@@ -326,7 +330,7 @@ func (s *Store) Paths(ctx context.Context, id model.AnalysisID, f store.PathFilt
 		return store.PathPage{}, queryErr
 	case err != nil:
 		// The kept dictionary may be the wrong half of the mismatch.
-		s.opened.drop(id)
+		s.opened.Drop(key)
 		return store.PathPage{}, fmt.Errorf("postgres: analysis %d: %w", id, unreadable(err))
 	}
 	// The dictionary may outlive the analysis.
