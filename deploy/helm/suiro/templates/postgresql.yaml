@@ -2,10 +2,7 @@
 {{- $fn := include "suiro.fullname" . -}}
 {{- $ctx := dict "root" . "component" "postgresql" -}}
 {{- $b := .Values.database.bundled -}}
-{{- /* A StatefulSet's claim template cannot change, so an installed one keeps its size. */ -}}
-{{- $size := $b.size }}
-{{- $installed := lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-postgresql" $fn) }}
-{{- if $installed }}{{ $size = (index $installed.spec.volumeClaimTemplates 0).spec.resources.requests.storage }}{{ end }}
+{{- $size := include "suiro.installedVolumeSize" . | default $b.size }}
 {{ include "suiro.serviceAccount" $ctx }}
 ---
 {{- /* Reuse the generated password on upgrade; the Secret is kept on uninstall so the data volume stays usable. */}}
