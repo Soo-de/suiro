@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/pathset"
@@ -143,5 +144,66 @@ func TestUnreadableIsNeverAnotherFailure(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestUnreadableRead(t *testing.T) {
+	for name, damage := range map[string]string{
+		"body an array":         `UPDATE read_bodies SET body = '[]'`,
+		"body a string":         `UPDATE read_bodies SET body = '"x"'`,
+		"body truncated":        `UPDATE read_bodies SET body = '{"objects":['`,
+		"pull request a string": `UPDATE reads SET pull_request_info = '"x"'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, url := testOpen(t)
+			snap := testPGReadOf(t, model.ReadKey{Source: "shop/a", PullRequest: 7}, "rev", testPGBody, 1)
+			testPGSaveReads(t, s, snap)
+			packetsExec(t, pgtest.Conn(t, url), damage)
+
+			_, err := s.Snapshot(t.Context(), snap.Key, snap.Digest)
+			if !errors.Is(err, store.ErrUnreadable) || errors.Is(err, store.ErrNotFound) {
+				t.Errorf("Snapshot: %v, want ErrUnreadable", err)
+			}
+
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			_, err = s.Snapshot(ctx, snap.Key, snap.Digest)
+			if !errors.Is(err, context.Canceled) || errors.Is(err, store.ErrUnreadable) {
+				t.Errorf("Snapshot with a done context: %v, want context.Canceled only", err)
+			}
+		})
+	}
+}
+
+// Damage that PostgreSQL reports, on the touch or on the query, is
+// ErrUnreadable; any other error of the database is not.
+func TestSnapshotErrorsOfPostgreSQL(t *testing.T) {
+	// Each makes fail_read() raise when Snapshot reaches it.
+	places := map[string]string{
+		"touch": `CREATE FUNCTION on_touch() RETURNS trigger LANGUAGE plpgsql
+			AS $$ BEGIN PERFORM fail_read(OLD.body); RETURN NEW; END $$;
+			CREATE TRIGGER on_touch BEFORE UPDATE ON read_bodies FOR EACH ROW EXECUTE FUNCTION on_touch()`,
+		"query": `ALTER TABLE read_bodies RENAME TO stored_bodies;
+			CREATE VIEW read_bodies AS SELECT digest, fail_read(body) AS body, last_used_at FROM stored_bodies`,
+	}
+	for place, arrange := range places {
+		for code, unreadable := range map[string]bool{"XX001": true, "XX000": false} {
+			t.Run(place+" "+code, func(t *testing.T) {
+				url := pgtest.URL(t)
+				clock := testClockAt(testT0)
+				s := testPGOpenClock(t, url, clock.Now)
+				snap := testPGReadOf(t, model.ReadKey{Source: "shop/a"}, "rev", testPGBody, 1)
+				testPGSaveReads(t, s, snap)
+				packetsExec(t, pgtest.Conn(t, url), `CREATE FUNCTION fail_read(body bytea) RETURNS bytea
+					LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused' USING ERRCODE = '`+code+`'; END $$;`+arrange)
+				// Late enough that the load records a use of the body.
+				clock.Set(testT0.Add(2 * time.Hour))
+
+				_, err := s.Snapshot(t.Context(), snap.Key, snap.Digest)
+				if err == nil || errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrUnreadable) != unreadable {
+					t.Errorf("Snapshot: %v; ErrUnreadable wanted: %t", err, unreadable)
+				}
+			})
+		}
 	}
 }

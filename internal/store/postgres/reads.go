@@ -8,12 +8,16 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
 )
 
 var _ store.ReadStore = (*Store)(nil)
+
+// dataCorrupted is the SQLSTATE of a damaged page or value.
+const dataCorrupted = "XX001"
 
 // readBody is what read_bodies holds once per digest, as JSON.
 type readBody struct {
@@ -176,7 +180,9 @@ func decodePullRequest(data []byte) (*model.PullRequest, error) {
 
 // Snapshot returns the last saved read of key whose digest is d, with Objects
 // and Problems from the body kept for d; bodies are equal as JSON values, not
-// byte for byte. It wraps store.ErrNotFound when key has no read with digest d.
+// byte for byte. It wraps store.ErrNotFound when key has no read with digest d
+// or its body is gone, and store.ErrUnreadable when that read does not decode or
+// PostgreSQL reports it corrupted.
 // It costs one indexed row plus the size of the body, and at most once an hour
 // an update that records the body as used, which keeps it from being deleted.
 func (s *Store) Snapshot(ctx context.Context, key model.ReadKey, d model.Digest) (model.Snapshot, error) {
@@ -188,7 +194,7 @@ func (s *Store) Snapshot(ctx context.Context, key model.ReadKey, d model.Digest)
 	now := s.now()
 	if _, err := s.pool.Exec(ctx, `UPDATE read_bodies SET last_used_at = $2 WHERE digest = $1 AND last_used_at < $3`,
 		[]byte(d), now, now.Add(-bodyTouch)); err != nil {
-		return model.Snapshot{}, fail(ctx, "snapshot", err)
+		return model.Snapshot{}, snapshotFailed(ctx, err)
 	}
 	snap := model.Snapshot{Key: key, Digest: d}
 	var pullRequest, revision, body []byte
@@ -203,17 +209,27 @@ func (s *Store) Snapshot(ctx context.Context, key model.ReadKey, d model.Digest)
 			key.Source, key.PullRequest, d, store.ErrNotFound)
 	}
 	if err != nil {
-		return model.Snapshot{}, fail(ctx, "snapshot", err)
+		return model.Snapshot{}, snapshotFailed(ctx, err)
 	}
 	snap.Revision = string(revision)
 	snap.ReadStartedAt, snap.ReadFinishedAt = snap.ReadStartedAt.UTC(), snap.ReadFinishedAt.UTC()
 	if snap.PullRequest, err = decodePullRequest(pullRequest); err != nil {
-		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: %w", err)
+		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: pull request of %s: %w: %w", d, store.ErrUnreadable, err)
 	}
 	content, err := decodeBody(body)
 	if err != nil {
-		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: body of %s: %w", d, err)
+		return model.Snapshot{}, fmt.Errorf("postgres: snapshot: body of %s: %w: %w", d, store.ErrUnreadable, err)
 	}
 	snap.Objects, snap.Problems = content.Objects, content.Problems
 	return snap, nil
+}
+
+// snapshotFailed is fail for a statement of Snapshot, which also meets damage
+// that PostgreSQL itself finds.
+func snapshotFailed(ctx context.Context, err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == dataCorrupted {
+		err = fmt.Errorf("%w: %w", store.ErrUnreadable, err)
+	}
+	return fail(ctx, "snapshot", err)
 }
