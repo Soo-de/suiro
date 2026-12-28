@@ -57,8 +57,8 @@ groups=$(list ec2 describe-security-groups --filters "$in_vpc" --query 'Security
 save ec2-describe-security-group-rules ec2 describe-security-group-rules \
 	--filters "Name=group-id,Values=$(printf '%s\n' "$groups" | paste -s -d , -)"
 save ec2-describe-network-acls ec2 describe-network-acls --filters "$in_vpc"
-save ec2-describe-network-interfaces ec2 describe-network-interfaces --filters "$in_vpc"
-save ec2-describe-instances ec2 describe-instances --filters "$in_vpc"
+save ec2-describe-network-interfaces ec2 describe-network-interfaces --filters "$in_vpc" --include-managed-resources
+save ec2-describe-instances ec2 describe-instances --filters "$in_vpc" --include-managed-resources
 save ec2-describe-managed-prefix-lists ec2 describe-managed-prefix-lists
 prefix_lists=$(list ec2 describe-managed-prefix-lists --query 'PrefixLists[].PrefixListId')
 for id in $prefix_lists; do
