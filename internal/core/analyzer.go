@@ -115,7 +115,11 @@ func (a *analyzer) Explain(ctx context.Context, b model.Bundle, k model.PathKey)
 	fail := func(err error) (model.PathDetail, error) {
 		return model.PathDetail{}, fmt.Errorf("core: explain: %w", err)
 	}
-	p, err := a.prepare(ctx, b)
+	// The Before changes no path; it is only checked, as Analyze would.
+	if _, err := check(ctx, b); err != nil {
+		return fail(err)
+	}
+	p, err := a.explainable(ctx, b)
 	if err != nil {
 		return fail(err)
 	}
@@ -126,15 +130,33 @@ func (a *analyzer) Explain(ctx context.Context, b model.Bundle, k model.PathKey)
 	return detail, nil
 }
 
+// explainable prepares b, which passed check, for Explain.
+func (a *analyzer) explainable(ctx context.Context, b model.Bundle) (*explainable, error) {
+	p, err := a.prepare(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	from, err := p.cutFrom(ctx, a.opts.Limits)
+	if err != nil {
+		return nil, err
+	}
+	return &explainable{prepared: p, cutFrom: from}, nil
+}
+
 // Analyze implements Analyzer.
 func (a *analyzer) Analyze(ctx context.Context, b model.Bundle) (model.Analysis, error) {
 	fail := func(err error) (model.Analysis, error) {
 		return model.Analysis{}, fmt.Errorf("core: analyze: %w", err)
 	}
+	dictionary, err := check(ctx, b)
+	if err != nil {
+		return fail(err)
+	}
 	p, err := a.prepare(ctx, b)
 	if err != nil {
 		return fail(err)
 	}
+	p.before = dictionary
 	out := a.envelope(b)
 	out.Profile = p.profile
 	for _, n := range p.nodes {
@@ -212,17 +234,14 @@ func check(ctx context.Context, b model.Bundle) (*pathset.Dictionary, error) {
 	return nil, nil
 }
 
-// prepare takes the serial steps that come before any pair is evaluated.
+// prepare takes the serial steps that come before any pair is evaluated, for
+// a Bundle that passed check.
 func (a *analyzer) prepare(ctx context.Context, b model.Bundle) (*prepared, error) {
-	before, err := check(ctx, b)
-	if err != nil {
-		return nil, err
-	}
 	fragments, err := a.translate(ctx, b)
 	if err != nil {
 		return nil, err
 	}
-	p := &prepared{merged: merge(b, fragments), before: before}
+	p := &prepared{merged: merge(b, fragments)}
 	profile, problems, err := mergeProfile(b.Profile, fragments)
 	if err != nil {
 		return nil, err

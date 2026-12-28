@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -22,6 +23,11 @@ var pathProtocols = [...]model.Protocol{model.ProtocolTCP, model.ProtocolUDP}
 // pair is two endpoints, by their place in the sorted endpoints.
 type pair struct{ source, destination int }
 
+// comparePairs orders pairs canonically.
+func comparePairs(a, b pair) int {
+	return cmp.Or(cmp.Compare(a.source, b.source), cmp.Compare(a.destination, b.destination))
+}
+
 // computed reports whether the paths from s to d are computed (see
 // model.Analysis.Paths); without an AWS layer there is no AWS resource for a
 // network to reach.
@@ -31,7 +37,8 @@ func computed(s, d *node) bool {
 
 // computedPairs returns every computed pair in canonical order.
 func (p *prepared) computedPairs() []pair {
-	var out []pair
+	// Almost every pair is computed, so one allocation serves.
+	out := make([]pair, 0, len(p.nodes)*len(p.nodes))
 	for i, s := range p.nodes {
 		for j, d := range p.nodes {
 			if computed(s, d) {
@@ -42,17 +49,22 @@ func (p *prepared) computedPairs() []pair {
 	return out
 }
 
+// limited reports whether a limit cuts off the pair s, d whatever the pairs
+// before it need.
+func (p *prepared) limited(s, d *node, limits model.Limits) bool {
+	return p.needs.rules > limits.Rules || s.cutOff || d.cutOff
+}
+
 // plan says which of pairs a limit cuts off before they are evaluated, and
 // the evaluations needed up to the first that the budget does not fit (0
-// when all fit). A pair's cut depends only on the pairs before it, so a
-// prefix of the computed pairs gives the same answers as all of them. It
+// when all fit). A pair's cut depends only on the pairs before it. It
 // returns ctx's error once ctx is done. O(Σ portCuts over pairs).
 func (p *prepared) plan(ctx context.Context, pairs []pair, limits model.Limits) (cut []bool, over int, err error) {
 	cut = make([]bool, len(pairs))
 	need := make([]int, len(pairs))
 	err = parallel(ctx, len(pairs), func(i int) {
 		s, d := p.nodes[pairs[i].source], p.nodes[pairs[i].destination]
-		cut[i] = p.needs.rules > limits.Rules || s.cutOff || d.cutOff
+		cut[i] = p.limited(s, d, limits)
 		if !cut[i] {
 			need[i] = evaluations(s, d)
 		}
@@ -61,6 +73,26 @@ func (p *prepared) plan(ctx context.Context, pairs []pair, limits model.Limits) 
 		return nil, 0, err
 	}
 	return cut, spend(limits.Evaluations, need, cut), nil
+}
+
+// cutFrom returns the first pair from which plan cuts off every computed
+// pair, or {len(nodes), 0} when there is none. A pair before it is cut off
+// exactly when limited says so, so it is all that one pair needs to know of
+// the others.
+func (p *prepared) cutFrom(ctx context.Context, limits model.Limits) (pair, error) {
+	pairs := p.computedPairs()
+	cut, _, err := p.plan(ctx, pairs, limits)
+	if err != nil {
+		return pair{}, err
+	}
+	at := len(cut)
+	for at > 0 && cut[at-1] {
+		at--
+	}
+	if at == len(cut) {
+		return pair{len(p.nodes), 0}, nil
+	}
+	return pairs[at], nil
 }
 
 // parallel calls do for every index below n, on up to GOMAXPROCS goroutines.
