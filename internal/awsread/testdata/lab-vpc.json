@@ -1,0 +1,486 @@
+{
+  "DBInstances": [],
+  "Instances": [],
+  "NatGateways": [],
+  "NetworkAcls": [
+    {
+      "Associations": [
+        {
+          "SubnetId": "subnet-0f136ae78036b6b34"
+        }
+      ],
+      "Entries": [
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "10.42.0.0/16",
+          "Egress": false,
+          "PortRange": {
+            "From": 5432,
+            "To": 5432
+          },
+          "Protocol": "6",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "10.42.1.0/24",
+          "Egress": true,
+          "PortRange": {
+            "From": 1024,
+            "To": 65535
+          },
+          "Protocol": "6",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        }
+      ],
+      "IsDefault": false,
+      "NetworkAclId": "acl-07ee3e30aa682203c",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "Associations": [
+        {
+          "SubnetId": "subnet-093078b06e6a9ec0b"
+        }
+      ],
+      "Entries": [
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "PortRange": {
+            "From": 7070,
+            "To": 7070
+          },
+          "Protocol": "6",
+          "RuleAction": "deny",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 200
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        }
+      ],
+      "IsDefault": false,
+      "NetworkAclId": "acl-0a63ae68a1423bd06",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "Associations": [
+        {
+          "SubnetId": "subnet-04c83ad0a9d3fe07c"
+        },
+        {
+          "SubnetId": "subnet-05930df6a01c9550f"
+        },
+        {
+          "SubnetId": "subnet-0d5d9c65ce54ad8c3"
+        }
+      ],
+      "Entries": [
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        }
+      ],
+      "IsDefault": true,
+      "NetworkAclId": "acl-04fa2808ff6b05437",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    }
+  ],
+  "NetworkInterfaces": [],
+  "Nodegroups": [],
+  "RouteTables": [
+    {
+      "Associations": [
+        {
+          "Main": false,
+          "SubnetId": "subnet-05930df6a01c9550f"
+        },
+        {
+          "Main": false,
+          "SubnetId": "subnet-093078b06e6a9ec0b"
+        },
+        {
+          "Main": false,
+          "SubnetId": "subnet-0d5d9c65ce54ad8c3"
+        }
+      ],
+      "RouteTableId": "rtb-00aa94c4e224a6a8a",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "0.0.0.0/0",
+          "GatewayId": "igw-03ac20fe9db2f9132",
+          "Origin": "CreateRoute",
+          "State": "active"
+        },
+        {
+          "DestinationCidrBlock": "10.42.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "Associations": [
+        {
+          "Main": false,
+          "SubnetId": "subnet-04c83ad0a9d3fe07c"
+        },
+        {
+          "Main": false,
+          "SubnetId": "subnet-0f136ae78036b6b34"
+        }
+      ],
+      "RouteTableId": "rtb-06a7ef962da539295",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "10.42.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "Associations": [
+        {
+          "Main": true
+        }
+      ],
+      "RouteTableId": "rtb-051498d0223c32049",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "10.42.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    }
+  ],
+  "SecurityGroups": [
+    {
+      "GroupId": "sg-04d22bb3e79bdcd55",
+      "GroupName": "suiro-lab-control-plane",
+      "IpPermissions": [
+        {
+          "FromPort": 443,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 443,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-0e637a9d9fd79a2a1"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "GroupId": "sg-049fb864885511f63",
+      "GroupName": "suiro-lab-app",
+      "IpPermissions": [
+        {
+          "FromPort": 0,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 65535,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-049fb864885511f63"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "GroupId": "sg-058cb161cc5c0b93b",
+      "GroupName": "suiro-lab-data",
+      "IpPermissions": [
+        {
+          "FromPort": 8080,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 8080,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-049fb864885511f63"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "GroupId": "sg-0122f0ead0fc436c5",
+      "GroupName": "default",
+      "IpPermissions": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-0122f0ead0fc436c5"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "GroupId": "sg-03d166c0cc46e626d",
+      "GroupName": "suiro-lab-database",
+      "IpPermissions": [
+        {
+          "FromPort": 5432,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 5432,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-049fb864885511f63"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "GroupId": "sg-0e637a9d9fd79a2a1",
+      "GroupName": "suiro-lab-base",
+      "IpPermissions": [
+        {
+          "FromPort": 10250,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 10250,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-04d22bb3e79bdcd55"
+            }
+          ]
+        },
+        {
+          "FromPort": 53,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 53,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-0e637a9d9fd79a2a1"
+            }
+          ]
+        },
+        {
+          "FromPort": 53,
+          "IpProtocol": "udp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 53,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-0e637a9d9fd79a2a1"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-001d3a4313c26dd17"
+    }
+  ],
+  "Subnets": [
+    {
+      "AvailabilityZone": "eu-central-1a",
+      "CidrBlock": "10.42.3.0/24",
+      "MapPublicIpOnLaunch": false,
+      "SubnetId": "subnet-0d5d9c65ce54ad8c3",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "AvailabilityZone": "eu-central-1a",
+      "CidrBlock": "10.42.1.0/24",
+      "MapPublicIpOnLaunch": true,
+      "SubnetId": "subnet-05930df6a01c9550f",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "AvailabilityZone": "eu-central-1b",
+      "CidrBlock": "10.42.2.0/24",
+      "MapPublicIpOnLaunch": true,
+      "SubnetId": "subnet-093078b06e6a9ec0b",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "AvailabilityZone": "eu-central-1b",
+      "CidrBlock": "10.42.12.0/24",
+      "MapPublicIpOnLaunch": false,
+      "SubnetId": "subnet-0f136ae78036b6b34",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    },
+    {
+      "AvailabilityZone": "eu-central-1a",
+      "CidrBlock": "10.42.11.0/24",
+      "MapPublicIpOnLaunch": false,
+      "SubnetId": "subnet-04c83ad0a9d3fe07c",
+      "VpcId": "vpc-001d3a4313c26dd17"
+    }
+  ],
+  "Vpcs": [
+    {
+      "CidrBlock": "10.42.0.0/16",
+      "CidrBlockAssociationSet": [
+        {
+          "CidrBlock": "10.42.0.0/16"
+        }
+      ],
+      "IsDefault": false,
+      "VpcId": "vpc-001d3a4313c26dd17"
+    }
+  ]
+}
