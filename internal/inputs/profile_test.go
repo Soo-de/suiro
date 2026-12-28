@@ -276,6 +276,86 @@ func TestLoadProfileSizeBoundary(t *testing.T) {
 	testProfileRejected(t, pad(1<<20+1))
 }
 
+// A bad list entry is named by its place, without the parser's own terms.
+func TestLoadProfileBadCIDRIsNamed(t *testing.T) {
+	for name, yaml := range map[string]string{
+		"without a mask": "podCIDRs: [10.0.0.0]\n",
+		"a number":       "podCIDRs: [5]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := inputs.LoadProfile([]byte(yaml))
+			if !errors.Is(err, inputs.ErrInvalidProfile) {
+				t.Fatalf("error = %v, want one matching ErrInvalidProfile", err)
+			}
+			if !strings.Contains(err.Error(), "podCIDRs[0]") {
+				t.Errorf("error %q does not name podCIDRs[0]", err)
+			}
+			for _, internal := range []string{"netip", "JSON"} {
+				if strings.Contains(err.Error(), internal) {
+					t.Errorf("error %q holds %q", err, internal)
+				}
+			}
+		})
+	}
+}
+
+// testEnvProfileMisspelt is a profile, as a flow mapping, with one field in
+// another letter case; name is that field as written.
+type testEnvProfileMisspelt struct{ profile, name string }
+
+func testEnvProfileMisspeltCases() map[string]testEnvProfileMisspelt {
+	const office = "prefixes: [10.1.0.0/16]"
+	const imds = "prefixes: [169.254.169.254/32]"
+	return map[string]testEnvProfileMisspelt{
+		"toggle":                  {"{NetworkPolicyEnforcement: on}", "NetworkPolicyEnforcement"},
+		"toggle with a bad value": {"{NetworkPolicyEnforcement: maybe}", "NetworkPolicyEnforcement"},
+		"toggle quoted Off":       {`{ExternalSNAT: "Off"}`, "ExternalSNAT"},
+		"toggle beside":           {"{networkPolicyEnforcement: on, NetworkPolicyEnforcement: off}", "NetworkPolicyEnforcement"},
+		"toggle before the exact": {"{PodSecurityGroups: on, podSecurityGroups: on}", "PodSecurityGroups"},
+		"text field":              {"{CNI: calico}", "CNI"},
+		"text field beside":       {"{cni: calico, Cni: cilium}", "Cni"},
+		"list field":              {"{podCidrs: [10.0.0.0/8]}", "podCidrs"},
+		"list field beside":       {"{keptTagKeys: [a], KeptTagKeys: [b]}", "KeptTagKeys"},
+		"ephemeralPorts itself":   {"{EphemeralPorts: {protocol: tcp, from: 1, to: 2}}", "EphemeralPorts"},
+		"ephemeralPorts nested":   {"{ephemeralPorts: {Protocol: tcp, from: 1, to: 2}}", "Protocol"},
+		"ephemeralPorts beside":   {"{ephemeralPorts: {protocol: tcp, from: 1, From: 2, to: 3}}", "From"},
+		"private network":         {"{privateNetworks: [{Name: office, " + office + "}]}", "Name"},
+		"private network beside":  {"{privateNetworks: [{name: office, Name: vpn, " + office + "}]}", "Name"},
+		"private prefixes beside": {"{privateNetworks: [{name: office, " + office + ", Prefixes: [10.2.0.0/16]}]}", "Prefixes"},
+		"link-local network":      {"{linkLocalNetworks: [{Name: imds, " + imds + "}]}", "Name"},
+		"link-local beside":       {"{linkLocalNetworks: [{name: imds, " + imds + ", PREFIXES: []}]}", "PREFIXES"},
+		"node group":              {"{nodeGroups: [{name: a, subnets: [], SecurityGroups: []}]}", "SecurityGroups"},
+		"node group beside":       {"{nodeGroups: [{name: a, Name: b}]}", "Name"},
+		"taint in a node group":   {"{nodeGroups: [{name: a, taints: [{Key: k, effect: NoSchedule}]}]}", "Key"},
+	}
+}
+
+func TestLoadProfileFieldNamesAreExact(t *testing.T) {
+	for name, c := range testEnvProfileMisspeltCases() {
+		t.Run(name, func(t *testing.T) {
+			_, err := inputs.LoadProfile([]byte(c.profile + "\n"))
+			if !errors.Is(err, inputs.ErrInvalidProfile) {
+				t.Fatalf("error = %v, want one matching ErrInvalidProfile\n%s", err, c.profile)
+			}
+			if !strings.Contains(err.Error(), c.name) {
+				t.Errorf("error %q does not name %q", err, c.name)
+			}
+		})
+	}
+}
+
+// Keys of a map are data, not field names, so their case is free.
+func TestLoadProfileMapKeysKeepTheirCase(t *testing.T) {
+	p := testProfile(t, "namespaceLabels: {Payments: {Tier: backend}}\n"+
+		"nodeGroups: [{name: a, labels: {Name: x, name: z}}]\n")
+	if p.NamespaceLabels["Payments"]["Tier"] != "backend" {
+		t.Errorf("NamespaceLabels = %v", p.NamespaceLabels)
+	}
+	if len(p.NodeGroups) != 1 || p.NodeGroups[0].Labels["Name"] != "x" || p.NodeGroups[0].Labels["name"] != "z" {
+		t.Errorf("NodeGroups = %+v", p.NodeGroups)
+	}
+}
+
 // testExclusionMessage is what a profile with externalSNAT off and no
 // exclusion list is refused with.
 const testExclusionMessage = "externalSNAT is off: excludeSNATCIDRs must be written too, [] for none"

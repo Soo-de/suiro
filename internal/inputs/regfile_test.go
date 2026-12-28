@@ -386,23 +386,102 @@ func TestEnvProfileRegistrationRefused(t *testing.T) {
 		"a text":                    "calico",
 	}
 	for name, written := range cases {
-		for _, key := range []string{"profile", "Profile"} {
-			t.Run(key+"/"+name, func(t *testing.T) {
-				testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + key + ": " + written + "\n"},
-					"x.yaml", "profile: ")
-			})
+		t.Run(name, func(t *testing.T) {
+			testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + "profile: " + written + "\n"},
+				"x.yaml", "profile: ")
+		})
+	}
+	t.Run("duplicate key", func(t *testing.T) {
+		testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + "profile: {cni: a, cni: b}\n"}, "x.yaml")
+	})
+	for _, written := range []string{"", " null", " ~"} {
+		t.Run("empty"+written, func(t *testing.T) {
+			testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + "profile:" + written + "\n"}, "x.yaml",
+				"profile: the profile is empty; write {} for all unknown, or leave it out")
+		})
+	}
+}
+
+func TestEnvProfileRegistrationFieldNamesAreExact(t *testing.T) {
+	for name, c := range testEnvProfileMisspeltCases() {
+		t.Run(name, func(t *testing.T) {
+			testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + "profile: " + c.profile + "\n"},
+				"x.yaml", "profile: ", c.name)
+		})
+	}
+}
+
+// testEnvProfileRefusedOutside requires content to be refused naming name, a
+// field outside profile.
+func testEnvProfileRefusedOutside(t *testing.T, content, name string) {
+	t.Helper()
+	f := testRegDirRefused(t, map[string]string{
+		"environments/prod.yaml": testRegDirEnv("prod"),
+		"x.yaml":                 content,
+	}, "x.yaml", name)
+	if strings.Contains(f.Refused, "profile: ") {
+		t.Errorf("Refused %q blames the inside of profile", f.Refused)
+	}
+}
+
+func TestEnvProfileEnvironmentFileFieldNamesAreExact(t *testing.T) {
+	const aws = "aws: {region: eu-central-1, vpcID: vpc-1}\n"
+	env := testRegDirEnv("x")
+	cases := map[string]struct{ content, name string }{
+		"Profile":                  {env + "Profile: {cni: calico}\n", "Profile"},
+		"PROFILE":                  {env + "PROFILE: {}\n", "PROFILE"},
+		"Profile empty":            {env + "Profile:\n", "Profile"},
+		"Profile invalid":          {env + "Profile: {networkPolicyMode: loose}\n", "Profile"},
+		"Profile beside":           {env + "profile: {}\nProfile: {cni: calico}\n", "Profile"},
+		"Name":                     {strings.Replace(env, "name:", "Name:", 1), "Name"},
+		"Name beside":              {env + "Name: y\n", "Name"},
+		"Kind beside":              {env + "Kind: Environment\n", "Kind"},
+		"APIVersion beside":        {env + "APIVersion: suiro/v1\n", "APIVersion"},
+		"AWS":                      {env + strings.Replace(aws, "aws:", "AWS:", 1), "AWS"},
+		"nested vpcId":             {env + strings.Replace(aws, "vpcID", "vpcId", 1), "vpcId"},
+		"nested Region beside":     {env + strings.Replace(aws, "vpcID", "Region: eu-west-1, vpcID", 1), "Region"},
+		"Cluster":                  {env + "Cluster: {}\n", "Cluster"},
+		"Profile beside a profile": {env + "profile: {cni: a}\nProfile: {cni: a}\n", "Profile"},
+		"Kind only":                {strings.Replace(env, "kind:", "Kind:", 1), "Kind"},
+		"APIVersion only":          {strings.Replace(env, "apiVersion:", "APIVersion:", 1), "APIVersion"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			testEnvProfileRefusedOutside(t, c.content, c.name)
+		})
+	}
+}
+
+func TestEnvProfileApplicationFileFieldNamesAreExact(t *testing.T) {
+	app := testRegDirApp("t", "a", "prod", "a", "a")
+	helm := strings.Replace(app, "render: plain", "render: helm, helm: {valueFiles: [v.yaml]}", 1)
+	cases := map[string]struct{ base, old, new, name string }{
+		"Profile":            {app, "kind:", "Profile: {}\nkind:", "Profile"},
+		"Name":               {app, "name:", "Name:", "Name"},
+		"Name beside":        {app, "team:", "Name: b\nteam:", "Name"},
+		"Team":               {app, "team:", "Team:", "Team"},
+		"Source":             {app, "source:", "Source:", "Source"},
+		"nested RepoURL":     {app, "repoURL:", "RepoURL:", "RepoURL"},
+		"nested path beside": {app, "path:", `Path: "b", path:`, "Path"},
+		"nested render":      {app, "render:", "Render:", "Render"},
+		"helm valuefiles":    {helm, "valueFiles", "valuefiles", "valuefiles"},
+		"destination":        {app, "namespace:", "Namespace:", "Namespace"},
+	}
+	// The unchanged files load, so each refusal is the spelling's.
+	for _, base := range []string{app, helm} {
+		_, list := testRegDirLoad(t, map[string]string{"environments/prod.yaml": testRegDirEnv("prod"), "x.yaml": base})
+		if f := testRegDirFile(t, list, "x.yaml"); !f.InForce() {
+			t.Fatalf("base file = %+v, want in force", f)
 		}
 	}
-	for _, key := range []string{"profile", "Profile"} {
-		t.Run(key+"/duplicate key", func(t *testing.T) {
-			testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + key + ": {cni: a, cni: b}\n"}, "x.yaml")
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			content := strings.Replace(c.base, c.old, c.new, 1)
+			if content == c.base {
+				t.Fatalf("%q is not in the base file", c.old)
+			}
+			testEnvProfileRefusedOutside(t, content, c.name)
 		})
-		for _, written := range []string{"", " null", " ~"} {
-			t.Run(key+"/empty"+written, func(t *testing.T) {
-				testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + key + ":" + written + "\n"}, "x.yaml",
-					"profile: the profile is empty; write {} for all unknown, or leave it out")
-			})
-		}
 	}
 }
 

@@ -16,7 +16,8 @@
 // contributes nothing. Records that conflict across files (one environment
 // name, the one cluster environment, one source ID) are left out, except the
 // one already in force; an application leaves with its environment. Only a
-// folder that cannot be read whole is an error. LoadProfile reads the
+// folder that cannot be read whole is an error. A registration or profile
+// file takes a field name only in its exact spelling. LoadProfile reads the
 // profile file whole or not at all. An environment is judged with its
 // registration's profile, else the global one, never both; an invalid profile
 // makes the registration file invalid. Assemble is the one Bundle builder, used
