@@ -50,17 +50,6 @@ func fakeRulesOf(rs model.RuleSet) *fakeRuleStore {
 	}}
 }
 
-// fakeProfileStore answers Profile from a map; a missing environment is the
-// zero profile.
-type fakeProfileStore struct {
-	store.ProfileStore
-	profiles map[string]model.ClusterProfile
-}
-
-func (s fakeProfileStore) Profile(_ context.Context, env string) (model.ClusterProfile, error) {
-	return s.profiles[env], nil
-}
-
 // fakeAnalyses is a memory AnalysisStore that counts the analyses saved.
 type fakeAnalyses struct {
 	store.AnalysisStore

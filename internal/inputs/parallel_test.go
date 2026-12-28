@@ -17,7 +17,7 @@ import (
 )
 
 // testLoads records what was loaded, as "latest:<env>", "snapshot:<env>",
-// "profile:<env>", "rules" and "pathset", and can hold one load until the test
+// "rules" and "pathset", and can hold one load until the test
 // ends it.
 type testLoads struct {
 	mu    sync.Mutex
@@ -106,15 +106,6 @@ func (s testLoadReads) Snapshot(ctx context.Context, key model.ReadKey, d model.
 		return model.Snapshot{}, err
 	}
 	return s.ReadStore.Snapshot(ctx, key, d)
-}
-
-type testLoadProfiles struct {
-	store.ProfileStore
-	l *testLoads
-}
-
-func (s testLoadProfiles) Profile(ctx context.Context, env string) (model.ClusterProfile, error) {
-	return model.ClusterProfile{}, s.l.load(ctx, "profile:"+env)
 }
 
 type testLoadRules struct {
@@ -258,7 +249,6 @@ func testParallelRun(t *testing.T, h *testServiceHarness, limit int, mods ...fun
 		c.Analyzer = p.an
 		c.AnalysisStore = testLoadAnalyses{c.AnalysisStore, p.loads}
 		c.ReadStore = testLoadReads{c.ReadStore, p.loads}
-		c.ProfileStore = testLoadProfiles{l: p.loads}
 		c.RuleStore = testLoadRules{l: p.loads}
 	}}, mods...)
 	p.lr = h.startLoop(t, all...)
@@ -332,7 +322,7 @@ func TestParallelAnalysesLimit(t *testing.T) {
 
 			held[0].release()
 			c := p.an.nextOf(t, last)
-			for _, kind := range []string{"latest:", "snapshot:", "profile:"} {
+			for _, kind := range []string{"latest:", "snapshot:"} {
 				if !slices.Contains(p.loads.since(mark), kind+last) {
 					t.Errorf("%s%s was not loaded after it got its turn: %v", kind, last, p.loads.since(mark))
 				}
@@ -670,7 +660,7 @@ func TestParallelRebuildNeedsNoSlot(t *testing.T) {
 			r := testRebuildStore(t, h, testRebuildCase{env: "kept", snaps: []model.Snapshot{
 				testRebuildRead(t, testParallelSource("kept"), nil, "ns-n"),
 			}})
-			p := testParallelRun(t, h, limit, func(c *inputs.Config) { c.ProfileStore, c.RuleStore = nil, nil })
+			p := testParallelRun(t, h, limit, func(c *inputs.Config) { c.RuleStore = nil })
 			for _, env := range envs[:limit] {
 				p.ask(t, env)
 				p.an.nextOf(t, env)

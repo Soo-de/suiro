@@ -27,14 +27,13 @@ type Config struct {
 	ReadStore     store.ReadStore     // required
 	AnalysisStore store.AnalysisStore // required
 	// Profiles is the profile file's admin profile by environment: Reads takes
-	// the aws source's KeptTagKeys from it, and a Bundle its Profile when
-	// ProfileStore is nil. A missing environment counts as zero.
+	// the aws source's KeptTagKeys from it, and a Bundle its Profile. A missing
+	// environment counts as zero.
 	Profiles        map[string]model.ClusterProfile
-	ProfileStore    store.ProfileStore // optional; when set, a Bundle's Profile comes from it
-	RuleStore       store.RuleStore    // optional; nil = no rules (model.RuleSet{}, version 0)
-	Analyzer        core.Analyzer      // required
-	Limits          model.Limits       // the limits Analyzer was built with; every field > 0
-	AnalysisTimeout time.Duration      // > 0; one Analyze call's budget
+	RuleStore       store.RuleStore // optional; nil = no rules (model.RuleSet{}, version 0)
+	Analyzer        core.Analyzer   // required
+	Limits          model.Limits    // the limits Analyzer was built with; every field > 0
+	AnalysisTimeout time.Duration   // > 0; one Analyze call's budget
 	// ParallelAnalyses is how many environments are analyzed at the same time;
 	// the others wait in the order they asked, holding no data. At least 1.
 	ParallelAnalyses int
@@ -45,17 +44,16 @@ type Config struct {
 // Service analyzes the registered sources and gives a stored analysis its
 // Bundle back. It is safe for concurrent use.
 type Service struct {
-	reads        *Reads
-	readStore    store.ReadStore
-	analyses     store.AnalysisStore
-	profiles     map[string]model.ClusterProfile
-	profileStore store.ProfileStore
-	rules        store.RuleStore
-	analyzer     core.Analyzer
-	limits       model.Limits
-	timeout      time.Duration
-	log          *slog.Logger
-	clock        Clock
+	reads     *Reads
+	readStore store.ReadStore
+	analyses  store.AnalysisStore
+	profiles  map[string]model.ClusterProfile
+	rules     store.RuleStore
+	analyzer  core.Analyzer
+	limits    model.Limits
+	timeout   time.Duration
+	log       *slog.Logger
+	clock     Clock
 
 	running atomic.Bool
 	// slot holds one token per baseline run that may load and analyze (see
@@ -92,19 +90,18 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		clock = systemClock{}
 	}
 	s := &Service{
-		readStore:    c.ReadStore,
-		analyses:     c.AnalysisStore,
-		profiles:     profiles,
-		profileStore: c.ProfileStore,
-		rules:        c.RuleStore,
-		analyzer:     c.Analyzer,
-		limits:       c.Limits,
-		timeout:      c.AnalysisTimeout,
-		log:          log,
-		clock:        clock,
-		slot:         make(chan struct{}, c.ParallelAnalyses),
-		wake:         make(chan struct{}, 1),
-		pending:      make(map[string]bool),
+		readStore: c.ReadStore,
+		analyses:  c.AnalysisStore,
+		profiles:  profiles,
+		rules:     c.RuleStore,
+		analyzer:  c.Analyzer,
+		limits:    c.Limits,
+		timeout:   c.AnalysisTimeout,
+		log:       log,
+		clock:     clock,
+		slot:      make(chan struct{}, c.ParallelAnalyses),
+		wake:      make(chan struct{}, 1),
+		pending:   make(map[string]bool),
 	}
 	reads, err := NewReads(ctx, ReadsConfig{
 		RegistrationsDir: c.RegistrationsDir,
