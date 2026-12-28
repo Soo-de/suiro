@@ -18,12 +18,18 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/dynamic/fake"
 	"sigs.k8s.io/yaml"
 
 	"helm.sh/helm/v4/pkg/chart/common"
 	commonutil "helm.sh/helm/v4/pkg/chart/common/util"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/engine"
 	"helm.sh/helm/v4/pkg/strvals"
@@ -121,6 +127,20 @@ func testChartEnvValue(t *testing.T, c corev1.Container, name string) string {
 // the order given.
 func testChartRender(t *testing.T, args ...string) (*testChartObjs, error) {
 	t.Helper()
+	c, top, err := testChartValues(t, args...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := engine.Engine{}.RenderWithContext(context.Background(), c, top)
+	if err != nil {
+		return nil, err
+	}
+	return testChartParse(t, out), nil
+}
+
+// testChartValues loads the chart and builds what a render of args takes.
+func testChartValues(t *testing.T, args ...string) (*chart.Chart, common.Values, error) {
+	t.Helper()
 	c, err := loader.LoadDir(testChartDir)
 	if err != nil {
 		t.Fatalf("load chart: %v", err)
@@ -160,14 +180,7 @@ func testChartRender(t *testing.T, args ...string) (*testChartObjs, error) {
 	top, err := commonutil.ToRenderValuesWithSchemaValidation(c, values, common.ReleaseOptions{
 		Name: "suiro", Namespace: "suiro", Revision: 1, IsInstall: true,
 	}, caps, true)
-	if err != nil {
-		return nil, err
-	}
-	out, err := engine.Engine{}.RenderWithContext(context.Background(), c, top)
-	if err != nil {
-		return nil, err
-	}
-	return testChartParse(t, out), nil
+	return c, top, err
 }
 
 // testChartMust renders with the required values plus args and fails on error.
@@ -1587,5 +1600,70 @@ func TestChartPostgresStartupProbe(t *testing.T) {
 	}
 	if s.PeriodSeconds != 5 || s.FailureThreshold != 60 {
 		t.Errorf("startup period %d failureThreshold %d, want 5 and 60", s.PeriodSeconds, s.FailureThreshold)
+	}
+}
+
+// testChartCluster answers the chart's lookup calls from a fixed set of objects.
+type testChartCluster struct{ client dynamic.Interface }
+
+func (c testChartCluster) GetClientFor(apiVersion, kind string) (dynamic.NamespaceableResourceInterface, bool, error) {
+	gv, err := schema.ParseGroupVersion(apiVersion)
+	if err != nil {
+		return nil, false, err
+	}
+	return c.client.Resource(gv.WithResource(strings.ToLower(kind) + "s")), true, nil
+}
+
+func TestChartDatabaseVolumeThere(t *testing.T) {
+	storage := func(size string) map[string]any {
+		return map[string]any{"resources": map[string]any{"requests": map[string]any{"storage": size}}}
+	}
+	object := func(apiVersion, kind, name string, spec map[string]any) runtime.Object {
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": apiVersion, "kind": kind,
+			"metadata": map[string]any{"name": name, "namespace": "suiro"},
+			"spec":     spec,
+		}}
+	}
+	sts := func(size string) runtime.Object {
+		return object("apps/v1", "StatefulSet", "suiro-postgresql",
+			map[string]any{"volumeClaimTemplates": []any{map[string]any{"spec": storage(size)}}})
+	}
+	claim := func(size string) runtime.Object {
+		return object("v1", "PersistentVolumeClaim", "data-suiro-postgresql-0", storage(size))
+	}
+	for name, c := range map[string]struct {
+		there []runtime.Object
+		set   string
+		want  string
+		note  bool
+	}{
+		"nothing":                      {nil, "20Gi", "20Gi", false},
+		"a kept claim":                 {[]runtime.Object{claim("1Gi")}, "20Gi", "1Gi", true},
+		"a smaller size than the kept": {[]runtime.Object{claim("20Gi")}, "1Gi", "20Gi", true},
+		"a StatefulSet over its claim": {[]runtime.Object{sts("1Gi"), claim("5Gi")}, "5Gi", "1Gi", true},
+		"the size there":               {[]runtime.Object{sts("20Gi"), claim("20Gi")}, "20Gi", "20Gi", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ch, values, err := testChartValues(t, append(slices.Clone(testChartBase), "set:database.bundled.size="+c.set)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := fake.NewSimpleDynamicClient(runtime.NewScheme(), c.there...)
+			out, err := engine.RenderWithClientProvider(ch, values, testChartCluster{client})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := testChartParse(t, out).statefulSets["suiro-postgresql"].
+				Spec.VolumeClaimTemplates[0].Spec.Resources.Requests[corev1.ResourceStorage]
+			if got.Cmp(testChartQty(t, c.want)) != 0 {
+				t.Errorf("storage %s, want %s", got.String(), c.want)
+			}
+			notes := out["suiro/templates/NOTES.txt"]
+			note := fmt.Sprintf("The database volume keeps its installed size, %s; database.bundled.size is %s.", c.want, c.set)
+			if strings.Contains(notes, "The database volume") != c.note || c.note && !strings.Contains(notes, note) {
+				t.Errorf("want note %t %q, got notes:\n%s", c.note, note, notes)
+			}
+		})
 	}
 }

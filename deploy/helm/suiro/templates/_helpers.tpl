@@ -15,6 +15,21 @@ Takes name (the value's path) and value; fails the render on anything else, whic
 {{- .Release.Name | trunc 40 | trimSuffix "-" -}}
 {{- end -}}
 
+{{/*
+Size of the database volume already in the namespace, empty without one. A StatefulSet's claim template cannot change,
+so it wins over the claim; an uninstall keeps the claim but not the StatefulSet.
+*/}}
+{{- define "suiro.installedVolumeSize" -}}
+{{- $sts := printf "%s-postgresql" (include "suiro.fullname" .) -}}
+{{- $installed := lookup "apps/v1" "StatefulSet" .Release.Namespace $sts -}}
+{{- if $installed -}}
+{{- (index $installed.spec.volumeClaimTemplates 0).spec.resources.requests.storage -}}
+{{- else -}}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-0" $sts) -}}
+{{- if $claim }}{{ $claim.spec.resources.requests.storage }}{{ end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "suiro.selectorLabels" -}}
 app.kubernetes.io/name: suiro
 app.kubernetes.io/instance: {{ .root.Release.Name }}
