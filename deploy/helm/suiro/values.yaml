@@ -83,10 +83,13 @@ server:
   # SUIRO_EVENT_RETENTION_DAYS: days a summary and its events are kept, and
   # longer while their map is; 0 keeps them all.
   eventRetentionDays: 400
+  # GOMEMLIMIT of the server: the memory the Go runtime tries to stay under, about
+  # 90% of resources.limits.memory; change both together. Empty leaves it unset.
+  goMemoryLimit: 900MiB
   # Extra environment variables of the server container.
   env: {}
   resources:
-    requests: {cpu: 100m, memory: 128Mi}
+    requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 1Gi}
 
 gitCollector:

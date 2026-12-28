@@ -74,6 +74,10 @@ spec:
               value: {{ include "suiro.int" (dict "name" "server.mapRetentionDays" "value" .Values.server.mapRetentionDays) }}
             - name: SUIRO_EVENT_RETENTION_DAYS
               value: {{ include "suiro.int" (dict "name" "server.eventRetentionDays" "value" .Values.server.eventRetentionDays) }}
+            {{- with .Values.server.goMemoryLimit }}
+            - name: GOMEMLIMIT
+              value: {{ include "suiro.envValue" . }}
+            {{- end }}
             {{- include "suiro.sharedEnv" (dict "root" . "heartbeat" true) | nindent 12 }}
             {{- include "suiro.extraEnv" .Values.server.env | nindent 12 }}
           ports:
