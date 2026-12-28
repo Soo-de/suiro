@@ -68,7 +68,11 @@ const (
 //     "RDSNetworkInterface" (RDS), where <name> is 1 to 32 letters, digits
 //     and hyphens and <id> is 16 hex digits. cloud-collector drops any other
 //     Description: an ECS task's interface carries there an ARN with the
-//     account ID, and an interface someone made carries free text.
+//     account ID, and an interface someone made carries free text. It also
+//     drops one whose <name> holds an account ID: 12 digits, or 4-4-4 with
+//     hyphens, not part of a longer run of hex digits. An interface without a
+//     Description is therefore of unknown use, never known to be unmanaged;
+//     RequesterManaged still tells that a service made it.
 type FieldPath string
 
 // KubeIdentityFields returns the fields kept for every Kubernetes object of
@@ -235,12 +239,18 @@ func parseConfiguration(body map[string]any) {
 }
 
 // managedDescription matches the AWS-managed interface descriptions FieldPath
-// lists.
+// lists. Its two groups capture <name>; at most one of them is non-empty.
 var managedDescription = regexp.MustCompile(
-	`^(?:ELB (?:app|net)/[A-Za-z0-9-]{1,32}/[0-9A-Fa-f]{16}|ELB [A-Za-z0-9-]{1,32}|RDSNetworkInterface)$`)
+	`^(?:ELB (?:app|net)/([A-Za-z0-9-]{1,32})/[0-9A-Fa-f]{16}|ELB ([A-Za-z0-9-]{1,32})|RDSNetworkInterface)$`)
+
+// A longer run of hex digits is a generated name, not an account ID.
+var accountID = regexp.MustCompile(`(?:^|[^0-9a-f])(?:[0-9]{12}|[0-9]{4}-[0-9]{4}-[0-9]{4})(?:[^0-9a-f]|$)`)
 
 func dropUnmanagedDescription(body map[string]any) {
-	if s, ok := body["Description"].(string); !ok || !managedDescription.MatchString(s) {
+	s, _ := body["Description"].(string)
+	m := managedDescription.FindStringSubmatch(s)
+	// Only <name> is searched: <id> is generated and may be all digits.
+	if m == nil || accountID.MatchString(m[1]+m[2]) {
 		delete(body, "Description")
 	}
 }
