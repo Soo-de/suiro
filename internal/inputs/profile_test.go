@@ -116,7 +116,11 @@ func TestLoadProfileToggles(t *testing.T) {
 	for field, get := range fields {
 		t.Run(field, func(t *testing.T) {
 			for _, v := range valid {
-				p, err := inputs.LoadProfile([]byte(field + ": " + v.written + "\n"))
+				doc := field + ": " + v.written + "\n"
+				if field == "externalSNAT" && v.want == model.ToggleOff {
+					doc += "excludeSNATCIDRs: []\n" // required with off
+				}
+				p, err := inputs.LoadProfile([]byte(doc))
 				if err != nil {
 					t.Errorf("%s: %v", v.written, err)
 					continue
@@ -270,4 +274,55 @@ func TestLoadProfileSizeBoundary(t *testing.T) {
 		t.Errorf("exactly 1 MiB: %v", err)
 	}
 	testProfileRejected(t, pad(1<<20+1))
+}
+
+// testExclusionMessage is what a profile with externalSNAT off and no
+// exclusion list is refused with.
+const testExclusionMessage = "externalSNAT is off: excludeSNATCIDRs must be written too, [] for none"
+
+func TestLoadProfileExclusionListRequired(t *testing.T) {
+	for _, off := range []string{"off", "false", "no", `"off"`} {
+		for name, list := range map[string]string{
+			"absent":      "",
+			"nothing":     "excludeSNATCIDRs:\n",
+			"null":        "excludeSNATCIDRs: null\n",
+			"tilde":       "excludeSNATCIDRs: ~\n",
+			"other field": "podCIDRs: []\n",
+		} {
+			t.Run(off+"/"+name, func(t *testing.T) {
+				_, err := inputs.LoadProfile([]byte("externalSNAT: " + off + "\n" + list))
+				if !errors.Is(err, inputs.ErrInvalidProfile) {
+					t.Fatalf("error = %v, want one matching ErrInvalidProfile", err)
+				}
+				if !strings.Contains(err.Error(), testExclusionMessage) {
+					t.Errorf("error %q lacks %q", err, testExclusionMessage)
+				}
+			})
+		}
+	}
+}
+
+func TestLoadProfileExclusionListAccepted(t *testing.T) {
+	list := []netip.Prefix{netip.MustParsePrefix("10.50.0.0/16")}
+	tests := []struct {
+		name, yaml string
+		snat       model.Toggle
+		list       []netip.Prefix
+	}{
+		{"off with an empty list", "externalSNAT: off\nexcludeSNATCIDRs: []\n", model.ToggleOff, nil},
+		{"off with a list", "externalSNAT: off\nexcludeSNATCIDRs: [10.50.0.0/16]\n", model.ToggleOff, list},
+		{"list before off", "excludeSNATCIDRs: [10.50.0.0/16]\nexternalSNAT: off\n", model.ToggleOff, list},
+		{"on without a list", "externalSNAT: on\n", model.ToggleOn, nil},
+		{"unknown without a list", `externalSNAT: ""` + "\n", model.ToggleUnknown, nil},
+		{"a list without the setting", "excludeSNATCIDRs: [10.50.0.0/16]\n", model.ToggleUnknown, list},
+		{"an empty list without the setting", "excludeSNATCIDRs: []\n", model.ToggleUnknown, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := testProfile(t, tt.yaml)
+			if p.ExternalSNAT != tt.snat || !slices.Equal(p.ExcludeSNATCIDRs, tt.list) {
+				t.Errorf("externalSNAT %q, excludeSNATCIDRs %v, want %q, %v", p.ExternalSNAT, p.ExcludeSNATCIDRs, tt.snat, tt.list)
+			}
+		})
+	}
 }

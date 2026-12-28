@@ -185,3 +185,24 @@ func TestProfileFileErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileFileNeedsTheExclusionList(t *testing.T) {
+	folder, registrations, b := testDirTwoApps(t)
+	without := testWriteFile(t, []byte(testProfileYAML+"externalSNAT: off\n"))
+	with := testWriteFile(t, []byte(testProfileYAML+"externalSNAT: off\nexcludeSNATCIDRs: []\n"))
+	for name, args := range map[string][]string{
+		"--dir":    {"analyze", "--dir", folder, "--registrations", registrations},
+		"--bundle": {"analyze", "--bundle", testWriteBundle(t, b)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := testRunCLI(t, append(slices.Clone(args), "--profile", without)...)
+			wantNoResult(t, r)
+			if !strings.Contains(r.stderr, "excludeSNATCIDRs") {
+				t.Errorf("stderr %q does not name excludeSNATCIDRs", r.stderr)
+			}
+			if r := testRunCLI(t, append(slices.Clone(args), "--profile", with)...); r.code != ExitOK {
+				t.Errorf("with the list: exit %d, stderr %q", r.code, r.stderr)
+			}
+		})
+	}
+}
