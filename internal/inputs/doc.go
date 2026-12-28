@@ -30,7 +30,11 @@
 // at an interval; a changed file comes into force only when it loads and
 // every source it adds has a collector, otherwise its last valid version
 // stays. RegistrationFiles holds each file's refusal or left-out reason. A
-// source whose definition changed starts unread.
+// source whose definition changed starts unread. A read whose body is gone or
+// damaged (store.ErrNotFound, store.ErrUnreadable) costs only its source: it is
+// not held, or no longer once a run or Rebuild meets it, and the next status
+// that announces it saves it again. That repairs a body that is gone or does
+// not decode, not a damaged database page.
 //
 // Service wraps Reads with the stores and the analyzer. Rebuild gives a stored
 // done or partial baseline its Bundle back, so core.Analyzer.Explain can
@@ -42,8 +46,8 @@
 // took from the admin, and the rule set from the rule store by version. The
 // used namespaces are the analysis's own (model.Analysis.UsedNamespaces). It
 // returns the Bundle only when its
-// fingerprint is the analysis's; a missing body, a changed registration or
-// limits, or any other difference is ErrNotRebuildable.
+// fingerprint is the analysis's; a read that is gone or damaged, a changed
+// registration or limits, or any other difference is ErrNotRebuildable.
 //
 // Service.Run keeps one baseline loop per environment in force.
 // A loop runs a baseline once the environment's inputs have stayed unchanged

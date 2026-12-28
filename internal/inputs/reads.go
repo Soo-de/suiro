@@ -116,8 +116,7 @@ type SourceView struct {
 // is invalid, or has a source no collector reads, is refused and logged
 // without failing the start. It errors on an invalid config (empty path,
 // ReloadInterval or Heartbeat <= 0, nil Store), a folder that cannot be read
-// whole (wrapping the fs error) and a store failure other than a missing
-// read.
+// whole (wrapping the fs error) and a store failure other than a lost read.
 func NewReads(ctx context.Context, c ReadsConfig) (*Reads, error) {
 	r, err := newReads(c)
 	if err != nil {
@@ -243,8 +242,8 @@ func (r *Reads) holdStored(ctx context.Context) error {
 			continue
 		}
 		snap, err := r.store.Snapshot(ctx, rec.Key, rec.Digest)
-		if errors.Is(err, store.ErrNotFound) {
-			r.log.Warn("stored read has no body and is not used", "source", id, "digest", rec.Digest, "err", err)
+		if lostRead(err) {
+			r.log.Warn("stored read cannot be used", "source", id, "digest", rec.Digest, "err", err)
 			continue
 		}
 		if err != nil {
@@ -253,6 +252,23 @@ func (r *Reads) holdStored(ctx context.Context) error {
 		e.held = newHeldRead(id, snap)
 	}
 	return nil
+}
+
+// lostRead reports whether err, of ReadStore.Snapshot, says that this one read
+// is gone or damaged, not that the store failed.
+func lostRead(err error) bool {
+	return errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrUnreadable)
+}
+
+// drop stops holding the read d of source id, so that the source's next status
+// fetches and saves it again. It does not call Changed: accepting that read
+// will.
+func (r *Reads) drop(id model.SourceID, d model.Digest) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.entries[id]; e != nil && e.held != nil && e.held.digest == d {
+		e.held = nil
+	}
 }
 
 // Run watches the collectors and rescans the registrations folder until ctx

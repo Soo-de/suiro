@@ -270,16 +270,16 @@ func (s *Service) baselineInput(ctx context.Context, w *worker, view View, befor
 		Problems:    cloneProblems(view.Problems),
 		Before:      before,
 	}
-	var err error
+	lost := map[string]bool{} // by problem subject
 	for _, sv := range view.Sources {
 		in.Sources = append(in.Sources, sv.Source)
 		if sv.Digest == "" {
 			continue
 		}
-		var snap model.Snapshot
-		snap, err = s.readStore.Snapshot(ctx, model.ReadKey{Source: sv.Source.ID}, sv.Digest)
-		if errors.Is(err, store.ErrNotFound) {
-			s.log.Warn("held read missing from the store", "environment", w.env, "source", sv.Source.ID, "digest", sv.Digest)
+		snap, err := s.loadRead(ctx, model.ReadKey{Source: sv.Source.ID}, sv.Digest)
+		if lostRead(err) {
+			s.log.Warn("held read cannot be used", "environment", w.env, "source", sv.Source.ID, "digest", sv.Digest, "err", err)
+			lost[string(sv.Source.ID)] = true
 			continue
 		}
 		if err != nil {
@@ -287,7 +287,13 @@ func (s *Service) baselineInput(ctx context.Context, w *worker, view View, befor
 		}
 		in.Snapshots = append(in.Snapshots, snap)
 	}
+	// view's problems describe the lost reads as held. Assemble adds the
+	// source-unread.
+	in.Problems = slices.DeleteFunc(in.Problems, func(p model.Problem) bool {
+		return lost[p.Subject] && ofHeldRead(p)
+	})
 	in.UsedNamespaces = fallback(in)
+	var err error
 	profile := s.profiles[w.env]
 	if s.profileStore != nil {
 		if profile, err = s.profileStore.Profile(ctx, w.env); err != nil {
@@ -303,6 +309,16 @@ func (s *Service) baselineInput(ctx context.Context, w *worker, view View, befor
 		}
 	}
 	return in, nil
+}
+
+// loadRead is ReadStore.Snapshot for a read that is or was held: a lost one is
+// no longer held.
+func (s *Service) loadRead(ctx context.Context, key model.ReadKey, d model.Digest) (model.Snapshot, error) {
+	snap, err := s.readStore.Snapshot(ctx, key, d)
+	if lostRead(err) {
+		s.reads.drop(key.Source, d)
+	}
+	return snap, err
 }
 
 // fallback returns, for each git source of in without a usable read, the

@@ -14,8 +14,8 @@ var ErrNotFound = errors.New("store: not found")
 
 // ErrUnreadable is returned when the asked-for record exists but this build
 // cannot read it: it is damaged, or of a format this build does not know. A
-// failed connection is never ErrUnreadable. Analysis and the Latest methods
-// then still return the record's ID and CreatedAt.
+// failed connection is never ErrUnreadable. Analysis and the AnalysisStore's
+// Latest methods then still return the record's ID and CreatedAt.
 var ErrUnreadable = errors.New("store: record cannot be read")
 
 // ErrMapExpired is returned for an analysis whose full map was removed because
@@ -56,7 +56,8 @@ type ReadStore interface {
 	// own Key, PullRequest, Revision and read times, with Objects and
 	// Problems from the body stored once for d. Reads of other keys that
 	// share the digest never leak into the result. It returns ErrNotFound
-	// when key has no read with digest d.
+	// when key has no read with digest d or its body is gone, and
+	// ErrUnreadable when they are there but cannot be read.
 	Snapshot(ctx context.Context, key model.ReadKey, d model.Digest) (model.Snapshot, error)
 }
 
