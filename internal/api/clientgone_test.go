@@ -96,7 +96,9 @@ func TestClientGone(t *testing.T) {
 					defer stop()
 				}
 				req := httptest.NewRequest(http.MethodGet, op.target, nil).WithContext(ctx)
-				if tt.wantGone {
+				// A caller that has left does not wait for the shared run of
+				// a summary, so it never learns of the failure.
+				if tt.wantGone || op.name == "getAnalysis" && tt.name == "plain error, request cancelled" {
 					w := &testGoneWriter{header: http.Header{}}
 					h.ServeHTTP(w, req)
 					if w.calls != 0 || w.body.Len() != 0 {
