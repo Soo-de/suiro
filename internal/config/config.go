@@ -146,12 +146,14 @@ const (
 	defaultHeartbeat       = time.Minute
 	defaultGitReadWorkers  = 2
 
-	defaultAnalysisTimeout = 30 * time.Second
-	defaultEndpointLimit   = 300
-	defaultRuleLimit       = 2000
+	defaultAnalysisTimeout = 60 * time.Second
+	defaultEndpointLimit   = 1500
+	// Past the rule limit every pair is cut off, while the other limits cut only
+	// a part, so it is set high enough to be the last one an environment reaches.
+	defaultRuleLimit       = 10000
 	defaultPrefixLimit     = 64
 	defaultPortRangeLimit  = 64
-	defaultEvaluationLimit = 5000000
+	defaultEvaluationLimit = 30000000
 
 	defaultMapRetentionDays   = 60
 	defaultEventRetentionDays = 400

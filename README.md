@@ -76,6 +76,17 @@ it, with a bundled PostgreSQL unless `database.url` is set. `deploy/lab/README.m
 To upgrade a release and keep its earlier values, pass `--reset-then-reuse-values` to `helm upgrade`: `--reuse-values`
 leaves out the defaults a newer chart adds, and the render fails without them.
 
+This version analyses every environment once more after the upgrade, and the gate chain of older analyses is no
+longer available.
+
+### Sizes
+
+By default one analysis covers at most 1,500 endpoints (`SUIRO_ANALYSIS_ENDPOINT_LIMIT`), 10,000 filter rules
+(`SUIRO_ANALYSIS_RULE_LIMIT`) and 30,000,000 chain evaluations (`SUIRO_ANALYSIS_EVALUATION_LIMIT`); `server.env` in
+the chart overrides them. For 1,500 endpoints give the server 1 GiB of memory and 2 vCPU. For more memory, raise
+`server.resources.limits.memory` and `server.goMemoryLimit` (about 90% of it) together; the server then keeps more
+environments ready.
+
 ## CLI
 
 The server commands ask `http://localhost:8080` unless `--server` or `SUIRO_SERVER_URL` names another server. In a
