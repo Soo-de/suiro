@@ -53,11 +53,10 @@ func TestNewServiceOptionalFieldsMayBeNil(t *testing.T) {
 	h := testServiceSetup(t, testServiceYAML())
 	h.cfg.Clock = nil
 	h.open(t, func(c *inputs.Config) {
-		c.Log, c.Clock, c.Profiles, c.ProfileStore, c.RuleStore = nil, nil, nil, nil, nil
+		c.Log, c.Clock, c.Profiles, c.RuleStore = nil, nil, nil, nil
 	})
 	h.open(t, func(c *inputs.Config) {
 		c.Profiles = map[string]model.ClusterProfile{"prod": {CNI: "calico"}}
-		c.ProfileStore = fakeProfileStore{}
 		c.RuleStore = fakeRulesOf(model.RuleSet{})
 	})
 }

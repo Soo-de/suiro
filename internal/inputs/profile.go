@@ -90,8 +90,8 @@ func readToggles(fields map[string]json.RawMessage) error {
 	return nil
 }
 
-// checkProfileValues checks what the types alone allow but a saved profile
-// does not.
+// checkProfileValues checks what the types alone allow but a profile does
+// not.
 func checkProfileValues(p model.ClusterProfile) error {
 	switch p.NetworkPolicyMode {
 	case "", "standard", "strict":

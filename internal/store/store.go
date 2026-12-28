@@ -31,7 +31,6 @@ type Store interface {
 	ReadStore
 	AnalysisStore
 	RuleStore
-	ProfileStore
 	AccountStore
 	AuditLog
 }
@@ -284,20 +283,6 @@ type Exception struct {
 	RevokedAt   time.Time
 }
 
-// ProfileStore keeps the admin-entered cluster profile of each environment:
-// the values AWS cannot tell, entered on the settings page. inputs reads it
-// into model.Bundle.Profile; the admin API saves it and appends an
-// AuditEntry. Each analysis keeps the merged profile it assumed, so no
-// history is kept here.
-type ProfileStore interface {
-	// Profile returns the environment's admin-entered profile, or the zero
-	// ClusterProfile, every value unknown, when none was saved.
-	Profile(ctx context.Context, environment string) (model.ClusterProfile, error)
-	// SaveProfile replaces the environment's admin-entered profile. Every
-	// value in it counts as model.ProfileFromAdmin; p.Sources is not stored.
-	SaveProfile(ctx context.Context, environment string, p model.ClusterProfile) error
-}
-
 // AccountStore keeps local users and CI tokens. Neither a password nor a
 // token is stored, only its hash.
 type AccountStore interface {
@@ -334,9 +319,9 @@ type CIToken struct {
 	RevokedAt time.Time
 }
 
-// AuditLog records every change of rules, exceptions, tokens, users and the
-// cluster profile with who and when. It is append-only: the server's
-// database role has no UPDATE or DELETE on it.
+// AuditLog records every change of rules, exceptions, tokens and users with
+// who and when. It is append-only: the server's database role has no UPDATE or
+// DELETE on it.
 type AuditLog interface {
 	AppendAudit(ctx context.Context, e AuditEntry) error
 }

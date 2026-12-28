@@ -175,7 +175,7 @@ func TestServiceBundleFromTheView(t *testing.T) {
 }
 
 func TestServiceBundleProfile(t *testing.T) {
-	t.Run("Profiles without a ProfileStore", func(t *testing.T) {
+	t.Run("Profiles", func(t *testing.T) {
 		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) {
 			c.Profiles = map[string]model.ClusterProfile{"prod": testLoopUnsorted()}
 		})
@@ -186,13 +186,12 @@ func TestServiceBundleProfile(t *testing.T) {
 			t.Errorf("Profile = %#v, want %#v", got.Profile, testLoopSorted())
 		}
 	})
-	t.Run("the ProfileStore wins and its Sources are dropped", func(t *testing.T) {
+	t.Run("Sources of the given profile are dropped", func(t *testing.T) {
 		stored := testLoopUnsorted()
 		stored.CNI = "from-store"
 		stored.Sources = map[string]model.ProfileSource{"cni": model.ProfileFromAdmin}
 		lr, w := testLoopStart(t, testLoopTwoSources(), func(c *inputs.Config) {
-			c.Profiles = map[string]model.ClusterProfile{"prod": {CNI: "from-map"}}
-			c.ProfileStore = fakeProfileStore{profiles: map[string]model.ClusterProfile{"prod": stored}}
+			c.Profiles = map[string]model.ClusterProfile{"prod": stored}
 		})
 		lr.publishAll(t, w, 1, "x", "prod/t/a", "prod/t/b")
 		lr.propagate()
