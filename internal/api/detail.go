@@ -29,6 +29,9 @@ func (h *handler) getPathDetail(w http.ResponseWriter, r *http.Request) {
 	if !h.requireEndpoints(w, a, id, key.Source, key.Destination) {
 		return
 	}
+	// The Explainer does not get these, and a request that waits in it must not
+	// hold them.
+	a.Endpoints, a.Findings = nil, nil
 	found, err := h.hasPath(r.Context(), id, key)
 	if errors.Is(err, store.ErrNotFound) {
 		h.analysisNotFound(w, id)

@@ -43,7 +43,8 @@ type SourceLister interface {
 // environment.
 var ErrEnvironmentNotFound = errors.New("api: no such environment")
 
-// Explainer computes the detail of one path of an analysis.
+// Explainer computes the detail of one path of an analysis. The a it receives
+// has nil Endpoints and nil Findings.
 type Explainer interface {
 	Explain(ctx context.Context, a model.Analysis, k model.PathKey) (model.PathDetail, error)
 }
