@@ -7,10 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
+	"github.com/Soo-de/suiro/internal/recent"
 	"github.com/Soo-de/suiro/internal/store"
 )
 
@@ -78,7 +81,11 @@ func NewHandler(o Options) (http.Handler, error) {
 	if o.Analyses == nil || o.Environments == nil || o.Sources == nil || o.Explainer == nil || o.Log == nil || o.ExplainTimeout <= 0 {
 		return nil, errors.New("api: Analyses, Environments, Sources, Explainer and Log are required and ExplainTimeout must be positive")
 	}
-	h := &handler{o: o}
+	h := &handler{
+		o:     o,
+		edges: recent.Cache[[]Edge]{Bound: keptEdges, Size: func(edges []Edge) int { return 1 + len(edges) }},
+		turns: make(turns, summaryTurns(debug.SetMemoryLimit(-1), runtime.GOMAXPROCS(0))),
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/reasons", h.listReasons)
 	mux.HandleFunc("GET /api/v1/environments", h.listEnvironments)
@@ -90,7 +97,15 @@ func NewHandler(o Options) (http.Handler, error) {
 	return &router{mux: mux, h: h}, nil
 }
 
-type handler struct{ o Options }
+type handler struct {
+	o Options
+	// summaries shares one getAnalysis run per analysis, turns bounds how many
+	// work at once, and edges keeps what they counted: a stored analysis never
+	// changes.
+	summaries recent.Runs[[]byte]
+	turns     turns
+	edges     recent.Cache[[]Edge]
+}
 
 // router puts problem bodies on what the mux would answer with text/plain or
 // a redirect.

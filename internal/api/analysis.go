@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/store"
@@ -21,11 +22,10 @@ func (h *handler) getAnalysis(w http.ResponseWriter, r *http.Request) {
 		h.writeProblem(w, http.StatusBadRequest, codeInvalidParameter, "The analysis id must be a positive integer.")
 		return
 	}
-	a, err := h.o.Analyses.Analysis(r.Context(), id)
-	var edges []Edge
-	if err == nil {
-		edges, err = h.countEdges(r.Context(), a)
-	}
+	key := strconv.FormatInt(int64(id), 10)
+	body, err := h.summaries.Do(r.Context(), key, func(ctx context.Context) ([]byte, error) {
+		return h.summary(ctx, id, key)
+	})
 	// A later page can find the analysis gone, too.
 	if errors.Is(err, store.ErrNotFound) {
 		h.writeProblem(w, http.StatusNotFound, codeAnalysisNotFound, "There is no analysis "+raw+".")
@@ -35,7 +35,31 @@ func (h *handler) getAnalysis(w http.ResponseWriter, r *http.Request) {
 		h.analysisReadFailed(w, r, op, err)
 		return
 	}
-	h.writeJSON(w, op, http.StatusOK, Summarize(a, edges))
+	h.sendJSON(w, http.StatusOK, body)
+}
+
+// summary is the encoded body of getAnalysis for analysis id; key is id in
+// decimal. It holds a turn while it works, so it sends nothing itself. The
+// store is asked for the analysis every time, for the paths only when their
+// counts are not kept.
+func (h *handler) summary(ctx context.Context, id model.AnalysisID, key string) ([]byte, error) {
+	if err := h.turns.take(ctx); err != nil {
+		return nil, err
+	}
+	defer h.turns.give()
+	a, err := h.o.Analyses.Analysis(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	// Without cancel: leaving a count that goes on would free the turn under it.
+	// The count has its own limit (see recent.Cache).
+	edges, err := h.edges.Get(context.WithoutCancel(ctx), key, func(ctx context.Context) ([]Edge, error) {
+		return h.countEdges(ctx, a)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return encodeJSON(Summarize(a, edges))
 }
 
 func (h *handler) listAnalyses(w http.ResponseWriter, r *http.Request) {

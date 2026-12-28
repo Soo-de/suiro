@@ -27,19 +27,33 @@ const (
 	codeMethodNotAllowed    = "method-not-allowed"
 )
 
-// writeJSON encodes body into a buffer first, so an encoding failure becomes
-// a 500 and never a half-written response.
+// writeJSON encodes body before it sends it, so an encoding failure becomes a
+// 500 and never a half-written response.
 func (h *handler) writeJSON(w http.ResponseWriter, op string, status int, body any) {
+	encoded, err := encodeJSON(body)
+	if err != nil {
+		h.internalError(w, op, err)
+		return
+	}
+	h.sendJSON(w, status, encoded)
+}
+
+// encodeJSON is the bytes of a JSON response body.
+func encodeJSON(body any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(body); err != nil {
-		h.internalError(w, op, err)
-		return
+		return nil, err
 	}
+	return buf.Bytes(), nil
+}
+
+// sendJSON answers with a body encodeJSON made; it only reads it.
+func (h *handler) sendJSON(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_, _ = w.Write(buf.Bytes())
+	_, _ = w.Write(body) //nolint:gosec // encoded JSON, sent as application/json
 }
 
 // writeProblem answers with an Error body of the given status.
