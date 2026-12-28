@@ -52,7 +52,8 @@ type Source struct {
 	Cluster *ClusterSource `json:"cluster,omitempty"`
 	// KeptTagKeys is set on an aws source only: the environment's
 	// ClusterProfile.KeptTagKeys, which inputs copies here for
-	// cloud-collector (see ReduceBody). A registration cannot set it.
+	// cloud-collector (see ReduceBody). It is never written on a source in a
+	// registration, only in a profile.
 	KeptTagKeys []string `json:"keptTagKeys,omitempty"`
 }
 

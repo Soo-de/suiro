@@ -1,9 +1,10 @@
 package model
 
 // File identifiers of the YAML files Suiro reads from the platform
-// repository. They are mounted into the server; the database never holds
-// them, so every change is a reviewed pull request and no team can change
-// its own registration or ownership from its own repository.
+// repository. They are mounted into the server and never read from the
+// database, which keeps only the profile each analysis used, so every change is
+// a reviewed pull request and no team can change its own registration or
+// ownership from its own repository.
 //
 // Registrations live in a folder, one EnvironmentFile or ApplicationFile per
 // file. Every file whose name ends in .yaml or .yml is read, in subfolders
@@ -15,11 +16,13 @@ package model
 // field its kind does not have; team, name, environment, repoURL,
 // targetRevision, render and destination.namespace present; team, name and
 // environment names without "/"; an environment named neither "aws" nor
-// "cluster", which begin the source IDs of environments; helm set only with render helm; paths
-// relative, without ".."; repoURL an https repository URL (see
-// GitSource.RepoURL); render one of plain, kustomize and helm; no text value
-// with leading or trailing white space (nothing is trimmed). An invalid
-// file affects only itself: its last valid version stays in force.
+// "cluster", which begin the source IDs of environments; helm set only with
+// render helm; paths relative, without ".."; repoURL an https repository URL
+// (see GitSource.RepoURL); render one of plain, kustomize and helm; no text
+// value outside profile with leading or trailing white space (nothing is
+// trimmed); profile, when written, not null and valid as a cluster profile
+// file. An invalid file affects only itself: its last valid version stays in
+// force.
 //
 // Across files: environment names unique; at most one environment with
 // cluster set; every application's environment in force; "<team>/<name>"
@@ -41,6 +44,7 @@ const (
 //	name: prod
 //	aws: {region: eu-central-1, vpcID: vpc-0abc, clusterName: prod}
 //	cluster: {}
+//	profile: {cni: vpc-cni, networkPolicyEnforcement: "on"}
 //
 // Its suggested path in the registrations folder is environments/<name>.yaml.
 type EnvironmentFile struct {
@@ -85,6 +89,12 @@ type EnvironmentSpec struct {
 	// "cluster/<name>", whose namespace labels the analysis uses (see
 	// Namespace).
 	Cluster *ClusterSource `json:"cluster,omitempty"`
+	// Profile is the environment's own cluster profile, in the form of the
+	// cluster profile file. It is used instead of the global profile, never
+	// merged with it, so {} means every value is unknown. Nil means the global
+	// profile applies, or every value is unknown when there is none. In the
+	// CLI's folder mode the global profile is the one --profile names.
+	Profile *ClusterProfile `json:"profile,omitempty"`
 }
 
 // ApplicationSpec registers one application: a repository path deployed to

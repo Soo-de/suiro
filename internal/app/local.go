@@ -46,14 +46,15 @@ func loadProfile(file string) (*model.ClusterProfile, string, error) {
 }
 
 // loadFolder builds the baseline Bundle of one environment of the
-// registrations folder, with its applications rendered from the working tree
-// under profile (none when nil), and says on stderr which of the
-// environment's sources it leaves out. It errors unless every file of the
-// registrations folder loads and is in force.
-func loadFolder(ctx context.Context, flags analyzeFlags, profile *model.ClusterProfile, stderr io.Writer) (model.Bundle, error) {
+// registrations folder, with its applications rendered from the working tree,
+// under its registration's profile, else under profile (none when nil); own
+// says the registration's was used. On stderr it says that profile is not used
+// and which of the environment's sources it leaves out. It errors unless every
+// file of the registrations folder loads and is in force.
+func loadFolder(ctx context.Context, flags analyzeFlags, profile *model.ClusterProfile, stderr io.Writer) (b model.Bundle, own bool, err error) {
 	regs, files, err := inputs.LoadRegistrationsFolder(os.DirFS(flags.registrations))
 	if err != nil {
-		return model.Bundle{}, fmt.Errorf("%s: %w", flags.registrations, err)
+		return model.Bundle{}, false, fmt.Errorf("%s: %w", flags.registrations, err)
 	}
 	var lines []string
 	for _, f := range files {
@@ -65,23 +66,28 @@ func loadFolder(ctx context.Context, flags analyzeFlags, profile *model.ClusterP
 		}
 	}
 	if len(lines) > 0 {
-		return model.Bundle{}, fmt.Errorf("%s: %s", flags.registrations, strings.Join(lines, "; "))
+		return model.Bundle{}, false, fmt.Errorf("%s: %s", flags.registrations, strings.Join(lines, "; "))
 	}
 	environment, err := pickEnvironment(regs, flags.environment)
 	if err != nil {
-		return model.Bundle{}, err
+		return model.Bundle{}, false, err
 	}
-	var assumed model.ClusterProfile
+	var global model.ClusterProfile
 	if profile != nil {
-		assumed = *profile
+		global = *profile
 	}
+	assumed, own := regs.Profile(environment, global)
 	sources, err := regs.Sources(environment, assumed)
 	if err != nil {
-		return model.Bundle{}, err
+		return model.Bundle{}, false, err
+	}
+	if own && profile != nil {
+		// A lost notice does not change the result.
+		_, _ = fmt.Fprintf(stderr, "suiro: --profile is not used: environment %q carries its own cluster profile\n", environment)
 	}
 	applications, others := splitSources(sources)
 	if err := checkOneRepository(environment, applications); err != nil {
-		return model.Bundle{}, err
+		return model.Bundle{}, false, err
 	}
 	if len(others) > 0 {
 		// A lost notice does not change the result.
@@ -89,9 +95,9 @@ func loadFolder(ctx context.Context, flags analyzeFlags, profile *model.ClusterP
 	}
 	snapshots, err := readFolder(ctx, flags.dir, applications)
 	if err != nil {
-		return model.Bundle{}, err
+		return model.Bundle{}, false, err
 	}
-	return inputs.Assemble(inputs.BundleInput{
+	b, err = inputs.Assemble(inputs.BundleInput{
 		Kind:        model.AnalysisBaseline,
 		Environment: environment,
 		Sources:     applications,
@@ -99,6 +105,7 @@ func loadFolder(ctx context.Context, flags analyzeFlags, profile *model.ClusterP
 		Problems:    regs.Problems(environment),
 		Profile:     assumed,
 	}, localLimits)
+	return b, own, err
 }
 
 // readLocalFile reads at most one byte past localFileMax, enough for the

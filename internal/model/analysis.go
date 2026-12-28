@@ -85,8 +85,9 @@ type Bundle struct {
 	// except for ReasonBeforeOutdated, whose Subject is Before's ID. Sorted
 	// by Reason, then Subject.
 	Problems []Problem `json:"problems,omitempty"`
-	// Profile is the admin-entered cluster profile of Environment, as store
-	// keeps it; values the aws snapshot reveals take precedence.
+	// Profile is the admin-entered cluster profile Environment is judged with:
+	// its registration's own, or the global one. Values the aws snapshot
+	// reveals take precedence.
 	Profile ClusterProfile `json:"profile"`
 	// Rules are the forbidden paths and hygiene checks in force.
 	Rules RuleSet `json:"rules"`

@@ -14,9 +14,10 @@
 // --dir, the cluster source. Local mode knows no rule set or before side and
 // ignores those a bundle carries, so no forbidden or hygiene rule is checked
 // and every finding is new. It knows a cluster profile only from --profile,
-// which replaces any a bundle carries; without one a NetworkPolicy step that
-// would block is undetermined (model.ReasonPolicyEnforcementUnknown), so no
-// path is denied.
+// which replaces any a bundle carries, and with --dir from the environment's
+// registration, which is used instead of --profile; without one a
+// NetworkPolicy step that would block is undetermined
+// (model.ReasonPolicyEnforcementUnknown), so no path is denied.
 //
 // The CLI's server commands (environments, summary, paths, explain) read the
 // HTTP/JSON API of the server at --server, else SUIRO_SERVER_URL (default
@@ -46,7 +47,8 @@
 // that cannot be read stops the start; an invalid file is refused on its
 // own. aws and cluster sources have no collector yet, so an environment file
 // that registers one is refused. The cluster profile file is read once at
-// start and is the admin profile of every environment. A path's detail is computed again
+// start and is the admin profile of every environment whose registration
+// carries no profile; a registration's own reloads with its file. A path's detail is computed again
 // from the rebuilt Bundle, and one that can no longer be rebuilt is gone.
 // Both modes serve the embedded UI next to the API: /api/ goes to the API
 // and other GETs fall back to index.html.

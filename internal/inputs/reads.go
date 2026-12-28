@@ -28,9 +28,9 @@ type ReadsConfig struct {
 	Cloud            rpc.Collector // reads aws and cluster sources; nil = no cloud-collector address
 	Heartbeat        time.Duration // the collectors' heartbeat interval; > 0
 	Store            store.ReadStore
-	// GlobalProfile is the admin profile of every environment: View returns
-	// it, and the aws source carries its KeptTagKeys. The caller must not
-	// change it afterwards.
+	// GlobalProfile is the admin profile of every environment whose
+	// registration carries none: View returns it, and the aws source carries
+	// its KeptTagKeys. The caller must not change it afterwards.
 	GlobalProfile model.ClusterProfile
 	// Changed, when set, is told that the View of an environment may differ:
 	// after a source's State, Reason or Message changed, after a read was
@@ -200,7 +200,8 @@ func (r *Reads) acceptSources(g registration) error {
 func (r *Reads) sourcesOf(regs *Registrations) []model.Source {
 	var sources []model.Source
 	for _, env := range regs.names {
-		sources = append(sources, regs.environments[env].sourcesWith(r.global)...)
+		profile, _ := regs.Profile(env, r.global)
+		sources = append(sources, regs.environments[env].sourcesWith(profile)...)
 	}
 	slices.SortFunc(sources, func(a, b model.Source) int { return cmp.Compare(a.ID, b.ID) })
 	return sources
@@ -318,7 +319,8 @@ func (r *Reads) view(environment string) (View, error) {
 	if !ok {
 		return View{}, fmt.Errorf("%w: %q", ErrUnknownEnvironment, environment)
 	}
-	v := View{Environment: environment, Problems: r.regs.Problems(environment), Profile: r.global}
+	profile, _ := r.regs.Profile(environment, r.global)
+	v := View{Environment: environment, Problems: r.regs.Problems(environment), Profile: profile}
 	for _, src := range registered.sources {
 		e := r.entries[src.ID]
 		sv := SourceView{Source: ownSource(e.src)}

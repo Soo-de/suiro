@@ -36,8 +36,9 @@ kind aws are not read, nor, with --dir, the cluster source.
 Local mode knows no rule set or before side and ignores those a bundle
 carries: no forbidden or hygiene rule is checked and every finding is new.
 It knows a cluster profile only from --profile, which replaces any profile
-a bundle carries; without one a NetworkPolicy step that would block is
-undetermined (policy-enforcement-unknown), so no path is denied.
+a bundle carries, and with --dir from the environment's registration, which
+is used instead of --profile; without one a NetworkPolicy step that would
+block is undetermined (policy-enforcement-unknown), so no path is denied.
 
 Flags:
   --bundle <file>         bundle to analyze

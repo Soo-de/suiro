@@ -246,3 +246,174 @@ func TestRegDirFileSizeBoundary(t *testing.T) {
 	}
 	testRegDirRefused(t, map[string]string{"big.yaml": pad(1<<20 + 1)}, "big.yaml", "over 1048576 bytes")
 }
+
+// testEnvProfileLoad loads prod with lines after its Environment file and
+// returns its own profile, failing t when the file is refused.
+func testEnvProfileLoad(t *testing.T, lines string) model.ClusterProfile {
+	t.Helper()
+	r, list := testRegDirLoad(t, map[string]string{"environments/prod.yaml": testRegDirEnv("prod") + lines})
+	if f := testRegDirFile(t, list, "environments/prod.yaml"); f.Refused != "" || !f.InForce() {
+		t.Fatalf("file = %+v, want in force\n%s", f, lines)
+	}
+	p, own := r.Profile("prod", model.ClusterProfile{CNI: "global"})
+	if !own {
+		t.Fatalf("Profile(prod) = %+v, false, want its own\n%s", p, lines)
+	}
+	return p
+}
+
+func TestEnvProfileRegistrationsProfile(t *testing.T) {
+	global := model.ClusterProfile{CNI: "global", KeptTagKeys: []string{"g"}}
+	r, _ := testRegDirLoad(t, map[string]string{
+		"environments/own.yaml":   testRegDirEnv("own") + "profile: {podSecurityGroups: on}\n",
+		"environments/empty.yaml": testRegDirEnv("empty") + "profile: {}\n",
+		"environments/none.yaml":  testRegDirEnv("none"),
+	})
+	tests := []struct {
+		env  string
+		want model.ClusterProfile
+		own  bool
+	}{
+		{"own", model.ClusterProfile{PodSecurityGroups: model.ToggleOn}, true},
+		{"empty", model.ClusterProfile{}, true},
+		{"none", global, false},
+		{"undeclared", global, false},
+	}
+	for _, tt := range tests {
+		got, own := r.Profile(tt.env, global)
+		if own != tt.own || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("Profile(%q) = %#v, %t, want %#v, %t", tt.env, got, own, tt.want, tt.own)
+		}
+	}
+	if got, own := r.Profile("none", model.ClusterProfile{}); own || !reflect.DeepEqual(got, model.ClusterProfile{}) {
+		t.Errorf("Profile(none, zero) = %#v, %t", got, own)
+	}
+}
+
+func TestEnvProfileRegistrationReadsAsTheProfileFile(t *testing.T) {
+	const fields = `cni: vpc-cni
+networkPolicyEnforcement: "on"
+networkPolicyMode: strict
+podSecurityGroups: "off"
+externalSNAT: false
+excludeSNATCIDRs: [10.50.0.0/16]
+customNetworking: true
+ephemeralPorts: {protocol: tcp, from: 1024, to: 65535}
+nodeGroups:
+  - name: general
+    subnets: [subnet-a]
+    securityGroups: [sg-a]
+    labels: {pool: general}
+    taints: [{key: k, value: v, effect: NoSchedule}]
+podCIDRs: [10.244.0.0/16]
+ipBlockAppliesToPods: ""
+notInternet: [203.0.114.0/24]
+privateNetworks: [{name: office, prefixes: [10.1.0.0/16]}]
+linkLocalNetworks: [{name: imds, prefixes: [169.254.169.254/32]}]
+namespaceLabels: {payments: {tier: backend}}
+keptTagKeys: [b, a, a]
+`
+	got := testEnvProfileLoad(t, "profile:\n  "+strings.ReplaceAll(strings.TrimSuffix(fields, "\n"), "\n", "\n  ")+"\n")
+	if want := testProfile(t, fields); !reflect.DeepEqual(got, want) {
+		t.Errorf("profile:\n got %+v\nwant %+v", got, want)
+	}
+	// Surrounding white space is refused outside profile only.
+	got = testEnvProfileLoad(t, "profile: {cni: \" calico \"}\n")
+	if want := testProfile(t, "cni: \" calico \"\n"); !reflect.DeepEqual(got, want) {
+		t.Errorf("padded text: %+v, want %+v", got, want)
+	}
+}
+
+func TestEnvProfileRegistrationToggles(t *testing.T) {
+	fields := map[string]func(model.ClusterProfile) model.Toggle{
+		"networkPolicyEnforcement": func(p model.ClusterProfile) model.Toggle { return p.NetworkPolicyEnforcement },
+		"podSecurityGroups":        func(p model.ClusterProfile) model.Toggle { return p.PodSecurityGroups },
+		"externalSNAT":             func(p model.ClusterProfile) model.Toggle { return p.ExternalSNAT },
+		"customNetworking":         func(p model.ClusterProfile) model.Toggle { return p.CustomNetworking },
+		"ipBlockAppliesToPods":     func(p model.ClusterProfile) model.Toggle { return p.IPBlockAppliesToPods },
+	}
+	spellings := map[string]model.Toggle{
+		"on": model.ToggleOn, "off": model.ToggleOff, "true": model.ToggleOn, "false": model.ToggleOff,
+		"yes": model.ToggleOn, "no": model.ToggleOff, `"on"`: model.ToggleOn, `"off"`: model.ToggleOff,
+		`""`: model.ToggleUnknown,
+	}
+	for field, get := range fields {
+		t.Run(field, func(t *testing.T) {
+			for written, want := range spellings {
+				list := ""
+				if field == "externalSNAT" && want == model.ToggleOff {
+					list = ", excludeSNATCIDRs: []"
+				}
+				if got := get(testEnvProfileLoad(t, "profile: {"+field+": "+written+list+"}\n")); got != want {
+					t.Errorf("%s gives %q, want %q", written, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestEnvProfileRegistrationExclusionList(t *testing.T) {
+	for _, accepted := range []string{
+		"{externalSNAT: off, excludeSNATCIDRs: []}", "{externalSNAT: off, excludeSNATCIDRs: [10.50.0.0/16]}",
+		"{externalSNAT: on}", `{externalSNAT: ""}`, "{excludeSNATCIDRs: [10.50.0.0/16]}",
+	} {
+		testEnvProfileLoad(t, "profile: "+accepted+"\n")
+	}
+	for _, refused := range []string{"{externalSNAT: off}", "{externalSNAT: false, excludeSNATCIDRs: null}"} {
+		testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + "profile: " + refused + "\n"}, "x.yaml",
+			"profile: "+testExclusionMessage)
+	}
+}
+
+func TestEnvProfileRegistrationRefused(t *testing.T) {
+	cases := map[string]string{
+		"unknown field":             "{podCidr: [10.0.0.0/8]}",
+		"unknown nested field":      "{ephemeralPorts: {protocol: tcp, from: 1, to: 2, extra: 3}}",
+		"sources":                   "{sources: {cni: admin}}",
+		"Sources":                   "{Sources: {cni: admin}}",
+		"SOURCES":                   "{SOURCES: {}}",
+		"CIDR /33":                  "{podCIDRs: [10.0.0.0/33]}",
+		"empty CIDR":                `{notInternet: [""]}`,
+		"bad mode":                  "{networkPolicyMode: loose}",
+		"bad toggle":                "{networkPolicyEnforcement: maybe}",
+		"quoted true":               `{customNetworking: "true"}`,
+		"null toggle":               "{externalSNAT: null}",
+		"duplicate network name":    "{privateNetworks: [{name: a, prefixes: [10.1.0.0/16]}, {name: a, prefixes: [10.2.0.0/16]}]}",
+		"bad network name":          "{privateNetworks: [{name: Office VPN, prefixes: [10.1.0.0/16]}]}",
+		"link-local prefix outside": "{linkLocalNetworks: [{name: imds, prefixes: [10.0.0.0/8]}]}",
+		"ephemeral from above to":   "{ephemeralPorts: {protocol: tcp, from: 2, to: 1}}",
+		"not a mapping":             "[cni]",
+		"a text":                    "calico",
+	}
+	for name, written := range cases {
+		for _, key := range []string{"profile", "Profile"} {
+			t.Run(key+"/"+name, func(t *testing.T) {
+				testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + key + ": " + written + "\n"},
+					"x.yaml", "profile: ")
+			})
+		}
+	}
+	for _, key := range []string{"profile", "Profile"} {
+		t.Run(key+"/duplicate key", func(t *testing.T) {
+			testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + key + ": {cni: a, cni: b}\n"}, "x.yaml")
+		})
+		for _, written := range []string{"", " null", " ~"} {
+			t.Run(key+"/empty"+written, func(t *testing.T) {
+				testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("x") + key + ":" + written + "\n"}, "x.yaml",
+					"profile: the profile is empty; write {} for all unknown, or leave it out")
+			})
+		}
+	}
+}
+
+func TestEnvProfileRefusalIsJoinedWithOtherRules(t *testing.T) {
+	testRegDirRefused(t, map[string]string{"x.yaml": testRegDirEnv("aws") + "profile: {networkPolicyMode: loose}\n"},
+		"x.yaml", `name "aws" is reserved`, "profile: ", "; ")
+}
+
+func TestEnvProfileApplicationFileHasNone(t *testing.T) {
+	testRegDirRefused(t, map[string]string{
+		"environments/prod.yaml": testRegDirEnv("prod"),
+		"x.yaml":                 testRegDirApp("t", "a", "prod", "a", "a") + "profile: {}\n",
+	}, "x.yaml", "profile")
+}
