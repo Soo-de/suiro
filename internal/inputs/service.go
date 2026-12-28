@@ -25,9 +25,10 @@ type Config struct {
 
 	ReadStore     store.ReadStore     // required
 	AnalysisStore store.AnalysisStore // required
-	// GlobalProfile is the profile of every environment: Reads takes the aws
-	// source's KeptTagKeys from it, and a Bundle its Profile. Zero means every
-	// value is unknown. The caller must not change it afterwards.
+	// GlobalProfile is the profile of every environment whose registration
+	// carries none: Reads takes the aws source's KeptTagKeys from it, and a
+	// Bundle its Profile. Zero means every value is unknown. The caller must
+	// not change it afterwards.
 	GlobalProfile   model.ClusterProfile
 	RuleStore       store.RuleStore // optional; nil = no rules (model.RuleSet{}, version 0)
 	Analyzer        core.Analyzer   // required

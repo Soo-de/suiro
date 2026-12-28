@@ -67,12 +67,24 @@ func parseRegistration(data []byte) (registration, error) {
 	var g registration
 	switch header.Kind {
 	case model.EnvironmentFileKind:
-		var f model.EnvironmentFile
+		// The outer Profile hides the embedded one in any letter case, so
+		// every profile goes through profileFromJSON.
+		var f struct {
+			model.EnvironmentFile
+			Profile json.RawMessage `json:"profile"`
+		}
 		if err := decodeStrictJSON(j, &f); err != nil {
 			return registration{}, joinBroken(append(broken, err.Error()))
 		}
 		g.env = &f.EnvironmentSpec
 		broken = append(broken, checkEnvironment(f.EnvironmentSpec)...)
+		if f.Profile != nil {
+			if p, err := profileFromJSON(f.Profile); err != nil {
+				broken = append(broken, "profile: "+err.Error())
+			} else {
+				g.env.Profile = &p
+			}
+		}
 	case model.ApplicationFileKind:
 		var f model.ApplicationFile
 		if err := decodeStrictJSON(j, &f); err != nil {

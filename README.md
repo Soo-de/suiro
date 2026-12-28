@@ -43,6 +43,22 @@ The registrations folder holds one file per environment (`kind: Environment`, su
 `applications/<environment>/<team>/<name>.yaml`). Every `.yaml` and `.yml` file is read, in subfolders too; hidden files and folders
 are not. An invalid file keeps its last valid version in force, and records that conflict across files are left out.
 
+An environment file may carry the environment's own cluster profile, the values AWS cannot tell:
+
+```yaml
+apiVersion: suiro/v1
+kind: Environment
+name: prod
+profile:
+  networkPolicyEnforcement: on
+  externalSNAT: off
+  excludeSNATCIDRs: []
+```
+
+An environment without `profile` uses the file `SUIRO_CLUSTER_PROFILE_FILE` names. The two are never merged, so
+`profile: {}` leaves every value unknown. Wherever `externalSNAT` is off, `excludeSNATCIDRs` must be written too,
+`[]` for none; a profile file that sets `off` alone no longer loads.
+
 The git-collector needs a GitHub App installed on the registered repositories (its app ID and key file). The server
 also takes an optional `SUIRO_CLUSTER_PROFILE_FILE`, and `SUIRO_MESSAGE_LIMIT_MIB` and `SUIRO_COLLECTOR_HEARTBEAT`
 must match the collector's. Environments must not set `cluster` or `aws` yet, since no collector reads them: an environment file that sets them is
@@ -76,7 +92,8 @@ bin/suiro analyses --environment lab --limit 20
 
 Local mode analyzes in process: `bin/suiro analyze --bundle bin/bundles/<scenario>.json` (`make bundles` writes the
 bundles) or `bin/suiro analyze --dir <folder> --registrations <folder>`. It is a test and output tool that knows no rule
-set or before side, and a cluster profile only from `--profile`.
+set or before side, and a cluster profile only from `--profile` or, with `--dir`, from the environment's registration,
+which is used instead.
 
 Every command explains itself with `-h`; the commands that print results print JSON with `--format json`.
 

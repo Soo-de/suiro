@@ -21,16 +21,18 @@ messageLimitMiB: 64
 snapshotObjectLimit: 10000
 
 registrations:
-  # Environment records: [{name, aws, cluster}], fields as in the model's
-  # EnvironmentSpec. Each becomes the file environment.<name>.yaml.
+  # Environment records: [{name, aws, cluster, profile}], fields as in the model's
+  # EnvironmentSpec. Each becomes the file environment.<name>.yaml. An entry's
+  # profile reloads live; {} there means every value is unknown.
   environments: []
   # Application records: [{name, team, environment, source, destination}],
   # fields as in the model's ApplicationSpec. Each becomes the file
   # application.<environment>.<team>.<name>.yaml; the three must be unique together.
   applications: []
 
-# Admin cluster profile (fields as model.ClusterProfile). Empty means none.
-# The server reads it once at start, so a change restarts the server.
+# Admin cluster profile (fields as model.ClusterProfile), the fallback for every
+# environment without its own profile. Empty means none. The server reads it once
+# at start, so a change restarts the server.
 clusterProfile: {}
 
 githubApp:

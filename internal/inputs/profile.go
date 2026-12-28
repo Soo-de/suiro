@@ -28,9 +28,10 @@ var (
 // LoadProfile reads a cluster profile file: the YAML of an admin-entered
 // model.ClusterProfile, with no header. A Toggle takes "on", "off", "" or a
 // YAML boolean, true meaning on. KeptTagKeys come back sorted and without
-// repeats. The error wraps ErrInvalidProfile: on what decodeYAML refuses, on
-// a value of no allowed form, and on "sources", which only an analysis sets.
-// It also errors when externalSNAT is off and excludeSNATCIDRs is not written.
+// repeats. The error wraps ErrInvalidProfile: on a file over the size limit, on
+// anything but exactly one non-empty document, on a duplicate key, on a field
+// or value of no allowed form, on "sources", which only an analysis sets, and
+// when externalSNAT is off and excludeSNATCIDRs is not written.
 func LoadProfile(data []byte) (model.ClusterProfile, error) {
 	p, err := loadProfile(data)
 	if err != nil {
@@ -40,9 +41,22 @@ func LoadProfile(data []byte) (model.ClusterProfile, error) {
 }
 
 func loadProfile(data []byte) (model.ClusterProfile, error) {
+	j, err := documentJSON(data)
+	if err != nil {
+		return model.ClusterProfile{}, err
+	}
+	return profileFromJSON(j)
+}
+
+// profileFromJSON reads and checks an entered profile, from the profile file
+// or from a registration.
+func profileFromJSON(j []byte) (model.ClusterProfile, error) {
 	var p model.ClusterProfile
+	if string(j) == "null" {
+		return p, errors.New("the profile is empty; write {} for all unknown, or leave it out")
+	}
 	var fields map[string]json.RawMessage
-	if err := decodeYAML(data, &fields); err != nil {
+	if err := json.Unmarshal(j, &fields); err != nil {
 		return p, err
 	}
 	for name := range fields {

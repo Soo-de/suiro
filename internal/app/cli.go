@@ -117,10 +117,12 @@ Commands that read a running server's results (see suiro <command> -h):
 	return err
 }
 
-// The table's "local mode" row, without and with --profile.
+// The table's "local mode" row: without a profile, with --profile's and with
+// the registration's.
 const (
 	localNote        = "no cluster profile, rule set or before side (see suiro analyze -h)"
 	localProfileNote = "cluster profile from --profile; no rule set or before side (see suiro analyze -h)"
+	localOwnNote     = "cluster profile from the environment's registration; no rule set or before side (see suiro analyze -h)"
 )
 
 // The values of --format.
@@ -151,8 +153,9 @@ kind aws are not read, nor, with --dir, the cluster source.
 Local mode knows no rule set or before side and ignores those a bundle
 carries: no forbidden or hygiene rule is checked and every finding is new.
 It knows a cluster profile only from --profile, which replaces any profile
-a bundle carries; without one a NetworkPolicy step that would block is
-undetermined (policy-enforcement-unknown), so no path is denied.
+a bundle carries, and with --dir from the environment's registration, which
+is used instead of --profile; without one a NetworkPolicy step that would
+block is undetermined (policy-enforcement-unknown), so no path is denied.
 
 Flags:
   --bundle <file>         bundle to analyze
@@ -279,7 +282,11 @@ func analyze(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	}
 	var b model.Bundle
 	if flags.dir != "" {
-		b, err = loadFolder(ctx, flags, profile, stderr)
+		var own bool
+		b, own, err = loadFolder(ctx, flags, profile, stderr)
+		if own {
+			note = localOwnNote
+		}
 	} else {
 		b, err = loadBundle(flags.bundle, profile, stderr)
 	}

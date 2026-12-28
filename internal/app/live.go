@@ -69,7 +69,7 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		return liveParts{}, err
 	}
 	if live.ClusterProfileFile == "" {
-		log.WarnContext(ctx, "no cluster profile file; every analysis assumes an unknown profile")
+		log.WarnContext(ctx, "no cluster profile file; an environment without its own profile is analyzed with an unknown one")
 	} else {
 		log.InfoContext(ctx, "cluster profile loaded", "file", live.ClusterProfileFile)
 	}

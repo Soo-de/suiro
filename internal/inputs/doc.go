@@ -17,7 +17,9 @@
 // name, the one cluster environment, one source ID) are left out, except the
 // one already in force; an application leaves with its environment. Only a
 // folder that cannot be read whole is an error. LoadProfile reads the
-// profile file whole or not at all. Assemble is the one Bundle builder, used
+// profile file whole or not at all. An environment is judged with its
+// registration's profile, else the global one, never both; an invalid profile
+// makes the registration file invalid. Assemble is the one Bundle builder, used
 // by the server and by the CLI's folder mode. Neither LoadProfile nor
 // Assemble does I/O or reads a clock.
 //

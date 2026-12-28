@@ -544,7 +544,7 @@ func testEnvProfileRecord(t *testing.T, r *testLiveRun, msg, level string) map[s
 
 func TestServeLiveLogsAMissingProfile(t *testing.T) {
 	r := testLiveStart(t, testLiveConfig(t, testLiveRegistrations("deploy")))
-	testEnvProfileRecord(t, r, "no cluster profile file; every analysis assumes an unknown profile", "WARN")
+	testEnvProfileRecord(t, r, "no cluster profile file; an environment without its own profile is analyzed with an unknown one", "WARN")
 	if got := r.log.records(t, "cluster profile loaded"); len(got) != 0 {
 		t.Errorf("records %v without a profile file", got)
 	}
@@ -607,5 +607,17 @@ func TestServeLiveProfileOfAnEnvironmentAddedAfterStart(t *testing.T) {
 	p := testLiveSummary(t, r, id).Profile
 	if p.CNI != "calico" || p.Sources["cni"] != model.ProfileFromAdmin {
 		t.Errorf("prod: profile cni %q from %q, want calico from admin", p.CNI, p.Sources["cni"])
+	}
+}
+
+func TestServeLiveOwnProfileReplacesTheFile(t *testing.T) {
+	cfg := testLiveConfig(t, testLiveRegistrations("deploy"))
+	cfg.Live.ClusterProfileFile = testLiveWriteFile(t, "profile.yaml", "cni: calico\nnetworkPolicyEnforcement: on\n")
+	testEnvProfileWrite(t, cfg.Live.RegistrationsDir, "profile: {cni: cilium}\n")
+	r := testLiveStart(t, cfg)
+	env := r.analyze(t, testLiveHasBaseline)
+	p := testLiveSummary(t, r, env.Baseline.ID).Profile
+	if p.CNI != "cilium" || p.Sources["cni"] != model.ProfileFromAdmin || p.NetworkPolicyEnforcement != "" {
+		t.Errorf("profile = %+v, want cni cilium from admin and nothing of the file", p)
 	}
 }

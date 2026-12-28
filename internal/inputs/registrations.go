@@ -26,6 +26,7 @@ type Registrations struct {
 type environment struct {
 	sources  []model.Source  // sorted by ID, without KeptTagKeys
 	problems []model.Problem // sorted by Subject
+	profile  *model.ClusterProfile
 }
 
 func applicationID(a model.ApplicationSpec) model.SourceID {
@@ -45,7 +46,9 @@ func clusterID(environment string) model.SourceID {
 func derive(envs []model.EnvironmentSpec, apps []model.ApplicationSpec) (*Registrations, error) {
 	r := &Registrations{environments: make(map[string]environment, len(envs))}
 	sources := make(map[string][]model.Source, len(envs))
+	profiles := make(map[string]*model.ClusterProfile, len(envs))
 	for _, e := range envs {
+		profiles[e.Name] = e.Profile
 		r.names = append(r.names, e.Name)
 		sources[e.Name] = append(sources[e.Name], environmentSources(e)...)
 	}
@@ -60,7 +63,7 @@ func derive(envs []model.EnvironmentSpec, apps []model.ApplicationSpec) (*Regist
 		if err != nil {
 			return nil, err
 		}
-		r.environments[name] = environment{sources: list, problems: problems}
+		r.environments[name] = environment{sources: list, problems: problems, profile: profiles[name]}
 	}
 	return r, nil
 }
@@ -153,6 +156,17 @@ func without(ids []string, id string) string {
 // Environments returns the declared environments, sorted.
 func (r *Registrations) Environments() []string {
 	return slices.Clone(r.names)
+}
+
+// Profile returns the profile environment is judged with: its registration's
+// own and true, else global and false, also when it is not declared. The two
+// are never merged. The result shares memory with r or global; do not change
+// it.
+func (r *Registrations) Profile(environment string, global model.ClusterProfile) (p model.ClusterProfile, own bool) {
+	if e := r.environments[environment]; e.profile != nil {
+		return *e.profile, true
+	}
+	return global, false
 }
 
 // Sources returns the sources of environment, sorted by ID; the aws source

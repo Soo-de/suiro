@@ -4,7 +4,9 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Soo-de/suiro/internal/inputs"
 	"github.com/Soo-de/suiro/internal/model"
@@ -28,18 +30,25 @@ func testEnvProfileReload(t *testing.T, h *testServiceHarness, tm *fakeTimer, ya
 	return h.clock.next(t, fakeReload)
 }
 
-// testEnvProfileBundle fires waits until environment is analyzed and returns
-// that Bundle, skipping the analyses of others.
-func testEnvProfileBundle(t *testing.T, lr *testLoopRun, environment string) model.Bundle {
+// testEnvProfileAwait fires quiet periods until each of envs has been analyzed
+// at or after call number from, and returns every Bundle analyzed since, the
+// last one by environment.
+func testEnvProfileAwait(t *testing.T, lr *testLoopRun, from int, envs ...string) map[string]model.Bundle {
 	t.Helper()
-	for range 8 {
-		b, _ := testLoopNext(t, lr)
-		if b.Environment == environment {
-			return b
+	deadline := time.Now().Add(fakeDeadline)
+	for {
+		lr.quiesce(t)
+		got := map[string]model.Bundle{}
+		for _, b := range lr.an.calls()[from:] {
+			got[b.Environment] = b
+		}
+		if !slices.ContainsFunc(envs, func(e string) bool { _, ok := got[e]; return !ok }) {
+			return got
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("analyzed %d environments since call %d, want %q", len(got), from, envs)
 		}
 	}
-	t.Fatalf("no analysis of %s", environment)
-	return model.Bundle{}
 }
 
 // testEnvProfileKept requires the KeptTagKeys of the sources of a Watch list:
@@ -73,7 +82,7 @@ func TestEnvProfileGlobalForAnEnvironmentAddedAfterStart(t *testing.T) {
 	lr.publishAll(t, w, 1, "x", "dev/t/d")
 	lr.propagate()
 
-	got := testEnvProfileBundle(t, lr, "dev")
+	got := testEnvProfileAwait(t, lr, 0, "dev")["dev"]
 	if !reflect.DeepEqual(got.Profile, testEnvProfileGlobal()) {
 		t.Errorf("dev Profile = %#v, want the global one", got.Profile)
 	}
@@ -151,4 +160,178 @@ func TestEnvProfileRebuildOfAGlobalBaseline(t *testing.T) {
 			}
 		})
 	}
+}
+
+// testEnvProfileFile is the Environment file of name with lines after it.
+func testEnvProfileFile(name, lines string) string {
+	return testRegDirEnv(name) + lines
+}
+
+// testEnvProfileRun is a running Service over dev and prod, one application
+// each, with both first baselines analyzed.
+type testEnvProfileRun struct {
+	lr     *testLoopRun
+	reload *fakeTimer
+	first  map[string]model.Bundle
+}
+
+// testEnvProfileStart starts it with global as the global profile and files,
+// by environment, as the lines of the Environment files.
+func testEnvProfileStart(t *testing.T, global model.ClusterProfile, files map[string]string) *testEnvProfileRun {
+	t.Helper()
+	h := testServiceSetup(t, testRegistrations([]string{"dev", "prod"}, fakeApp("d", "dev"), fakeApp("a", "prod")))
+	for env, lines := range files {
+		testRegDirWrite(t, h.path, map[string]string{"environments/" + env + ".yaml": testEnvProfileFile(env, lines)})
+	}
+	lr := h.startLoop(t, func(c *inputs.Config) { c.GlobalProfile = global })
+	w := h.git.nextWatch(t)
+	r := &testEnvProfileRun{lr: lr, reload: h.clock.next(t, fakeReload)}
+	lr.publishAll(t, w, 1, "x", "dev/t/d", "prod/t/a")
+	r.first = testEnvProfileAwait(t, lr, 0, "dev", "prod")
+	return r
+}
+
+// edit rewrites the Environment file of env and returns once the Service has
+// read it.
+func (r *testEnvProfileRun) edit(t *testing.T, env, lines string) {
+	t.Helper()
+	testRegDirWrite(t, r.lr.h.path, map[string]string{"environments/" + env + ".yaml": testEnvProfileFile(env, lines)})
+	r.reload.fire()
+	r.reload = r.lr.h.clock.next(t, fakeReload)
+}
+
+// wantOnly requires that the edit made after call number from gave env an
+// analysis with want, gave no other environment one, and left the reads alone.
+func (r *testEnvProfileRun) wantOnly(t *testing.T, from int, env string, want model.ClusterProfile) {
+	t.Helper()
+	got := testEnvProfileAwait(t, r.lr, from, env)
+	for other := range got {
+		if other != env {
+			t.Errorf("%s was analyzed again after an edit of %s", other, env)
+		}
+	}
+	if !reflect.DeepEqual(got[env].Profile, want) {
+		t.Errorf("%s Profile = %#v, want %#v", env, got[env].Profile, want)
+	}
+	r.wantReadsKept(t)
+}
+
+func (r *testEnvProfileRun) wantReadsKept(t *testing.T) {
+	t.Helper()
+	r.lr.h.git.noWatch(t)
+	for _, env := range []string{"dev", "prod"} {
+		v, err := r.lr.svc.View(env)
+		if err != nil {
+			t.Fatalf("View(%q): %v", env, err)
+		}
+		for _, s := range v.Sources {
+			if s.Digest == "" || s.State != model.SourceConnected {
+				t.Errorf("%s: Digest = %q, State = %q, want the read kept", s.Source.ID, s.Digest, s.State)
+			}
+		}
+	}
+}
+
+func TestEnvProfileOwnIsNotMergedWithGlobal(t *testing.T) {
+	own := model.ClusterProfile{PodSecurityGroups: model.ToggleOn}
+	r := testEnvProfileStart(t, testEnvProfileGlobal(), map[string]string{"prod": "profile: {podSecurityGroups: on}\n"})
+	for env, want := range map[string]model.ClusterProfile{"prod": own, "dev": testEnvProfileGlobal()} {
+		if got := r.first[env].Profile; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s Profile = %#v, want %#v", env, got, want)
+		}
+		v, err := r.lr.svc.View(env)
+		if err != nil {
+			t.Fatalf("View(%q): %v", env, err)
+		}
+		if !reflect.DeepEqual(v.Profile, want) {
+			t.Errorf("View(%q).Profile = %#v, want %#v", env, v.Profile, want)
+		}
+	}
+}
+
+func TestEnvProfileEmptyMeansUnknown(t *testing.T) {
+	r := testEnvProfileStart(t, testEnvProfileGlobal(), map[string]string{"prod": "profile: {}\n"})
+	if got := r.first["prod"].Profile; !reflect.DeepEqual(got, model.ClusterProfile{}) {
+		t.Errorf("prod Profile = %#v, want every value unknown", got)
+	}
+}
+
+func TestEnvProfileEditReanalyzesOneEnvironment(t *testing.T) {
+	r := testEnvProfileStart(t, testEnvProfileGlobal(), map[string]string{"prod": "profile: {cni: cilium}\n"})
+
+	n := r.lr.an.callCount()
+	r.edit(t, "prod", "profile: {cni: flannel}\n")
+	r.wantOnly(t, n, "prod", model.ClusterProfile{CNI: "flannel"})
+
+	// Removing the field brings the global profile back.
+	n = r.lr.an.callCount()
+	r.edit(t, "prod", "")
+	r.wantOnly(t, n, "prod", testEnvProfileGlobal())
+
+	// Adding one replaces it.
+	n = r.lr.an.callCount()
+	r.edit(t, "dev", "profile: {}\n")
+	r.wantOnly(t, n, "dev", model.ClusterProfile{})
+}
+
+func TestEnvProfileRewriteWithTheSameMeaning(t *testing.T) {
+	r := testEnvProfileStart(t, testEnvProfileGlobal(), map[string]string{
+		"prod": "profile: {networkPolicyEnforcement: on, keptTagKeys: [a, b]}\n",
+	})
+	calls, saves := r.lr.an.callCount(), r.lr.h.analyses.saved()
+	r.edit(t, "prod", "# a comment\nprofile:\n  keptTagKeys: [b, a, b]\n  networkPolicyEnforcement: \"on\"\n")
+	r.lr.quiesce(t)
+	if r.lr.an.callCount() != calls || r.lr.h.analyses.saved() != saves {
+		t.Errorf("analyzed %d times and saved %d, want %d and %d",
+			r.lr.an.callCount(), r.lr.h.analyses.saved(), calls, saves)
+	}
+	r.wantReadsKept(t)
+}
+
+func TestEnvProfileInvalidEditKeepsTheLastValid(t *testing.T) {
+	h := testReadsSetup(t, testReadsProd(fakeApp("a", "prod")))
+	const rel = "environments/prod.yaml"
+	testRegDirPut(t, h, rel, testEnvProfileFile("prod", "profile: {cni: cilium}\n"))
+	h.cfg.GlobalProfile = testEnvProfileGlobal()
+	h.start(t)
+	r := testReadsReload(t, h)
+	h.changed.take()
+
+	testRegDirPut(t, h, rel, testEnvProfileFile("prod", "profile: {cni: flannel, networkPolicyMode: loose}\n"))
+	r.tick(t)
+
+	f := testRegDirReadsFile(t, h, rel)
+	if !strings.Contains(f.Refused, "profile: ") || !f.InForce() {
+		t.Errorf("%s = %+v, want refused for its profile with the last version in force", rel, f)
+	}
+	logs := h.logs.named("registration file refused")
+	if len(logs) != 1 || !strings.Contains(logs[0].attrs["err"], "profile: ") {
+		t.Errorf(`"registration file refused" records = %v, want one naming the profile`, logs)
+	}
+	v := h.view(t, "prod")
+	if !reflect.DeepEqual(v.Profile, model.ClusterProfile{CNI: "cilium"}) {
+		t.Errorf("Profile = %#v, want the earlier one", v.Profile)
+	}
+	if got := testReadsViewIDs(v); !slices.Equal(got, []model.SourceID{"prod/t/a"}) {
+		t.Errorf("sources = %q, want the application kept", got)
+	}
+	if got := h.changed.take(); len(got) != 0 {
+		t.Errorf("Changed(%q), want no call", got)
+	}
+}
+
+func TestEnvProfileNeverValidLeavesTheEnvironmentOut(t *testing.T) {
+	h := testReadsSetup(t, testRegistrations([]string{"dev", "prod"}, fakeApp("a", "prod"), fakeApp("d", "dev")))
+	const rel = "environments/prod.yaml"
+	testRegDirPut(t, h, rel, testEnvProfileFile("prod", "profile: {cniName: x}\n"))
+	h.open(t)
+
+	if got := h.r.Environments(); !slices.Equal(got, []string{"dev"}) {
+		t.Errorf("Environments() = %q, want dev", got)
+	}
+	f := testRegDirReadsFile(t, h, rel)
+	if !strings.Contains(f.Refused, "profile: ") || f.InForce() || f.Name != "" {
+		t.Errorf("%s = %+v, want refused and nothing from it", rel, f)
+	}
+	testRegDirLeftOut(t, h.r.RegistrationFiles(), "applications/prod/t/a.yaml", `environment "prod" is not in force`)
 }

@@ -14,20 +14,10 @@ import (
 // maxYAMLBytes is the most a file may hold: a ConfigMap's data limit.
 const maxYAMLBytes = 1 << 20
 
-// decodeYAML decodes the one document of a platform file into v, by v's JSON
-// tags. Values are read as Helm reads them (YAML 1.1). It errors on a file
-// over maxYAMLBytes, on anything but exactly one non-empty document, on a
-// duplicate key and on a field v does not have.
-func decodeYAML(data []byte, v any) error {
-	converted, err := documentJSON(data)
-	if err != nil {
-		return err
-	}
-	return decodeStrictJSON(converted, v)
-}
-
-// documentJSON converts the one document of a platform file to JSON. It
-// errors as decodeYAML does, except on unknown fields.
+// documentJSON converts the one document of a platform file to JSON. Values
+// are read as Helm reads them (YAML 1.1). It errors on a file over
+// maxYAMLBytes, on anything but exactly one non-empty document and on a
+// duplicate key.
 func documentJSON(data []byte) ([]byte, error) {
 	if len(data) > maxYAMLBytes {
 		return nil, fmt.Errorf("the file is over %d bytes", maxYAMLBytes)
