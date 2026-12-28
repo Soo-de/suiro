@@ -39,8 +39,12 @@ func (s *Service) rebuild(ctx context.Context, a model.Analysis, l model.Limits)
 	}
 	sources := make([]model.Source, len(view.Sources))
 	registered := make(map[model.SourceID]bool, len(view.Sources))
+	keptTagKeys := analyzedTagKeys(a)
 	for i, sv := range view.Sources {
 		sources[i] = sv.Source
+		if sv.Source.Kind == model.SourceAWS {
+			sources[i].KeptTagKeys = sortedSet(keptTagKeys(sv.Source.ID))
+		}
 		registered[sv.Source.ID] = true
 	}
 	snapshots, err := s.rebuildSnapshots(ctx, a, registered)
@@ -81,6 +85,20 @@ func (s *Service) rebuild(ctx context.Context, a model.Analysis, l model.Limits)
 	}
 	b.Fingerprint = fp
 	return b, nil
+}
+
+// analyzedTagKeys gives the tag keys a was made with for an aws source, which may no
+// longer be those of the profile in force. A record without Sources has them
+// only in its profile.
+func analyzedTagKeys(a model.Analysis) func(model.SourceID) []string {
+	if a.Sources == nil {
+		return func(model.SourceID) []string { return a.Profile.KeptTagKeys }
+	}
+	byID := make(map[model.SourceID][]string, len(a.Sources))
+	for _, src := range a.Sources {
+		byID[src.ID] = src.KeptTagKeys
+	}
+	return func(id model.SourceID) []string { return byID[id] }
 }
 
 // rebuildSnapshots loads the bodies of a's inputs, which must all be target
