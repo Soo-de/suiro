@@ -9,12 +9,19 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
+// explainable is a prepared environment with what one pair needs to know of
+// the others.
+type explainable struct {
+	*prepared
+	// cutFrom is prepared.cutFrom under the analyzer's limits.
+	cutFrom pair
+}
+
 // explain returns the detail of the path keyed k, or ErrNoPath when Analyze
-// returns no path with that key. It evaluates only the pair of k, after the
-// pairs before it have taken their share of the limits, so its cost is
-// O(endpoints² + Σ portCuts over the pairs up to k + the pair's own cost (see
-// spans) + class pairs × (cuts × rules/64 + rules log rules + mappings)).
-func (p *prepared) explain(ctx context.Context, k model.PathKey, limits model.Limits) (model.PathDetail, error) {
+// returns no path with that key. It evaluates only the pair of k and writes
+// nothing to p. Its cost is O(log endpoints + the pair's own cost (see spans) +
+// class pairs × (cuts × rules/64 + rules log rules + mappings)).
+func (p *explainable) explain(ctx context.Context, k model.PathKey, limits model.Limits) (model.PathDetail, error) {
 	none := model.PathDetail{}
 	if err := ctx.Err(); err != nil {
 		return none, err
@@ -25,22 +32,17 @@ func (p *prepared) explain(ctx context.Context, k model.PathKey, limits model.Li
 	if !sourceFound || !destinationFound || !computed(p.nodes[source], p.nodes[destination]) {
 		return none, noPath
 	}
-	pairs := p.computedPairs()
-	at := slices.Index(pairs, pair{source, destination})
-	cut, _, err := p.plan(ctx, pairs[:at+1], limits)
-	if err != nil {
-		return none, err
-	}
 	s, d := p.nodes[source], p.nodes[destination]
+	cut := p.limited(s, d, limits) || comparePairs(pair{source, destination}, p.cutFrom) >= 0
 	var e evaluation
 	var spans []span
-	if !cut[at] {
+	if !cut {
 		e = p.newEvaluation(s, d)
 		spans = e.spans(true)
 	}
 	var out model.PathDetail
 	found := false
-	if cut[at] || len(spans) > limits.PortRangesPerPair {
+	if cut || len(spans) > limits.PortRangesPerPair {
 		out, found = p.cutOffDetail(s, d, k)
 	} else if i := slices.IndexFunc(spans, func(s span) bool { return s.ports == k.Ports }); i >= 0 {
 		out, found = e.detail(spans[i]), true
