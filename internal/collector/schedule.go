@@ -160,7 +160,7 @@ func (s *Service) attempt(ctx context.Context, e *entry, src model.Source) {
 		return
 	}
 	if s.upToDate(e, revision) {
-		s.skip(e)
+		s.succeed(e)
 		s.mu.Unlock()
 		return
 	}
@@ -214,12 +214,9 @@ func (s *Service) upToDate(e *entry, revision string) bool {
 	return ok && snap.Revision == revision
 }
 
-// skip ends a poll that found the stored read current; an earlier error is
-// cleared, because the source answered. The caller holds s.mu.
-func (s *Service) skip(e *entry) { s.succeed(e) }
-
-// succeed ends a successful attempt, which starts the count of failures
-// again. The caller holds s.mu.
+// succeed ends an attempt that published a read or found the stored one
+// current. An earlier error is cleared, because the source answered, and the
+// count of failures starts again. The caller holds s.mu.
 func (s *Service) succeed(e *entry) {
 	e.state, e.reason, e.message = model.SourceConnected, "", ""
 	e.failures = 0

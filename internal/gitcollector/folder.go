@@ -226,7 +226,7 @@ func (f *Folder) Read(ctx context.Context, src model.Source) (model.Snapshot, er
 	}
 	started := f.step.now().UTC()
 	stop := func(ps []model.Problem) (model.Snapshot, error) {
-		return f.step.snapshot(src, "", started, nil, ps)
+		return f.step.snapshot(src, "", started, ps)
 	}
 	rules := FileRules{
 		Source:       src.ID,
