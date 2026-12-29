@@ -1,4 +1,4 @@
-package gitcollector
+package collector
 
 import "time"
 
