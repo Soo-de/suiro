@@ -92,14 +92,20 @@ func testEventually(t *testing.T, what string, cond func() bool) {
 // testReader answers every read at once; fail names the error of the nth
 // (from 1) read of a source.
 type testReader struct {
-	clock *testClock
-	fail  func(id model.SourceID, n int) error
+	clock   *testClock
+	fail    func(id model.SourceID, n int) error
+	resolve func(id model.SourceID) error // nil = resolves at once
 
 	mu    sync.Mutex
 	reads map[model.SourceID]int
 }
 
-func (r *testReader) Resolve(context.Context, model.Source) (string, error) { return "", nil }
+func (r *testReader) Resolve(_ context.Context, src model.Source) (string, error) {
+	if r.resolve != nil {
+		return "", r.resolve(src.ID)
+	}
+	return "", nil
+}
 
 func (r *testReader) ReadAt(_ context.Context, src model.Source, _ string) (model.Snapshot, error) {
 	r.mu.Lock()
@@ -284,6 +290,101 @@ func TestRetryAfterPausesTheGroupOnly(t *testing.T) {
 	}
 	clock.advance(time.Hour)
 	testNext(t, statuses, "cluster/b", model.SourceConnected)
+}
+
+// A source dropped from the list while it resolves still pauses its group, and
+// says nothing itself.
+func TestRetryAfterOfADroppedSource(t *testing.T) {
+	clock := testNewClock()
+	rd := &testReader{clock: clock, reads: map[model.SourceID]int{}}
+	entered, release := make(chan struct{}), make(chan struct{})
+	free := sync.OnceFunc(func() { close(release) })
+	rd.resolve = func(id model.SourceID) error {
+		if id != "cluster/a" {
+			return nil
+		}
+		close(entered)
+		<-release
+		return errors.New("slow down")
+	}
+	cfg := testConfig(clock, rd)
+	cfg.Failure = func(error) collector.Failure {
+		return collector.Failure{State: model.SourceReadError, RetryAfter: time.Hour}
+	}
+	cfg.Group = func(src model.Source) string {
+		if src.ID == "cluster/free" {
+			return ""
+		}
+		return "shared"
+	}
+	cfg.Workers = 1
+	svc, err := collector.New(cfg)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	t.Cleanup(svc.Close)
+	t.Cleanup(free) // runs before Close, which waits for the worker
+
+	old := testWatch(t, svc, testCluster("cluster/a"))
+	select {
+	case <-entered:
+	case <-time.After(testWait):
+		t.Fatal("cluster/a was not resolved")
+	}
+	statuses := testWatch(t, svc, testCluster("cluster/b"), testCluster("cluster/free"))
+	testNext(t, statuses, "cluster/b", model.SourceConnecting) // the new list is in force
+	free()
+	testNext(t, statuses, "cluster/free", model.SourceConnected)
+	clock.advance(time.Hour - time.Second)
+	time.Sleep(40 * time.Millisecond)
+	if n := rd.count("cluster/b"); n != 0 {
+		t.Errorf("a source of the paused group was read %d times", n)
+	}
+	for _, ch := range []<-chan model.SourceStatus{old, statuses} {
+		for len(ch) > 0 {
+			if st := <-ch; st.Source == "cluster/a" && st.State != model.SourceConnecting {
+				t.Errorf("the dropped source announced %+v", st)
+			}
+		}
+	}
+	clock.advance(time.Second)
+	testNext(t, statuses, "cluster/b", model.SourceConnected)
+}
+
+// The group "" is no group: a RetryAfter there pauses no other source.
+func TestRetryAfterWithoutAGroupPausesNoOther(t *testing.T) {
+	for name, group := range map[string]func(model.Source) string{
+		"no Group func": nil,
+		"group empty":   func(model.Source) string { return "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock := testNewClock()
+			rd := &testReader{clock: clock, reads: map[model.SourceID]int{}}
+			rd.fail = func(id model.SourceID, _ int) error {
+				if id == "cluster/a" {
+					return errors.New("slow down")
+				}
+				return nil
+			}
+			cfg := testConfig(clock, rd)
+			cfg.Failure = func(error) collector.Failure {
+				return collector.Failure{State: model.SourceReadError, RetryAfter: time.Hour}
+			}
+			cfg.Group = group
+			cfg.Workers = 1
+			svc, err := collector.New(cfg)
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			t.Cleanup(svc.Close)
+			statuses := testWatch(t, svc, testCluster("cluster/a"))
+			testNext(t, statuses, "cluster/a", model.SourceReadError)
+
+			// The clock stands still, so only an unpaused source can connect.
+			statuses = testWatch(t, svc, testCluster("cluster/a"), testCluster("cluster/b"))
+			testNext(t, statuses, "cluster/b", model.SourceConnected)
+		})
+	}
 }
 
 func testObject(name, body string) model.Object {

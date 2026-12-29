@@ -139,8 +139,11 @@ func TestRunCloudCollectorServesAndStops(t *testing.T) {
 // testCloudCall is one request the fake AWS endpoint got.
 type testCloudCall struct{ service, action, key, role string }
 
-// testCloudAWS answers AssumeRole with keys of its own and denies every read.
+// testCloudAWS answers AssumeRole with keys of its own and denies every read,
+// unless vpc is set.
 type testCloudAWS struct {
+	vpc bool // answer reads: a VPC with two subnets and nothing else
+
 	mu    sync.Mutex
 	calls []testCloudCall
 }
@@ -166,6 +169,10 @@ func (f *testCloudAWS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"</Credentials></AssumeRoleResult></AssumeRoleResponse>")
 		return
 	}
+	if f.vpc {
+		_, _ = io.WriteString(w, testCloudVPCAnswer(call.service, params))
+		return
+	}
 	w.WriteHeader(http.StatusForbidden)
 	body := "<Error><Code>AccessDenied</Code><Message>SENTINEL " + testCloudRole + "</Message></Error>"
 	if call.service == "ec2" {
@@ -174,6 +181,74 @@ func (f *testCloudAWS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = io.WriteString(w, "<ErrorResponse>"+body+"</ErrorResponse>")
+}
+
+// testCloudVPCAnswer is an answer of the EC2 or RDS query protocol.
+func testCloudVPCAnswer(service string, params url.Values) string {
+	action := params.Get("Action")
+	if service == "rds" {
+		return "<" + action + "Response><" + action + "Result><DBInstances></DBInstances></" + action + "Result></" + action + "Response>"
+	}
+	set := map[string]string{
+		"DescribeVpcs": "vpcSet", "DescribeSubnets": "subnetSet", "DescribeRouteTables": "routeTableSet",
+		"DescribeSecurityGroups": "securityGroupInfo", "DescribeNetworkAcls": "networkAclSet",
+		"DescribeNetworkInterfaces": "networkInterfaceSet", "DescribeNatGateways": "natGatewaySet",
+		"DescribeInstances": "reservationSet",
+	}[action]
+	vpc := "<vpcId>" + params.Get("Filter.1.Value.1") + "</vpcId>"
+	items := ""
+	switch action {
+	case "DescribeVpcs":
+		items = "<item>" + vpc + "<cidrBlock>10.0.0.0/16</cidrBlock></item>"
+	case "DescribeSubnets":
+		items = "<item><subnetId>subnet-0a</subnetId>" + vpc + "</item><item><subnetId>subnet-0b</subnetId>" + vpc + "</item>"
+	}
+	return "<" + action + "Response><requestId>r</requestId><" + set + ">" + items + "</" + set + "></" + action + "Response>"
+}
+
+// The object limit setting reaches the program's reads.
+func TestRunCloudCollectorObjectLimit(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		limit, objects int
+		problems       []model.Problem
+	}{
+		{"within the limit", 3, 3, nil},
+		{"over the limit", 2, 0, []model.Problem{{
+			Reason: model.ReasonSnapshotLimit, Subject: "aws/lab",
+			Message: "more objects than the snapshot object limit",
+		}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testCloudEnv(t)
+			srv := httptest.NewServer(&testCloudAWS{vpc: true})
+			t.Cleanup(srv.Close)
+			t.Setenv("AWS_ENDPOINT_URL", srv.URL)
+			t.Setenv("AWS_REGION", "eu-central-1")
+			t.Setenv("AWS_ACCESS_KEY_ID", strings.Repeat("P", 20))
+			t.Setenv("AWS_SECRET_ACCESS_KEY", strings.Repeat("p", 40))
+			cfg := testCloudConfig()
+			cfg.ObjectLimit = c.limit
+			addr, _ := testCloudRun(t, cfg, &testLogBuf{})
+
+			client := testGitCollectorClient(t, addr)
+			w := testGitStartWatch(t, client, []model.Source{{
+				ID: "aws/lab", Kind: model.SourceAWS, Environment: "lab",
+				AWS: &model.AWSSource{Region: "eu-central-1", VPCID: "vpc-0aaa"},
+			}})
+			s := testCloudSettled(t, w, "aws/lab")["aws/lab"]
+			if s.State != model.SourceConnected || len(s.Reads) != 1 {
+				t.Fatalf("status = %+v, want connected with one read", s)
+			}
+			snap, err := client.GetSnapshot(context.Background(), model.ReadKey{Source: "aws/lab"})
+			if err != nil {
+				t.Fatalf("GetSnapshot: %v", err)
+			}
+			if len(snap.Objects) != c.objects || !slices.Equal(snap.Problems, c.problems) {
+				t.Errorf("%d objects, problems %+v, want %d and %+v", len(snap.Objects), snap.Problems, c.objects, c.problems)
+			}
+		})
+	}
 }
 
 // Criteria 8 and 19 through the program: the roles file picks the identity by
