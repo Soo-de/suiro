@@ -7,8 +7,6 @@
 
 <h1>Suiro 水路</h1>
 
-<p><i>suiro</i>, Japanese for "waterway"</p>
-
 <p><b>Know before a merge whether a change breaks a network path that must work, or opens one that must stay closed.</b></p>
 
 <p>
