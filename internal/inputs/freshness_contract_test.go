@@ -282,6 +282,13 @@ func TestFreshnessStoredReadAtStart(t *testing.T) {
 			h, now := testStaleSetup(t, fakeClusterLayer)
 			h.store.preload(t, testReadAt(t, wantCluster, testNamespaceDoc("b", "x"), 0))
 			now.set(tc.age)
+			// The reason is there as soon as NewReads returns, before Run.
+			h.open(t)
+			if tc.stale {
+				testWantStale(t, h, wantCluster)
+			} else {
+				h.wantProblems(t, "prod", wantCluster)
+			}
 			testStaleStart(t, h, now) // returns after the first heartbeat wait is asked for
 			if !tc.stale {
 				time.Sleep(fakeQuiet)
@@ -524,6 +531,29 @@ func (f *testFresh) lastBundle() model.Bundle {
 	return calls[len(calls)-1]
 }
 
+// view returns when prod's View says source id was read, and the reasons of its
+// problems about id.
+func (f *testFresh) view(t *testing.T, id model.SourceID) (time.Time, []model.ReasonCode) {
+	t.Helper()
+	v, err := f.lr.svc.View("prod")
+	if err != nil {
+		t.Fatalf("View: %v", err)
+	}
+	var reasons []model.ReasonCode
+	for _, p := range v.Problems {
+		if p.Subject == string(id) {
+			reasons = append(reasons, p.Reason)
+		}
+	}
+	for _, s := range v.Sources {
+		if s.Source.ID == id {
+			return s.ReadAt, reasons
+		}
+	}
+	t.Fatalf("View has no source %s: %+v", id, v.Sources)
+	return time.Time{}, nil
+}
+
 // wantNoMore requires that nothing since the analysis count n is analyzed.
 func (f *testFresh) wantNoMore(t *testing.T, n int) {
 	t.Helper()
@@ -639,16 +669,25 @@ func TestFreshnessUnchangedReadRunsNoAnalysis(t *testing.T) {
 // Criterion 28.
 func TestFreshnessRestartFirstBaseline(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		age   time.Duration
-		stale bool
+		name string
+		age  time.Duration // of the first read of the stored content
+		// confirmed, when set, is the minute the same content was last read.
+		confirmed int
+		stale     bool
 	}{
-		{"older than the limit", wantStaleLimit + time.Second, true},
-		{"younger", time.Minute, false},
+		{"older than the limit", wantStaleLimit + time.Second, 0, true},
+		{"younger", time.Minute, 0, false},
+		{"first read long ago, confirmed since", 3 * time.Hour, 179, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := testFreshSetup(t, "")
 			f.h.reads.preload(t, f.cluster)
+			last := f.cluster.ReadFinishedAt
+			if tc.confirmed != 0 {
+				later := testLater(f.cluster, tc.confirmed)
+				f.h.reads.preload(t, later)
+				last = later.ReadFinishedAt
+			}
 			f.now.set(tc.age)
 			f.start(t)
 			f.publish(t, f.gitW, f.web)
@@ -666,6 +705,9 @@ func TestFreshnessRestartFirstBaseline(t *testing.T) {
 			}
 			if p := testClientToWeb(t, rec.analysis); p.Verdict != want {
 				t.Errorf("client → web = %+v, want %v", p, want)
+			}
+			if at, _ := f.view(t, wantCluster); !at.Equal(last) {
+				t.Errorf("View ReadAt = %s, want %s", at, last)
 			}
 		})
 	}
@@ -689,17 +731,60 @@ func TestFreshnessStaleReadWithALostBody(t *testing.T) {
 	}
 	f.tick(t)
 	f.lr.quiesce(t)
-	v, err := f.lr.svc.View("prod")
-	if err != nil {
-		t.Fatalf("View: %v", err)
+	if _, got := f.view(t, wantCluster); !slices.Equal(got, want) {
+		t.Errorf("View reasons = %q, want %q", got, want)
 	}
-	var got []model.ReasonCode
-	for _, p := range v.Problems {
-		if p.Subject == string(wantCluster) {
-			got = append(got, p.Reason)
-		}
+}
+
+// Criterion 26: a read can arrive already past the limit.
+func TestFreshnessDeliveredReadAlreadyStale(t *testing.T) {
+	f := testFreshSetup(t, "")
+	f.now.set(2 * time.Hour)
+	f.start(t)
+	f.publish(t, f.gitW, f.web)
+	f.publish(t, f.gitW, f.client)
+	f.publish(t, f.w, f.cluster)
+
+	want := []model.ReasonCode{model.ReasonClusterReadStale}
+	if _, got := f.view(t, wantCluster); !slices.Equal(got, want) {
+		t.Errorf("View reasons after the read = %q, want %q", got, want)
 	}
-	if !slices.Equal(got, want) {
+	rec := f.next(t)
+	if got := testLoopReasons(f.lastBundle(), string(wantCluster)); !slices.Equal(got, want) {
+		t.Errorf("first Bundle reasons = %q, want %q", got, want)
+	}
+	if p := testClientToWeb(t, rec.analysis); p.Verdict != model.Unknown {
+		t.Errorf("client → web = %+v, want Unknown", p)
+	}
+	f.tick(t)
+	f.wantNoMore(t, 1)
+}
+
+// Criterion 31: the body goes missing after the held read has gone stale.
+func TestFreshnessBodyLostAfterGoingStale(t *testing.T) {
+	f := testFreshSetup(t, "")
+	f.first(t)
+	f.now.set(wantStaleLimit + time.Second)
+	f.tick(t)
+	f.next(t)
+	stale := []model.ReasonCode{model.ReasonClusterReadStale}
+	if got := testLoopReasons(f.lastBundle(), string(wantCluster)); !slices.Equal(got, stale) {
+		t.Fatalf("Bundle reasons before the loss = %q, want %q", got, stale)
+	}
+
+	f.h.reads.damage(f.cluster.Digest, store.ErrNotFound)
+	// A git change asks for the next analysis.
+	changed := strings.Replace(testFreshClient, "labels: {app: client}}", "labels: {app: client, v: two}}", 1)
+	f.publish(t, f.gitW, testReadAt(t, "prod/t/b", changed, 61))
+	f.next(t)
+
+	want := []model.ReasonCode{model.ReasonSourceUnread}
+	if got := testLoopReasons(f.lastBundle(), string(wantCluster)); !slices.Equal(got, want) {
+		t.Errorf("Bundle reasons = %q, want %q", got, want)
+	}
+	f.tick(t)
+	f.lr.quiesce(t)
+	if _, got := f.view(t, wantCluster); !slices.Equal(got, want) {
 		t.Errorf("View reasons = %q, want %q", got, want)
 	}
 }
