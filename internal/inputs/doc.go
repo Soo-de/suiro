@@ -32,7 +32,11 @@
 // or cluster read is live state, so a later one with the held digest is fetched
 // and saved too: that moves the read's time and reports no change. A
 // source's input problems are computed from the held read and the last
-// status each time View is asked. The registrations folder is scanned again
+// status each time View is asked. With a StaleAfter, a held aws or cluster read
+// whose last completion is older is reported stale
+// (model.ReasonAWSReadStale, model.ReasonClusterReadStale) until a later one
+// is accepted; the server checks this by its own clock, when it starts and once
+// per heartbeat. The registrations folder is scanned again
 // at an interval; a changed file comes into force only when it loads and
 // every source it adds has a collector, otherwise its last valid version
 // stays. RegistrationFiles holds each file's refusal or left-out reason. A

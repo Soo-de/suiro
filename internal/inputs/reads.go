@@ -32,9 +32,13 @@ type ReadsConfig struct {
 	// registration carries none: View returns it, and the aws source carries
 	// its KeptTagKeys. The caller must not change it afterwards.
 	GlobalProfile model.ClusterProfile
+	// StaleAfter is the age past which a held aws or cluster read is reported
+	// stale; 0 = reads never go stale.
+	StaleAfter time.Duration
+	Now        func() time.Time // the time ages are measured by; nil = time.Now
 	// Changed, when set, is told that the View of an environment may differ:
 	// after a source's State, Reason or Message changed, after a read was
-	// accepted or rejected, and after a reload. An unchanged aws or cluster
+	// accepted or rejected or went stale, and after a reload. An unchanged aws or cluster
 	// read, which only moves ReadAt, is not told. It is called with no lock
 	// held, possibly from several goroutines at once, never after Run
 	// returns, and may call View.
@@ -54,6 +58,8 @@ type Reads struct {
 	collectors [collectorCount]rpc.Collector
 	store      store.ReadStore
 	global     model.ClusterProfile
+	staleAfter time.Duration
+	now        func() time.Time
 	changed    func(environment string)
 	log        *slog.Logger
 	clock      Clock
@@ -171,6 +177,8 @@ func newReads(c ReadsConfig) (*Reads, error) {
 		collectors: [collectorCount]rpc.Collector{gitCollector: c.Git, cloudCollector: c.Cloud},
 		store:      c.Store,
 		global:     c.GlobalProfile,
+		staleAfter: c.StaleAfter,
+		now:        c.Now,
 		changed:    c.Changed,
 		log:        cmp.Or(c.Log, slog.New(slog.DiscardHandler)),
 		clock:      c.Clock,
@@ -178,6 +186,9 @@ func newReads(c ReadsConfig) (*Reads, error) {
 	}
 	if r.clock == nil {
 		r.clock = systemClock{}
+	}
+	if r.now == nil {
+		r.now = time.Now
 	}
 	r.folder = newRegistrationFolder(r.acceptSources)
 	return r, nil
@@ -259,6 +270,8 @@ func (r *Reads) holdStored(ctx context.Context) error {
 		if _, ok := ages(e.src.Kind); ok {
 			e.held.readAt = rec.LastCompleteReadAt
 		}
+		// Marked here so that the first baseline after a start already knows.
+		e.held.stale = r.outdated(e.src.Kind, e.held.readAt, r.now())
 	}
 	return nil
 }
@@ -280,9 +293,10 @@ func (r *Reads) drop(id model.SourceID, d model.Digest) {
 	}
 }
 
-// Run watches the collectors and rescans the registrations folder until ctx
-// is done, then returns nil once everything it started has returned. It
-// errors when called a second time.
+// Run watches the collectors, rescans the registrations folder and, with a
+// StaleAfter, looks for reads that went stale until ctx is done, then returns
+// nil once everything it started has returned. It errors when called a second
+// time.
 func (r *Reads) Run(ctx context.Context) error {
 	if !r.running.CompareAndSwap(false, true) {
 		return errors.New("inputs: Reads.Run called twice")
@@ -294,6 +308,9 @@ func (r *Reads) Run(ctx context.Context) error {
 		}
 	}
 	wg.Go(func() { r.reloadLoop(ctx) })
+	if r.staleAfter > 0 {
+		wg.Go(func() { r.staleLoop(ctx) })
+	}
 	wg.Wait()
 	return nil
 }
