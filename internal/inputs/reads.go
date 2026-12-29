@@ -32,15 +32,18 @@ type ReadsConfig struct {
 	// registration carries none: View returns it, and the aws source carries
 	// its KeptTagKeys. The caller must not change it afterwards.
 	GlobalProfile model.ClusterProfile
+	// Kinds are the source kinds the analyzer reads: a file with a source of
+	// another kind is refused. nil = every kind.
+	Kinds []model.SourceKind
 	// StaleAfter is the age past which a held aws or cluster read is reported
 	// stale; 0 = reads never go stale.
 	StaleAfter time.Duration
 	Now        func() time.Time // the time ages are measured by; nil = time.Now
 	// Changed, when set, is told that the View of an environment may differ:
 	// after a source's State, Reason or Message changed, after a read was
-	// accepted or rejected or went stale, and after a reload. An unchanged aws or cluster
-	// read, which only moves ReadAt, is not told. It is called with no lock
-	// held, possibly from several goroutines at once, never after Run
+	// accepted or rejected or went stale, and after a reload. An unchanged aws
+	// or cluster read, which only moves ReadAt, is not told. It is called with
+	// no lock held, possibly from several goroutines at once, never after Run
 	// returns, and may call View.
 	Changed func(environment string)
 	Log     *slog.Logger // nil = discard
@@ -58,6 +61,7 @@ type Reads struct {
 	collectors [collectorCount]rpc.Collector
 	store      store.ReadStore
 	global     model.ClusterProfile
+	kinds      []model.SourceKind
 	staleAfter time.Duration
 	now        func() time.Time
 	changed    func(environment string)
@@ -123,10 +127,11 @@ type SourceView struct {
 
 // NewReads scans the registrations folder and loads the stored reads of the
 // sources in force. It starts nothing and does not call Changed. A file that
-// is invalid, or has a source no collector reads, is refused and logged
-// without failing the start. It errors on an invalid config (empty path,
-// ReloadInterval or Heartbeat <= 0, nil Store), a folder that cannot be read
-// whole (wrapping the fs error) and a store failure other than a lost read.
+// is invalid, or has a source of a kind not in Kinds or one no collector reads,
+// is refused and logged without failing the start. It errors on an invalid
+// config (empty path, ReloadInterval or Heartbeat <= 0, nil Store), a folder
+// that cannot be read whole (wrapping the fs error) and a store failure other
+// than a lost read.
 func NewReads(ctx context.Context, c ReadsConfig) (*Reads, error) {
 	r, err := newReads(c)
 	if err != nil {
@@ -177,6 +182,7 @@ func newReads(c ReadsConfig) (*Reads, error) {
 		collectors: [collectorCount]rpc.Collector{gitCollector: c.Git, cloudCollector: c.Cloud},
 		store:      c.Store,
 		global:     c.GlobalProfile,
+		kinds:      slices.Clone(c.Kinds),
 		staleAfter: c.StaleAfter,
 		now:        c.Now,
 		changed:    c.Changed,
@@ -194,8 +200,15 @@ func newReads(c ReadsConfig) (*Reads, error) {
 	return r, nil
 }
 
-// acceptSources refuses a record with a source no configured collector reads.
+// acceptSources refuses a record with a source of a kind the analyzer does not
+// read, or one no configured collector reads.
 func (r *Reads) acceptSources(g registration) error {
+	// The kind comes first: a collector would not make such a source analyzable.
+	for _, src := range g.sources() {
+		if r.kinds != nil && !slices.Contains(r.kinds, src.Kind) {
+			return fmt.Errorf("this build cannot analyze %s sources yet: %s", src.Kind, src.ID)
+		}
+	}
 	var unread []string
 	for _, src := range g.sources() {
 		if r.collectors[collectorOf(src.Kind)] == nil {
