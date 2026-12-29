@@ -61,8 +61,9 @@ An environment without `profile` uses the file `SUIRO_CLUSTER_PROFILE_FILE` name
 
 The git-collector needs a GitHub App installed on the registered repositories (its app ID and key file). The server
 also takes an optional `SUIRO_CLUSTER_PROFILE_FILE`, and `SUIRO_MESSAGE_LIMIT_MIB` and `SUIRO_COLLECTOR_HEARTBEAT`
-must match the collector's. Environments must not set `cluster` or `aws` yet, since no collector reads them: an environment file that sets them is
-refused.
+must match the collectors'. An environment may set `cluster: {}` when `SUIRO_CLOUD_COLLECTOR_ADDR` names a
+cloud-collector (see [Cloud collector](#cloud-collector)); without one the file is refused. A file that sets `aws` is
+refused either way: the analysis cannot read AWS sources yet, and ignoring one would overstate what was checked.
 With `SUIRO_DATABASE_URL` (a PostgreSQL 14 or later connection URL) results and reads persist in that database,
 whose schema the server migrates at start; without it nothing persists across a restart.
 Try `curl localhost:8080/api/v1/environments`.
@@ -71,13 +72,35 @@ The server also serves the UI when it was built first (`cd ui && npm ci && npm r
 ## Deploy
 
 `make image` builds one image with every program. `deploy/helm/suiro` runs the server, git-collector and renderer from
-it, with a bundled PostgreSQL unless `database.url` is set. `deploy/lab/README.md` is the runbook for the lab cluster.
+it, with a bundled PostgreSQL unless `database.url` is set, and the cloud-collector when it is enabled (below). `deploy/lab/README.md` is the runbook for the lab cluster.
 
 To upgrade a release and keep its earlier values, pass `--reset-then-reuse-values` to `helm upgrade`: `--reuse-values`
 leaves out the defaults a newer chart adds, and the render fails without them.
 
 This version analyses every environment once more after the upgrade, and the gate chain of older analyses is no
 longer available.
+
+### Cloud collector
+
+`cloudCollector.enabled=true` adds the cloud-collector. It reads the namespaces of the cluster it runs in, so the
+environment of that cluster may set `cluster: {}` and is analyzed with the live namespace labels. Its pod is the only
+one with a Kubernetes API token, and its ClusterRole allows list and watch on namespaces. Set
+`networkPolicy.kubernetesAPIPort` to the port behind the `kubernetes` Service: 6443 by default, 443 on EKS.
+
+The server reports a read older than `cloudCollector.staleAfter` (default 1h) as stale; keep it at least twice
+`cloudCollector.pollInterval` (default 5m).
+
+The collector also takes the AWS identity the platform gives its pod (EKS Pod Identity) and can assume one IAM role per
+environment (nothing reads AWS until the server accepts `aws` sources). The roles come from a Secret you create, holding a map from environment name to role ARN:
+
+```yaml
+prod: arn:aws:iam::123456789012:role/suiro-read
+```
+
+Name it in `cloudCollector.awsRoles.existingSecret` (key `roles.yaml`) and set `cloudCollector.awsRegion`. The map is
+read at start, so after changing the Secret restart the collector with
+`kubectl rollout restart deployment/<release>-cloud-collector`. Environments without an entry are read with the pod's
+own identity.
 
 ### Sizes
 
