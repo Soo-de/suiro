@@ -23,6 +23,7 @@ type heldRead struct {
 	digest   model.Digest
 	revision string
 	readAt   time.Time
+	stale    bool            // readAt was found past the freshness limit
 	unknown  []model.Problem // see unknownCodes
 }
 
@@ -94,6 +95,9 @@ func sourceProblems(e *sourceEntry) []model.Problem {
 		})
 	}
 	if e.held != nil {
+		if reason, ok := ages(e.src.Kind); ok && e.held.stale {
+			out = append(out, model.Problem{Reason: reason, Subject: string(e.src.ID), Message: staleMessage})
+		}
 		out = append(out, e.held.unknown...)
 	}
 	if e.rejected != nil {
@@ -105,7 +109,11 @@ func sourceProblems(e *sourceEntry) []model.Problem {
 // ofHeldRead reports whether p is one that sourceProblems only says of a
 // source with a held read.
 func ofHeldRead(p model.Problem) bool {
-	return p.Reason == model.ReasonSourceStale || p.Reason == model.ReasonCodeUnknown
+	switch p.Reason {
+	case model.ReasonSourceStale, model.ReasonCodeUnknown, model.ReasonAWSReadStale, model.ReasonClusterReadStale:
+		return true
+	}
+	return false
 }
 
 // statusText is what the collector last said of a source; st may be nil.

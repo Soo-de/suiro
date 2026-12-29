@@ -172,6 +172,7 @@ func (r *Reads) fetch(ctx context.Context, col int, gen uint64, id model.SourceI
 	held := newHeldRead(id, snap)
 	var confirmed bool
 	applied := r.update(col, gen, id, func(e *sourceEntry) bool {
+		held.stale = r.outdated(e.src.Kind, held.readAt, r.now())
 		confirmed = e.confirmedBy(held)
 		e.held, e.rejected = held, nil
 		return !confirmed
@@ -188,7 +189,8 @@ func (r *Reads) fetch(ctx context.Context, col int, gen uint64, id model.SourceI
 // confirmedBy reports whether holding next instead changes only the time of
 // the held read.
 func (e *sourceEntry) confirmedBy(next *heldRead) bool {
-	return e.rejected == nil && e.held != nil && e.held.digest == next.digest && e.held.revision == next.revision
+	return e.rejected == nil && e.held != nil && e.held.digest == next.digest &&
+		e.held.revision == next.revision && e.held.stale == next.stale
 }
 
 // update applies change to the entry of source id under mu, unless the Watch's

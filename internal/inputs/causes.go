@@ -155,6 +155,7 @@ func readProblems(ps []model.Problem) map[string]string {
 	for _, p := range ps {
 		switch p.Reason {
 		case model.ReasonSourceUnread, model.ReasonSourceStale,
+			model.ReasonAWSReadStale, model.ReasonClusterReadStale,
 			model.ReasonContractVersionUnknown, model.ReasonDigestMismatch:
 			codes[p.Subject] = append(codes[p.Subject], string(p.Reason))
 		}

@@ -18,10 +18,12 @@ import (
 
 // Config is what New builds a Service from.
 type Config struct {
-	RegistrationsDir string        // as ReadsConfig
-	ReloadInterval   time.Duration // as ReadsConfig
-	Git, Cloud       rpc.Collector // as ReadsConfig
-	Heartbeat        time.Duration // as ReadsConfig
+	RegistrationsDir string           // as ReadsConfig
+	ReloadInterval   time.Duration    // as ReadsConfig
+	Git, Cloud       rpc.Collector    // as ReadsConfig
+	Heartbeat        time.Duration    // as ReadsConfig
+	StaleAfter       time.Duration    // as ReadsConfig
+	Now              func() time.Time // as ReadsConfig
 
 	ReadStore     store.ReadStore     // required
 	AnalysisStore store.AnalysisStore // required
@@ -108,6 +110,8 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		Heartbeat:        c.Heartbeat,
 		Store:            c.ReadStore,
 		GlobalProfile:    c.GlobalProfile,
+		StaleAfter:       c.StaleAfter,
+		Now:              c.Now,
 		Changed:          s.changed,
 		Log:              log,
 		Clock:            c.Clock,
