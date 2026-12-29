@@ -43,9 +43,11 @@ type Server struct {
 type LiveMode struct {
 	RegistrationsDir   string        // path of the mounted registrations folder
 	GitCollectorAddr   string        // host:port
+	CloudCollectorAddr string        // host:port; "" = no cloud-collector
 	ClusterProfileFile string        // path of the mounted cluster profile; "" = none
 	MessageLimit       int           // bytes; must match the collectors'
 	Heartbeat          time.Duration // must match the collectors'
+	StaleAfter         time.Duration // age past which an aws or cluster read is stale
 	AnalysisTimeout    time.Duration
 	AnalysisLimits     model.Limits
 	ParallelAnalyses   int
@@ -113,10 +115,17 @@ func LoadLimits(env Lookup) (Limits, error) {
 	return Limits{ObjectLimit: objects, MessageLimit: message << 20}, nil
 }
 
-// CloudCollector configures the service that reads the AWS network.
+// CloudCollector configures the service that reads the AWS network and the
+// cluster.
 type CloudCollector struct {
 	Common
-	GRPCAddr string
+	Limits
+	GRPCAddr     string
+	AWSRolesFile string // path of the mounted role map; "" = no roles
+	ReadTimeout  time.Duration
+	PollInterval time.Duration
+	Heartbeat    time.Duration
+	ReadWorkers  int
 }
 
 // CLI configures the suiro CLI.
@@ -146,6 +155,15 @@ const (
 	defaultHeartbeat       = time.Minute
 	defaultGitReadWorkers  = 2
 
+	defaultCloudReadTimeout  = 2 * time.Minute
+	defaultCloudPollInterval = 5 * time.Minute
+	defaultCloudReadWorkers  = 2
+
+	defaultStaleAfter = time.Hour
+	// minStaleAfter is twice the default cloud poll interval, so that one
+	// late poll does not make a read stale.
+	minStaleAfter = 10 * time.Minute
+
 	defaultAnalysisTimeout = 60 * time.Second
 	defaultEndpointLimit   = 1500
 	// Past the rule limit every pair is cut off, while the other limits cut only
@@ -164,10 +182,11 @@ const (
 	// maxParallelAnalyses keeps a typo from loading every environment at once.
 	maxParallelAnalyses = 16
 
-	// These repeat the bounds gitcollector enforces (service.go, reader.go),
-	// so a bad value is a config error with exit status 2, not a start error.
-	minGitPollInterval = 30 * time.Second
-	maxGitReadTimeout  = 5 * time.Minute
+	// These repeat the bounds the collectors enforce (collector.New,
+	// gitcollector.NewReader), so a bad value is a config error with exit
+	// status 2, not a start error.
+	minPollInterval   = 30 * time.Second
+	maxGitReadTimeout = 5 * time.Minute
 	// minHeartbeat keeps a typo such as "1ms" from flooding the stream with
 	// every source's status on every beat; the Service itself accepts any
 	// value above zero.
@@ -213,10 +232,14 @@ func LoadServer(env Lookup) (Server, error) {
 func loadLiveMode(env Lookup, registrations string) (*LiveMode, error) {
 	live := &LiveMode{
 		RegistrationsDir:   registrations,
+		CloudCollectorAddr: get(env, "SUIRO_CLOUD_COLLECTOR_ADDR", ""),
 		ClusterProfileFile: get(env, "SUIRO_CLUSTER_PROFILE_FILE", ""),
 		DatabaseURL:        get(env, "SUIRO_DATABASE_URL", ""),
 	}
 	var err error
+	if live.StaleAfter, err = getDurationAtLeast(env, "SUIRO_READ_STALE_AFTER", defaultStaleAfter, minStaleAfter); err != nil {
+		return nil, err
+	}
 	if live.GitCollectorAddr, err = getRequired(env, "SUIRO_GIT_COLLECTOR_ADDR"); err != nil {
 		return nil, err
 	}
@@ -298,7 +321,7 @@ func LoadGitCollector(env Lookup) (GitCollector, error) {
 	if out.ReadTimeout >= maxGitReadTimeout {
 		return GitCollector{}, fmt.Errorf("SUIRO_GIT_READ_TIMEOUT: %s is not under %s", out.ReadTimeout, maxGitReadTimeout)
 	}
-	if out.PollInterval, err = getDurationAtLeast(env, "SUIRO_GIT_POLL_INTERVAL", defaultGitPollInterval, minGitPollInterval); err != nil {
+	if out.PollInterval, err = getDurationAtLeast(env, "SUIRO_GIT_POLL_INTERVAL", defaultGitPollInterval, minPollInterval); err != nil {
 		return GitCollector{}, err
 	}
 	if out.Heartbeat, err = getDurationAtLeast(env, "SUIRO_COLLECTOR_HEARTBEAT", defaultHeartbeat, minHeartbeat); err != nil {
@@ -353,7 +376,27 @@ func LoadCloudCollector(env Lookup) (CloudCollector, error) {
 	if err != nil {
 		return CloudCollector{}, err
 	}
-	return CloudCollector{Common: c, GRPCAddr: get(env, "SUIRO_GRPC_ADDR", defaultGRPCAddr)}, nil
+	out := CloudCollector{
+		Common:       c,
+		GRPCAddr:     get(env, "SUIRO_GRPC_ADDR", defaultGRPCAddr),
+		AWSRolesFile: get(env, "SUIRO_AWS_ROLES_FILE", ""),
+	}
+	if out.Limits, err = LoadLimits(env); err != nil {
+		return CloudCollector{}, err
+	}
+	if out.ReadTimeout, err = getDuration(env, "SUIRO_CLOUD_READ_TIMEOUT", defaultCloudReadTimeout); err != nil {
+		return CloudCollector{}, err
+	}
+	if out.PollInterval, err = getDurationAtLeast(env, "SUIRO_CLOUD_POLL_INTERVAL", defaultCloudPollInterval, minPollInterval); err != nil {
+		return CloudCollector{}, err
+	}
+	if out.Heartbeat, err = getDurationAtLeast(env, "SUIRO_COLLECTOR_HEARTBEAT", defaultHeartbeat, minHeartbeat); err != nil {
+		return CloudCollector{}, err
+	}
+	if out.ReadWorkers, err = getInt(env, "SUIRO_CLOUD_READ_WORKERS", defaultCloudReadWorkers, 1, math.MaxInt); err != nil {
+		return CloudCollector{}, err
+	}
+	return out, nil
 }
 
 // LoadCLI reads the suiro CLI's settings.

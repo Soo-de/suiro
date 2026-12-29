@@ -63,6 +63,7 @@ func TestLoadServerLiveDefaults(t *testing.T) {
 		ParallelAnalyses:   2,
 		MapRetention:       60 * 24 * time.Hour,
 		EventRetention:     400 * 24 * time.Hour,
+		StaleAfter:         time.Hour,
 	}
 	if *got.Live != want {
 		t.Errorf("Live = %+v, want %+v", *got.Live, want)
@@ -101,6 +102,7 @@ func TestLoadServerLiveKeys(t *testing.T) {
 		ParallelAnalyses:   7,
 		MapRetention:       8 * 24 * time.Hour,
 		EventRetention:     9 * 24 * time.Hour,
+		StaleAfter:         time.Hour,
 	}
 	if got.Live == nil || *got.Live != want {
 		t.Errorf("Live = %+v, want %+v", got.Live, want)

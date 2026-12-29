@@ -42,18 +42,21 @@
 // beside the API over one store: PostgreSQL when SUIRO_DATABASE_URL is set,
 // migrated before the server listens; otherwise an in-memory store whose
 // results a restart loses (a warning says so). It watches the git-collector at
-// SUIRO_GIT_COLLECTOR_ADDR, analyzes each environment's baselines under the
-// configured limits and serves what is saved. Only a registrations folder
+// SUIRO_GIT_COLLECTOR_ADDR and, when set, the cloud-collector at
+// SUIRO_CLOUD_COLLECTOR_ADDR, analyzes each environment's baselines under the
+// configured limits and serves what is saved. An aws or cluster read older
+// than SUIRO_READ_STALE_AFTER is reported stale. Only a registrations folder
 // that cannot be read stops the start; an invalid file is refused on its
-// own. aws and cluster sources have no collector yet, so an environment file
-// that registers one is refused. The cluster profile file is read once at
+// own. So is an environment file that registers a cluster source without a
+// cloud-collector address, or an aws source, which no adapter reads yet. The
+// cluster profile file is read once at
 // start and is the admin profile of every environment whose registration
 // carries no profile; a registration's own reloads with its file. A path's detail is computed again
 // from the rebuilt Bundle, and one that can no longer be rebuilt is gone.
 // Both modes serve the embedded UI next to the API: /api/ goes to the API
 // and other GETs fall back to index.html.
 // On shutdown the HTTP server and the Service stop together, then the store
-// closes, and the collector client closes last.
+// closes, and the collector clients close last.
 //
 // The renderer program serves rpc.Renderer over plaintext gRPC, plus the
 // standard health service, on SUIRO_GRPC_ADDR. On shutdown it lets running
@@ -65,4 +68,11 @@
 // SUIRO_RENDERER_ADDR. On shutdown it stops taking calls and closes the
 // Service, which ends the active Watch (UNAVAILABLE) and cancels reads. Other
 // calls get up to shutdownTimeout and are then cut off. It returns nil.
+//
+// The cloud-collector program serves rpc.Collector for aws and cluster sources
+// the same way and stops the same way. Its AWS identity and region are what the
+// platform injects (the SDK's variables and files); SUIRO_AWS_ROLES_FILE, read
+// once at start, names a role per environment. It reads the cluster it runs in
+// with the pod's service account; outside a cluster it warns and serves aws
+// sources only.
 package app

@@ -8,15 +8,17 @@ import (
 	"net"
 	"os"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+
+	"github.com/Soo-de/suiro/internal/cloudcollector"
+	"github.com/Soo-de/suiro/internal/clusterread"
+	"github.com/Soo-de/suiro/internal/collector"
 	"github.com/Soo-de/suiro/internal/config"
 	"github.com/Soo-de/suiro/internal/gitcollector"
 	"github.com/Soo-de/suiro/internal/githubapp"
 	"github.com/Soo-de/suiro/internal/render"
 	"github.com/Soo-de/suiro/internal/rpc"
 )
-
-// ErrNotImplemented marks a program whose wiring is not built yet.
-var ErrNotImplemented = errors.New("not implemented yet")
 
 // RunServer runs the user-facing server: HTTP/JSON API, embedded UI, analysis.
 // In bundle mode it listens only after every bundle is analyzed; in live mode
@@ -118,18 +120,7 @@ func RunGitCollector(ctx context.Context, cfg config.GitCollector, log *slog.Log
 	if err != nil {
 		return err
 	}
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", cfg.GRPCAddr)
-	if err != nil {
-		return err
-	}
-	// Closing the Service ends the open Watch, which GracefulStop would
-	// otherwise wait on until the hard stop.
-	return serveGRPCWith(ctx, ln, srv, grpcStop{
-		timeout: shutdownTimeout,
-		release: svc.Close,
-		cutOff:  "stop cut off running calls",
-	}, log)
+	return serveCollector(ctx, cfg.GRPCAddr, srv, svc.Close, log)
 }
 
 // RunRenderer runs the service that renders untrusted manifests in isolation.
@@ -162,8 +153,73 @@ func RunRenderer(ctx context.Context, cfg config.Renderer, log *slog.Logger) err
 	return serveGRPC(ctx, ln, srv, shutdownTimeout, log)
 }
 
-// RunCloudCollector runs the service that reads the AWS network.
+// RunCloudCollector runs the service that reads the AWS network and the
+// cluster for the server. It serves rpc.Collector over gRPC on cfg.GRPCAddr
+// and returns nil once ctx is done and serving has stopped. Outside a cluster
+// it serves anyway, and only cluster sources fail to read. It errors before
+// listening when the roles file, the AWS configuration, the cluster client or
+// the service cannot be built; an error never holds a role ARN.
 func RunCloudCollector(ctx context.Context, cfg config.CloudCollector, log *slog.Logger) error {
 	log.InfoContext(ctx, "starting", "grpc_addr", cfg.GRPCAddr)
-	return ErrNotImplemented
+	awsReaders, err := newAWSReaders(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	// cluster stays a nil interface outside a cluster.
+	var cluster cloudcollector.ClusterReader
+	switch r, err := clusterread.InCluster(cfg.ReadTimeout); {
+	case errors.Is(err, clusterread.ErrNotInCluster):
+		log.WarnContext(ctx, "not running in a Kubernetes cluster; cluster sources cannot be read")
+	case err != nil:
+		return fmt.Errorf("cluster reader: %w", err)
+	default:
+		cluster = r
+	}
+	reader, err := cloudcollector.NewReader(cloudcollector.ReaderConfig{
+		AWS:     awsReaders,
+		Cluster: cluster,
+		Limits:  collector.Limits{Objects: cfg.ObjectLimit, Message: cfg.MessageLimit},
+	})
+	if err != nil {
+		return fmt.Errorf("cloud reader: %w", err)
+	}
+	svc, err := cloudcollector.NewService(cloudcollector.ServiceConfig{
+		Reader:       reader,
+		PollInterval: cfg.PollInterval,
+		Heartbeat:    cfg.Heartbeat,
+		Workers:      cfg.ReadWorkers,
+	})
+	if err != nil {
+		return fmt.Errorf("cloud collector service: %w", err)
+	}
+	defer svc.Close()
+	srv, err := rpc.NewCollectorServer(svc, collectorErrors, cfg.MessageLimit)
+	if err != nil {
+		return err
+	}
+	return serveCollector(ctx, cfg.GRPCAddr, srv, svc.Close, log)
+}
+
+// newAWSReaders reads the roles file and the platform's AWS configuration.
+func newAWSReaders(ctx context.Context, cfg config.CloudCollector) (*cloudcollector.AWSReaders, error) {
+	var roles map[string]string
+	if file := cfg.AWSRolesFile; file != "" {
+		data, err := os.ReadFile(file) //nolint:gosec // the operator names the file to read
+		if err == nil {
+			roles, err = cloudcollector.ParseRoles(data)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("aws roles file %q: %w", file, err)
+		}
+	}
+	// The SDK's error can quote a configuration value, such as a role ARN.
+	sdk, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return nil, errors.New("aws configuration: the SDK cannot load it (check the AWS_ variables and shared files)")
+	}
+	readers, err := cloudcollector.NewAWSReaders(sdk, roles, cfg.ReadTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("aws readers: %w", err)
+	}
+	return readers, nil
 }
