@@ -27,9 +27,11 @@
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/paths-dark.png">
-  <img src="docs/images/paths-light.png" alt="The Paths page: 64 paths with their verdicts, and the gate chain of a denied path from mailer to db">
+  <img src="docs/images/paths-light.png" alt="The new Paths page: what can reach payments-api and what it can reach, with the steps that deny the path from orders">
 </picture>
 </p>
+
+<p align="center"><sub>The new Paths page, in development. The <a href="https://soo-de.github.io/suiro/">live demo</a> shows the current one.</sub></p>
 
 Suiro is in early development. Today it analyzes the Kubernetes manifests on the branch each application is registered
 with, and a working copy through the CLI. Pull request previews and the AWS layer are not there yet
