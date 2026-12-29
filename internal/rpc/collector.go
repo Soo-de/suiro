@@ -24,9 +24,9 @@ var ErrNoCompleteRead = errors.New("rpc: no complete read of the key")
 //
 // A collector holds its watch list and its latest snapshots only in memory
 // and has no database: after a restart it reads everything again, and the
-// server ignores snapshots whose digest it already holds. Reads run on a
-// polling interval and on Refresh; triggers that arrive while a read is
-// queued or running are merged into it.
+// server takes a snapshot whose digest it already holds as the same content,
+// read later. Reads run on a polling interval and on Refresh; triggers that
+// arrive while a read is queued or running are merged into it.
 //
 // ErrUnknownSource and ErrNoCompleteRead are the only errors with a
 // meaning; callers test for them with errors.Is. The gRPC implementation

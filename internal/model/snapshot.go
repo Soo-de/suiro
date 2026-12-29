@@ -25,16 +25,16 @@ type Digest string
 //
 // Only complete reads become snapshots. A read that fails part way
 // (throttling, network) is not published; the previous snapshot stays. The
-// source reports SourceReadError, for git-collector perhaps only after more
-// failures (see SourceConnected). A read that completes but finds the
-// content unusable (a render error, an unmergeable pull request, a missing
-// path) is published with no Objects and an input-level Problem, because
-// that is the true state of the revision and must not look clean.
+// source reports SourceReadError, perhaps only after more failures (see
+// SourceConnected). A read that completes but finds the content unusable (a
+// render error, an unmergeable pull request, a missing path) is published
+// with no Objects and an input-level Problem, because that is the true state
+// of the revision and must not look clean.
 type Snapshot struct {
 	Key ReadKey `json:"key"`
 	// PullRequest is set when Key.PullRequest is not 0.
 	PullRequest *PullRequest `json:"pullRequest,omitempty"`
-	// Revision is the commit read; empty for AWS.
+	// Revision is the commit read; empty for a live read.
 	Revision        string `json:"revision,omitempty"`
 	ContractVersion int    `json:"contractVersion"`
 	// Digest covers Objects and Problems, not Revision or read times, so a
