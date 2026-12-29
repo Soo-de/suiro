@@ -1,25 +1,13 @@
-package gitcollector
+package collector
 
 import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
 	"slices"
 
-	"github.com/Soo-de/suiro/internal/githubapp"
 	"github.com/Soo-de/suiro/internal/model"
 )
-
-// failure maps a failed read attempt to the source's state: GitHub refusing
-// access is an access error, everything else (rate limit, missing revision,
-// timeout, render, network) is a read error. Only the first carries a Reason.
-func failure(err error) (model.SourceState, model.ReasonCode) {
-	if errors.Is(err, githubapp.ErrNotInstalled) || errors.Is(err, githubapp.ErrSuspended) || errors.Is(err, ErrAccessDenied) {
-		return model.SourceAccessError, model.ReasonAccessDenied
-	}
-	return model.SourceReadError, ""
-}
 
 // buildStatus returns e's status from its state and stored reads: the target
 // branch first, then pull requests by number. Reads is nil and
@@ -37,7 +25,7 @@ func buildStatus(e *entry) model.SourceStatus {
 	slices.SortFunc(keys, func(a, b model.ReadKey) int { return cmp.Compare(a.PullRequest, b.PullRequest) })
 	st.Reads = make([]model.ReadVersion, 0, len(keys))
 	for _, k := range keys {
-		snap := e.reads[k].snap
+		snap := e.reads[k]
 		rv := model.ReadVersion{Revision: snap.Revision, Digest: snap.Digest, CompletedAt: snap.ReadFinishedAt}
 		if k.PullRequest != 0 && snap.PullRequest != nil {
 			pr := *snap.PullRequest

@@ -1,4 +1,4 @@
-package gitcollector
+package collector
 
 import (
 	"context"
@@ -25,7 +25,7 @@ type watcher struct {
 // active Watch untouched. Cost: O(n_old + n_new) plus O(log n) per retired
 // entry.
 func (s *Service) Watch(ctx context.Context, sources []model.Source, emit func(model.SourceStatus)) error {
-	list, err := validateSources(sources)
+	list, err := s.validateSources(sources)
 	if err != nil {
 		return err
 	}
@@ -53,9 +53,10 @@ func (s *Service) Watch(ctx context.Context, sources []model.Source, emit func(m
 	return s.stream(ctx, w, emit, batch, start)
 }
 
-// validateSources checks that every source is a git source with its own
-// unique ID and returns private copies of them in order.
-func validateSources(sources []model.Source) ([]model.Source, error) {
+// validateSources checks that every source has its own unique ID, a kind in
+// Config.Kinds and exactly the settings of that kind, and returns private
+// copies of them in order.
+func (s *Service) validateSources(sources []model.Source) ([]model.Source, error) {
 	out := make([]model.Source, 0, len(sources))
 	seen := make(map[model.SourceID]struct{}, len(sources))
 	for i, src := range sources {
@@ -63,12 +64,10 @@ func validateSources(sources []model.Source) ([]model.Source, error) {
 		switch {
 		case src.ID == "":
 			return nil, fmt.Errorf("%w: source #%d has an empty ID", ErrInvalidSource, i)
-		case src.Kind != model.SourceGit:
-			why = fmt.Sprintf("kind is %q, want %q", src.Kind, model.SourceGit)
-		case src.Git == nil:
-			why = "git settings are missing"
-		case src.AWS != nil || src.Cluster != nil:
-			why = "aws or cluster settings are set on a git source"
+		case !slices.Contains(s.kinds, src.Kind):
+			why = fmt.Sprintf("kind is %q, want one of %q", src.Kind, s.kinds)
+		case !hasOwnSettings(src):
+			why = fmt.Sprintf("want the %s settings and no other", src.Kind)
 		}
 		if _, dup := seen[src.ID]; why == "" && dup {
 			why = "ID is listed twice"
@@ -82,19 +81,51 @@ func validateSources(sources []model.Source) ([]model.Source, error) {
 	return out, nil
 }
 
+// hasOwnSettings reports that exactly the settings pointer of src's kind is set.
+func hasOwnSettings(src model.Source) bool {
+	git, aws, cluster := src.Git != nil, src.AWS != nil, src.Cluster != nil
+	switch src.Kind {
+	case model.SourceGit:
+		return git && !aws && !cluster
+	case model.SourceAWS:
+		return aws && !git && !cluster
+	case model.SourceCluster:
+		return cluster && !git && !aws
+	}
+	return false
+}
+
 // cloneSource copies src and everything it points to, with empty lists as
 // nil so that nil and empty compare equal in a definition check.
 func cloneSource(src model.Source) model.Source {
-	g := *src.Git
-	if src.Git.Helm != nil {
-		h := *src.Git.Helm
-		h.ValueFiles = cloneList(h.ValueFiles)
-		h.Parameters = cloneList(h.Parameters)
-		g.Helm = &h
+	src.Git = clonePtr(src.Git)
+	if src.Git != nil {
+		src.Git.Helm = clonePtr(src.Git.Helm)
+		if h := src.Git.Helm; h != nil {
+			h.ValueFiles = cloneList(h.ValueFiles)
+			h.Parameters = cloneList(h.Parameters)
+		}
 	}
-	src.Git = &g
+	src.AWS = clonePtr(src.AWS)
+	src.Cluster = clonePtr(src.Cluster)
 	src.KeptTagKeys = cloneList(src.KeptTagKeys)
 	return src
+}
+
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	c := *p
+	return &c
+}
+
+// sameDefinition reports that a and b, two copies by cloneSource, are read
+// the same way. Tag keys change what an aws read keeps and nothing else.
+func sameDefinition(a, b model.Source) bool {
+	return a.Kind == b.Kind && reflect.DeepEqual(a.Git, b.Git) && reflect.DeepEqual(a.AWS, b.AWS) &&
+		reflect.DeepEqual(a.Cluster, b.Cluster) &&
+		(a.Kind != model.SourceAWS || slices.Equal(a.KeptTagKeys, b.KeptTagKeys))
 }
 
 func cloneList[T any](l []T) []T {
@@ -112,14 +143,14 @@ func (s *Service) replace(list []model.Source) {
 	order := make([]model.SourceID, 0, len(list))
 	for _, src := range list {
 		old := s.entries[src.ID]
-		if old != nil && reflect.DeepEqual(old.src.Git, src.Git) {
+		if old != nil && sameDefinition(old.src, src) {
 			old.src = src
 			entries[src.ID] = old
 		} else {
 			if old != nil {
 				s.retire(old)
 			}
-			e := newEntry(src)
+			e := s.newEntry(src)
 			entries[src.ID] = e
 			s.enqueue(e)
 		}

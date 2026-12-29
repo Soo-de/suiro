@@ -59,21 +59,9 @@
 //
 // # Service
 //
-// A Service keeps the watch list in memory only, with at most one read per
-// source and Workers reads at once. A new or changed source is read at once,
-// every source on Refresh and PollInterval after each attempt ends. A poll
-// whose commit and definition match the stored read stops after resolving;
-// triggers that meet a queued or running read merge into it. GitHub access
-// errors are access-error with ReasonAccessDenied and everything else is
-// read-error; a rate limit pauses every source of the same account until its
-// RetryAfter: no Resolve or ReadAt starts for the account before then, and a
-// ReadAt already running is left to finish. Earlier complete reads stay
-// published in every error state, and nothing is logged.
-//
-// A source with a complete read reports an error only on the third failed
-// read in a row, with that read's error; until then its status does not
-// change. A published read, or a poll that finds the stored read current,
-// starts the count again. A source with no complete read reports its first
-// failure. The count is kept in memory with the watched definition, so a
-// changed definition or a restart starts without it.
+// A Service is package collector's over a Reader, for git sources; see there
+// for the watch list, polling and what a failed read changes. What is git's:
+// GitHub access errors are access-error with ReasonAccessDenied and everything
+// else is read-error, and a rate limit pauses every source of the same account
+// until its RetryAfter.
 package gitcollector
