@@ -147,7 +147,7 @@ type PullRequest struct {
 }
 
 // ReadKey names one readable state of a source: its target branch or live
-// AWS state (PullRequest 0), or the test merge commit of one pull request.
+// state (PullRequest 0), or the test merge commit of one pull request.
 type ReadKey struct {
 	Source      SourceID `json:"source"`
 	PullRequest int      `json:"pullRequest,omitempty"`
@@ -162,9 +162,9 @@ const (
 	// SourceConnecting means the source is registered and has no complete
 	// read yet.
 	SourceConnecting SourceState = "connecting"
-	// SourceConnected means the last read attempt completed, or git-collector
-	// holds a complete read of the source and fewer than 3 reads in a row have
-	// failed since.
+	// SourceConnected means the last read attempt completed, or the source's
+	// collector holds a complete read of it and fewer than 3 reads in a row
+	// have failed since.
 	SourceConnected SourceState = "connected"
 	// SourceAccessError means the collector's identity cannot read the
 	// source. Earlier complete reads stay published.
@@ -179,7 +179,9 @@ const (
 // source when anything in it changes and, for every watched source, at least
 // once per heartbeat interval, so a lost event is repaired by the next
 // heartbeat. The server fetches a snapshot only when a digest in Reads
-// differs from the one it holds.
+// differs from the one it holds or, for an aws or cluster source, its
+// CompletedAt is later: an unchanged read still shows how the source was at
+// that time.
 type SourceStatus struct {
 	Source SourceID    `json:"source"`
 	State  SourceState `json:"state"`
@@ -197,10 +199,10 @@ type SourceStatus struct {
 
 // ReadVersion announces the latest complete read of one ReadKey.
 type ReadVersion struct {
-	// PullRequest is nil for the target branch or live AWS state.
+	// PullRequest is nil for the target branch or live state.
 	PullRequest *PullRequest `json:"pullRequest,omitempty"`
-	// Revision is the commit read (MergeSHA for a pull request); empty for
-	// AWS.
+	// Revision is the commit read (MergeSHA for a pull request); empty for a
+	// live read.
 	Revision    string    `json:"revision,omitempty"`
 	Digest      Digest    `json:"digest"`
 	CompletedAt time.Time `json:"completedAt"`

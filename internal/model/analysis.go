@@ -77,7 +77,8 @@ type Bundle struct {
 	UsedNamespaces map[SourceID][]string `json:"usedNamespaces,omitempty"`
 	// Problems are what inputs found before analysis: no complete read yet
 	// (ReasonSourceUnread), a held read of a source that reports an error
-	// (ReasonSourceStale), an ignored snapshot
+	// (ReasonSourceStale), an aws or cluster read older than the limit
+	// (ReasonAWSReadStale, ReasonClusterReadStale), an ignored snapshot
 	// (ReasonContractVersionUnknown, ReasonDigestMismatch), a reason code
 	// this build does not know (ReasonCodeUnknown), registrations that overlap
 	// (ReasonRegistrationOverlap), a Before it could not analyze again

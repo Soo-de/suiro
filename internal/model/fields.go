@@ -92,7 +92,7 @@ var kubeIdentityFields = []FieldPath{
 // stored object of that kind keeps beyond KubeIdentityFields, and false
 // when kind has no entry. The renderer applies the whitelist to every
 // rendered object and every expectation entry, and cloud-collector to every
-// AWS object, before either leaves its service, so the server, the
+// object it reads, before either leaves its service, so the server, the
 // database and the logs never see anything else. The whitelist is
 // unexported and read through functions that return a copy, so nothing can
 // change it at run time.

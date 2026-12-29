@@ -87,7 +87,7 @@ message PullRequest {
 }
 
 // ReadKey names one readable state of a source; pull_request 0 is the
-// target branch or live AWS state (model.ReadKey).
+// target branch or live state (model.ReadKey).
 message ReadKey {
   string source_id = 1;
   int32 pull_request = 2;
