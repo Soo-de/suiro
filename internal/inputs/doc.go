@@ -38,8 +38,8 @@
 // is accepted; the server checks this by its own clock, when it starts and once
 // per heartbeat. The registrations folder is scanned again
 // at an interval; a changed file comes into force only when it loads and
-// every source it adds has a collector, otherwise its last valid version
-// stays. RegistrationFiles holds each file's refusal or left-out reason. A
+// every source it adds has a collector and a kind the analyzer reads,
+// otherwise its last valid version stays. RegistrationFiles holds each file's refusal or left-out reason. A
 // source whose definition changed starts unread. A read whose body is gone or
 // damaged (store.ErrNotFound, store.ErrUnreadable) costs only its source: it is
 // not held, or no longer once a run or Rebuild meets it, and the next status
