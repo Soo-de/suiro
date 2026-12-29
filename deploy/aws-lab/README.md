@@ -71,6 +71,20 @@ aws cloudformation deploy --region eu-central-1 --stack-name suiro-lab-guard \
   --parameter-overrides AlarmEmail=<address> MonthlyBudgetUSD=5
 ```
 
+Once per account, for the cluster stage: EKS managed node groups use the service-linked role
+`AWSServiceRoleForAmazonEKSNodegroup`. EKS normally creates it with the first node group, but the first opening of this
+lab on an account without it failed: no node group was created and the stack deleted itself. Create it beforehand, as
+an administrator (CloudShell will do):
+
+```sh
+aws iam create-service-linked-role --aws-service-name eks-nodegroup.amazonaws.com
+```
+
+The command returns an error when the role already exists; then there is nothing to do. The role stays when the lab is
+deleted. `up.sh cluster` looks the role up and stops before creating anything when it is missing. A caller who may not
+look it up gets a warning instead; to give such a caller the check, allow `iam:GetRole` on that one role,
+`arn:aws:iam::<account>:role/aws-service-role/eks-nodegroup.amazonaws.com/AWSServiceRoleForAmazonEKSNodegroup`.
+
 First run, free: create the network stage for one hour and leave it. An hour later the stack must be gone. This
 shows that scheduled deletion works in your account before anything costs money.
 

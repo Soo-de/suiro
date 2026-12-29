@@ -70,6 +70,17 @@ if [ "$stage" = cluster ]; then
 applied value for L-1216C47A; check it in Service Quotas, EC2. Nothing was created"
 	[ "${quota%.*}" -ge 6 ] || die "the cluster needs 6 vCPUs. In Service Quotas, EC2, request at least 6 for
 \"Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances\" (L-1216C47A) in $REGION; nothing was created"
+	# The node groups need this role. On an account that never had one, creating them has failed and
+	# the stack deleted itself minutes later. A caller who may not look it up is only warned.
+	if ! out=$(aws iam get-role --role-name AWSServiceRoleForAmazonEKSNodegroup 2>&1); then
+		fix="have an administrator of the account run this once:
+  aws iam create-service-linked-role --aws-service-name eks-nodegroup.amazonaws.com"
+		case $out in
+		*NoSuchEntity*) die "the account has no role AWSServiceRoleForAmazonEKSNodegroup; $fix
+Nothing was created" ;;
+		*) printf 'warning: %s\nCannot tell whether role AWSServiceRoleForAmazonEKSNodegroup exists. If it does not, %s\n' "$out" "$fix" >&2 ;;
+		esac
+	fi
 	cat <<MESSAGE
 Stage cluster costs about 0.22 USD per hour in $REGION: at most about $(awk "BEGIN { printf \"%.2f\", 0.22 * $hours }") USD until the scheduled deletion.
 MESSAGE
