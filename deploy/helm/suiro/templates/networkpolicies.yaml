@@ -2,6 +2,7 @@
 {{- $fn := include "suiro.fullname" . -}}
 {{- $server := dict "root" . "component" "server" -}}
 {{- $git := dict "root" . "component" "git-collector" -}}
+{{- $cloud := dict "root" . "component" "cloud-collector" -}}
 {{- $renderer := dict "root" . "component" "renderer" -}}
 {{- $pg := dict "root" . "component" "postgresql" -}}
 {{- $bundled := not .Values.database.url -}}
@@ -32,6 +33,14 @@ spec:
               {{- include "suiro.selectorLabels" $git | nindent 14 }}
       ports:
         - {protocol: TCP, port: 9090}
+    {{- if .Values.cloudCollector.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $cloud | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 9090}
+    {{- end }}
     {{- if $bundled }}
     - to:
         - podSelector:
@@ -83,6 +92,46 @@ spec:
     # GitHub's API and archive hosts; a NetworkPolicy cannot name FQDNs.
     - ports:
         - {protocol: TCP, port: 443}
+{{- if .Values.cloudCollector.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fn }}-cloud-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $cloud | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $cloud | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "suiro.selectorLabels" $server | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 9090}
+  egress:
+    - to:
+        {{- toYaml .Values.networkPolicy.dnsTo | nindent 8 }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # AWS APIs; a NetworkPolicy cannot name FQDNs.
+    - ports:
+        - {protocol: TCP, port: 443}
+    # The Kubernetes API server, on the port behind the kubernetes Service.
+    - ports:
+        - {protocol: TCP, port: {{ include "suiro.int" (dict "name" "networkPolicy.kubernetesAPIPort" "value" .Values.networkPolicy.kubernetesAPIPort) | trimAll "\"" }}}
+    # The EKS Pod Identity agent. Instance metadata stays closed, so the node's role is out of reach.
+    - to:
+        - ipBlock: {cidr: 169.254.170.23/32}
+        - ipBlock: {cidr: "fd00:ec2::23/128"}
+      ports:
+        - {protocol: TCP, port: 80}
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
