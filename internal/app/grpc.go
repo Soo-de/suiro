@@ -10,8 +10,8 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/Soo-de/suiro/internal/collector"
 	"github.com/Soo-de/suiro/internal/config"
-	"github.com/Soo-de/suiro/internal/gitcollector"
 	"github.com/Soo-de/suiro/internal/rpc"
 )
 
@@ -93,13 +93,29 @@ func stopWithin(ctx context.Context, srv *grpc.Server, stop grpcStop, log *slog.
 	}
 }
 
-var gitCollectorErrors = rpc.CollectorErrors{
-	InvalidSources: gitcollector.ErrInvalidSource,
-	WatchReplaced:  gitcollector.ErrWatchReplaced,
-	Closed:         gitcollector.ErrClosed,
+var collectorErrors = rpc.CollectorErrors{
+	InvalidSources: collector.ErrInvalidSource,
+	WatchReplaced:  collector.ErrWatchReplaced,
+	Closed:         collector.ErrClosed,
 }
 
 // newGitCollectorServer serves c with git-collector's error mapping.
 func newGitCollectorServer(c rpc.Collector, messageLimit int) (*grpc.Server, error) {
-	return rpc.NewCollectorServer(c, gitCollectorErrors, messageLimit)
+	return rpc.NewCollectorServer(c, collectorErrors, messageLimit)
+}
+
+// serveCollector listens on addr and serves a collector's srv until ctx is
+// done. release closes the collector's Service: that ends the open Watch, which
+// GracefulStop would otherwise wait on until the hard stop.
+func serveCollector(ctx context.Context, addr string, srv *grpc.Server, release func(), log *slog.Logger) error {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return serveGRPCWith(ctx, ln, srv, grpcStop{
+		timeout: shutdownTimeout,
+		release: release,
+		cutOff:  "stop cut off running calls",
+	}, log)
 }

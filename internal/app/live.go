@@ -29,13 +29,24 @@ var ErrServerMode = errors.New("server: set exactly one of SUIRO_BUNDLE_DIR (bun
 // registrationsReload is how often live mode scans the registrations folder.
 const registrationsReload = 10 * time.Second
 
-// serveLive builds live mode over git, then listens on cfg.HTTPAddr and runs
-// the inputs Service beside the API until ctx is done. A nil clock is the
-// system clock. It errors before listening unless every part built, and
-// returns only after the Service's goroutines have returned and the store is
-// closed.
+// serveLive builds live mode over git and, when its address is set, the
+// cloud-collector, then listens on cfg.HTTPAddr and runs the inputs Service
+// beside the API until ctx is done. A nil clock is the system clock. It errors
+// before listening unless every part built, and returns only after the
+// Service's goroutines have returned and the store is closed.
 func serveLive(ctx context.Context, cfg config.Server, git rpc.Collector, clock inputs.Clock, log *slog.Logger) error {
-	parts, err := buildLive(ctx, *cfg.Live, git, clock, log)
+	// cloud stays a nil interface without an address: a nil client in it would
+	// count as a collector.
+	var cloud rpc.Collector
+	if addr := cfg.Live.CloudCollectorAddr; addr != "" {
+		client, err := rpc.NewCollectorClient(addr, cfg.Live.MessageLimit)
+		if err != nil {
+			return fmt.Errorf("cloud collector client: %w", err)
+		}
+		defer client.Close() //nolint:errcheck // nothing to do about a failed close at exit
+		cloud = client
+	}
+	parts, err := buildLive(ctx, *cfg.Live, git, cloud, clock, log)
 	if err != nil {
 		return err
 	}
@@ -58,9 +69,14 @@ type liveParts struct {
 // buildLive makes the analyzer, profile, store, Service and handler, in that
 // order, and binds nothing; the first failing step ends it and leaves no store
 // open.
-func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clock inputs.Clock, log *slog.Logger) (liveParts, error) {
-	analyzer, err := core.NewAnalyzer([]core.Adapter{k8s.New(), k8s.NewCluster()}, sets.NewIntervalSpace,
-		core.Options{Limits: live.AnalysisLimits})
+func buildLive(ctx context.Context, live config.LiveMode, git, cloud rpc.Collector, clock inputs.Clock, log *slog.Logger) (liveParts, error) {
+	// A registration may only declare the kinds these adapters read.
+	adapters := []core.Adapter{k8s.New(), k8s.NewCluster()}
+	kinds := make([]model.SourceKind, len(adapters))
+	for i, a := range adapters {
+		kinds[i] = a.Kind()
+	}
+	analyzer, err := core.NewAnalyzer(adapters, sets.NewIntervalSpace, core.Options{Limits: live.AnalysisLimits})
 	if err != nil {
 		return liveParts{}, fmt.Errorf("analyzer: %w", err)
 	}
@@ -87,7 +103,10 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		RegistrationsDir: live.RegistrationsDir,
 		ReloadInterval:   registrationsReload,
 		Git:              git,
+		Cloud:            cloud,
 		Heartbeat:        live.Heartbeat,
+		Kinds:            kinds,
+		StaleAfter:       live.StaleAfter,
 		ReadStore:        st,
 		AnalysisStore:    st,
 		GlobalProfile:    profile,
@@ -114,7 +133,8 @@ func buildLive(ctx context.Context, live config.LiveMode, git rpc.Collector, clo
 		return liveParts{}, err
 	}
 	log.InfoContext(ctx, "live mode", "registrations_dir", live.RegistrationsDir,
-		"git_collector", live.GitCollectorAddr, "cluster_profile_file", live.ClusterProfileFile,
+		"git_collector", live.GitCollectorAddr, "cloud_collector", live.CloudCollectorAddr,
+		"cluster_profile_file", live.ClusterProfileFile,
 		"environments", svc.Environments())
 	built = true
 	db, _ := st.(pinger)
