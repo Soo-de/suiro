@@ -1,15 +1,14 @@
 package gitcollector
 
 import (
-	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"time"
 
+	"github.com/Soo-de/suiro/internal/collector"
 	"github.com/Soo-de/suiro/internal/githubapp"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/rpc"
@@ -207,7 +206,7 @@ func (r *Reader) read(ctx context.Context, src model.Source, t target, sha strin
 		return model.Snapshot{}, err
 	}
 	if len(out.stop) > 0 {
-		return r.snapshot(src, sha, started, nil, out.stop)
+		return r.snapshot(src, sha, started, out.stop)
 	}
 	return r.finish(ctx, src, sha, started, out.files)
 }
@@ -298,54 +297,25 @@ func (r *renderStep) finish(ctx context.Context, src model.Source, sha string, s
 	if err != nil {
 		return model.Snapshot{}, fmt.Errorf("gitcollector: render: %w", err)
 	}
-	limit := func(msg string) (model.Snapshot, error) {
-		return r.snapshot(src, sha, started, nil, []model.Problem{sourceProblem(src.ID, model.ReasonSnapshotLimit, msg)})
-	}
-	if len(res.Objects) > r.objectLimit {
-		return limit(msgTooManyObjects)
-	}
+	limits := collector.Limits{Objects: r.objectLimit, Message: r.messageLimit}
 	problems := append(slices.Clone(res.Problems), files.Problems...)
-	s, err := r.snapshot(src, sha, started, res.Objects, problems)
-	if err != nil {
-		return model.Snapshot{}, err
-	}
-	if b, err := json.Marshal(s); err != nil {
-		return model.Snapshot{}, fmt.Errorf("gitcollector: snapshot: %w", err)
-	} else if len(b) > r.messageLimit {
-		return limit(msgSnapshotTooBig)
-	}
-	return s, nil
+	return limits.Snapshot(r.completed(src, sha, started, res.Objects, problems))
 }
 
-// snapshot assembles the snapshot of a complete read: Objects sorted by key
-// (nil when none), Problems in canonical order (nil when none), times in UTC
-// with the finish never before the start.
-func (r *renderStep) snapshot(src model.Source, sha string, started time.Time, objects []model.Object, problems []model.Problem) (model.Snapshot, error) {
-	finished := r.now().UTC()
-	if finished.Before(started) {
-		finished = started
+// snapshot returns the snapshot of a read that ends before the render: no
+// objects, only the problems that stopped it, so no limit applies.
+func (r *renderStep) snapshot(src model.Source, sha string, started time.Time, problems []model.Problem) (model.Snapshot, error) {
+	return r.completed(src, sha, started, nil, problems).Snapshot()
+}
+
+// completed is the complete read of src at sha that finishes now.
+func (r *renderStep) completed(src model.Source, sha string, started time.Time, objects []model.Object, problems []model.Problem) collector.Read {
+	return collector.Read{
+		Source:   src.ID,
+		Revision: sha,
+		Started:  started,
+		Finished: r.now(),
+		Objects:  objects,
+		Problems: problems,
 	}
-	s := model.Snapshot{
-		Key:             model.ReadKey{Source: src.ID},
-		Revision:        sha,
-		ContractVersion: model.ContractVersion,
-		ReadStartedAt:   started,
-		ReadFinishedAt:  finished,
-		Problems:        sortProblems(problems),
-	}
-	if len(objects) > 0 {
-		s.Objects = slices.Clone(objects)
-		slices.SortStableFunc(s.Objects, func(a, b model.Object) int { return cmp.Compare(a.Key, b.Key) })
-		for i := 1; i < len(s.Objects); i++ {
-			if s.Objects[i].Key == s.Objects[i-1].Key {
-				return model.Snapshot{}, errors.New("gitcollector: render: two objects with the same key")
-			}
-		}
-	}
-	digest, err := model.ComputeDigest(s)
-	if err != nil {
-		return model.Snapshot{}, fmt.Errorf("gitcollector: snapshot: %w", err)
-	}
-	s.Digest = digest
-	return s, nil
 }

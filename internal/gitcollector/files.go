@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Soo-de/suiro/internal/collector"
 	"github.com/Soo-de/suiro/internal/model"
 	"github.com/Soo-de/suiro/internal/rpc"
 )
@@ -81,11 +82,11 @@ func Files(entries []Entry, rules FileRules) (FileSet, error) {
 		return blocked([]model.Problem{sourceProblem(rules.Source, model.ReasonRenderLimit, msgRequestTooBig)}), nil
 	}
 	slices.SortFunc(files, func(a, b rpc.File) int { return cmp.Compare(a.Path, b.Path) })
-	return FileSet{Files: files, Problems: sortProblems(skipped)}, nil
+	return FileSet{Files: files, Problems: collector.SortProblems(skipped)}, nil
 }
 
 func blocked(ps []model.Problem) FileSet {
-	return FileSet{Problems: sortProblems(ps), Blocked: true}
+	return FileSet{Problems: collector.SortProblems(ps), Blocked: true}
 }
 
 // treeIndex is a validated tree, indexed by path once.
