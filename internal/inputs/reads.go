@@ -34,7 +34,8 @@ type ReadsConfig struct {
 	GlobalProfile model.ClusterProfile
 	// Changed, when set, is told that the View of an environment may differ:
 	// after a source's State, Reason or Message changed, after a read was
-	// accepted or rejected, and after a reload. It is called with no lock
+	// accepted or rejected, and after a reload. An unchanged aws or cluster
+	// read, which only moves ReadAt, is not told. It is called with no lock
 	// held, possibly from several goroutines at once, never after Run
 	// returns, and may call View.
 	Changed func(environment string)
@@ -254,6 +255,10 @@ func (r *Reads) holdStored(ctx context.Context) error {
 			return fmt.Errorf("inputs: load the stored read of %s: %w", id, err)
 		}
 		e.held = newHeldRead(id, snap)
+		// The stored read keeps the times of the first read with this content.
+		if _, ok := ages(e.src.Kind); ok {
+			e.held.readAt = rec.LastCompleteReadAt
+		}
 	}
 	return nil
 }

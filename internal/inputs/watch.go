@@ -118,10 +118,13 @@ func (r *Reads) record(col int, gen uint64, st model.SourceStatus) statusNews {
 }
 
 // wants reports whether the announced read v is worth fetching: not the held
-// one, and not the announcement that last led to a rejected snapshot.
+// one (unless reads of the source age and v completed later), and not the
+// announcement that last led to a rejected snapshot.
 func (e *sourceEntry) wants(v model.ReadVersion) bool {
 	if e.held != nil && e.held.digest == v.Digest {
-		return false
+		if _, ok := ages(e.src.Kind); !ok || !v.CompletedAt.After(e.held.readAt) {
+			return false
+		}
 	}
 	return e.rejected == nil || e.rejected.announced.Digest != v.Digest ||
 		!e.rejected.announced.CompletedAt.Equal(v.CompletedAt)
@@ -151,8 +154,9 @@ func (r *Reads) fetch(ctx context.Context, col int, gen uint64, id model.SourceI
 		return
 	}
 	if problem != nil {
-		if r.update(col, gen, id, func(e *sourceEntry) {
+		if r.update(col, gen, id, func(e *sourceEntry) bool {
 			e.rejected = &rejection{announced: announced, problem: *problem}
+			return true
 		}) {
 			log.Warn("read rejected", "digest", snap.Digest, "err", problem.Message)
 		}
@@ -166,25 +170,43 @@ func (r *Reads) fetch(ctx context.Context, col int, gen uint64, id model.SourceI
 		return
 	}
 	held := newHeldRead(id, snap)
-	if r.update(col, gen, id, func(e *sourceEntry) { e.held, e.rejected = held, nil }) {
+	var confirmed bool
+	applied := r.update(col, gen, id, func(e *sourceEntry) bool {
+		confirmed = e.confirmedBy(held)
+		e.held, e.rejected = held, nil
+		return !confirmed
+	})
+	switch {
+	case !applied:
+	case confirmed:
+		log.Debug("read confirmed", "digest", snap.Digest)
+	default:
 		log.Info("read accepted", "digest", snap.Digest, "revision", snap.Revision)
 	}
 }
 
-// update applies change to the entry of source id under mu and then reports
-// its environment as changed, unless the Watch's list was replaced. It reports
-// whether the change was applied.
-func (r *Reads) update(col int, gen uint64, id model.SourceID, change func(*sourceEntry)) bool {
+// confirmedBy reports whether holding next instead changes only the time of
+// the held read.
+func (e *sourceEntry) confirmedBy(next *heldRead) bool {
+	return e.rejected == nil && e.held != nil && e.held.digest == next.digest && e.held.revision == next.revision
+}
+
+// update applies change to the entry of source id under mu, unless the Watch's
+// list was replaced, and reports whether it did. When change says that the View
+// differs in more than a read time, the environment is reported as changed.
+func (r *Reads) update(col int, gen uint64, id model.SourceID, change func(*sourceEntry) bool) bool {
 	r.mu.Lock()
 	e := r.current(col, gen, id)
 	if e == nil {
 		r.mu.Unlock()
 		return false
 	}
-	change(e)
+	differs := change(e)
 	environment := e.src.Environment
 	r.mu.Unlock()
-	r.notify(environment)
+	if differs {
+		r.notify(environment)
+	}
 	return true
 }
 

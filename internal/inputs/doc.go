@@ -1,8 +1,9 @@
 // Package inputs keeps the list of sources to analyze, loaded from the
 // registrations folder (model.EnvironmentFile and model.ApplicationFile, one
 // per file) mounted from the platform repository. It watches the collectors
-// through rpc.Collector, fetches a snapshot only when an announced digest
-// differs from the held one, stores reads, assembles a model.Bundle per
+// through rpc.Collector, fetches a snapshot when an announced digest differs
+// from the held one (for an aws or cluster source also when the read completed
+// later), stores reads, assembles a model.Bundle per
 // baseline and per open pull request, and calls core.Analyzer. The
 // environment whose registration sets cluster gets one more source,
 // "cluster/<environment>", read by cloud-collector; it raises
@@ -27,7 +28,9 @@
 // Reads keeps the server's reads. It runs one Watch per configured collector
 // over the registered sources and, when a status announces a new digest of a
 // target branch or live state (pull requests are not read yet), fetches that
-// snapshot, checks its key, contract version and digest, and saves it. A
+// snapshot, checks its key, contract version and digest, and saves it. An aws
+// or cluster read is live state, so a later one with the held digest is fetched
+// and saved too: that moves the read's time and reports no change. A
 // source's input problems are computed from the held read and the last
 // status each time View is asked. The registrations folder is scanned again
 // at an interval; a changed file comes into force only when it loads and
