@@ -1,0 +1,130 @@
+{{- if .Values.cloudCollector.enabled }}
+{{- $fn := include "suiro.fullname" . -}}
+{{- $ctx := dict "root" . "component" "cloud-collector" -}}
+{{- $c := .Values.cloudCollector -}}
+{{- $roles := $c.awsRoles.existingSecret -}}
+{{- /* A ClusterRole is shared by the whole cluster, so its name carries the release namespace. */ -}}
+{{- $clusterRole := printf "%s-%s-cloud-collector" .Release.Namespace $fn -}}
+{{- /* AWS roles are assumed through STS, which needs a region. */ -}}
+{{- if and $roles (not $c.awsRegion) -}}
+{{- fail "cloudCollector.awsRegion is required with cloudCollector.awsRoles.existingSecret" -}}
+{{- end -}}
+{{ include "suiro.serviceAccount" $ctx }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterRole }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterRole }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterRole }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $fn }}-cloud-collector
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-cloud-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "suiro.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "suiro.labels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $fn }}-cloud-collector
+      # The one pod that calls the Kubernetes API.
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        {{- include "suiro.podSecurityContext" . | nindent 8 }}
+      {{- include "suiro.nodeSelector" . | nindent 6 }}
+      containers:
+        - name: cloud-collector
+          image: {{ include "suiro.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/cloud-collector"]
+          env:
+            - name: SUIRO_GRPC_ADDR
+              value: ":9090"
+            - name: SUIRO_CLOUD_POLL_INTERVAL
+              value: {{ $c.pollInterval | quote }}
+            {{- with $c.awsRegion }}
+            - name: AWS_REGION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $roles }}
+            - name: SUIRO_AWS_ROLES_FILE
+              value: /etc/suiro/aws/roles.yaml
+            {{- end }}
+            {{- include "suiro.sharedEnv" (dict "root" . "heartbeat" true) | nindent 12 }}
+            {{- include "suiro.extraEnv" $c.env | nindent 12 }}
+          ports:
+            - name: grpc
+              containerPort: 9090
+          readinessProbe:
+            grpc:
+              port: 9090
+          livenessProbe:
+            grpc:
+              port: 9090
+          securityContext:
+            {{- include "suiro.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          {{- if $roles }}
+          volumeMounts:
+            - name: aws-roles
+              mountPath: /etc/suiro/aws
+              readOnly: true
+          {{- end }}
+      {{- if $roles }}
+      volumes:
+        - name: aws-roles
+          secret:
+            secretName: {{ $roles }}
+            defaultMode: 0440
+            items:
+              - key: {{ $c.awsRoles.existingSecretKey }}
+                path: roles.yaml
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-cloud-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "suiro.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "suiro.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 9090
+      targetPort: grpc
+{{- end }}

@@ -42,6 +42,12 @@ spec:
               value: /etc/suiro/registrations
             - name: SUIRO_GIT_COLLECTOR_ADDR
               value: {{ $fn }}-git-collector:9090
+            {{- if .Values.cloudCollector.enabled }}
+            - name: SUIRO_CLOUD_COLLECTOR_ADDR
+              value: {{ $fn }}-cloud-collector:9090
+            - name: SUIRO_READ_STALE_AFTER
+              value: {{ .Values.cloudCollector.staleAfter | quote }}
+            {{- end }}
             {{- if .Values.clusterProfile }}
             - name: SUIRO_CLUSTER_PROFILE_FILE
               value: /etc/suiro/profile/profile.yaml

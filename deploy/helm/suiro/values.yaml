@@ -13,11 +13,11 @@ nodeSelector: {}
 
 # SUIRO_LOG_LEVEL of every program.
 logLevel: info
-# SUIRO_COLLECTOR_HEARTBEAT of the server and the git-collector.
+# SUIRO_COLLECTOR_HEARTBEAT of the server and the collectors.
 collectorHeartbeat: 1m
-# SUIRO_MESSAGE_LIMIT_MIB of the server, git-collector and renderer.
+# SUIRO_MESSAGE_LIMIT_MIB of the server, the collectors and the renderer.
 messageLimitMiB: 64
-# SUIRO_SNAPSHOT_OBJECT_LIMIT of the server, git-collector and renderer.
+# SUIRO_SNAPSHOT_OBJECT_LIMIT of the server, the collectors and the renderer.
 snapshotObjectLimit: 10000
 
 registrations:
@@ -99,6 +99,32 @@ gitCollector:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 512Mi}
 
+cloudCollector:
+  # Reads the namespaces of this cluster, so that environments may set cluster;
+  # aws sources are not analyzed yet. Adds a ClusterRole that lists and watches
+  # namespaces.
+  enabled: false
+  # SUIRO_CLOUD_POLL_INTERVAL: time between reads of a source.
+  pollInterval: 5m
+  # SUIRO_READ_STALE_AFTER of the server: an older read is reported stale. Keep
+  # it at least twice pollInterval.
+  staleAfter: 1h
+  # AWS_REGION of the cloud-collector. Required with awsRoles.
+  awsRegion: ""
+  awsRoles:
+    # Name of an existing Secret holding a YAML map from environment to the ARN
+    # of the IAM role that reads it. The chart never creates it. It is read at
+    # start, so restart the cloud-collector after a change. Empty means every
+    # environment is read with the pod's own identity.
+    existingSecret: ""
+    # Key of the map inside that Secret.
+    existingSecretKey: roles.yaml
+  # Extra environment variables of the cloud-collector container.
+  env: {}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 512Mi}
+
 renderer:
   # SUIRO_RENDER_WORKERS.
   workers: 2
@@ -132,6 +158,9 @@ networkPolicy:
   # Peers allowed to reach the server on 8080 (for example the ingress
   # controller's pods). Empty means nothing outside the chart reaches it.
   serverIngressFrom: []
+  # Port of the Kubernetes API server behind the kubernetes Service, which the
+  # cloud-collector calls; 443 on EKS.
+  kubernetesAPIPort: 6443
   # Where DNS lives; the default is kube-dns in kube-system.
   dnsTo:
     - namespaceSelector:
