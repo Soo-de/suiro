@@ -36,7 +36,8 @@ type Adapter interface {
 	// skipped silently, except an AWS object that can affect no connection: a
 	// Network ACL or route table that no subnet or gateway uses, a deleted or
 	// failed NAT gateway no active route names, and an instance without an
-	// interface. The EKS cluster object shows only in how the others are read.
+	// interface. Without a valid EKS cluster object its node groups are skipped
+	// too. That object itself shows only in how the others are read.
 	// Translate returns an error only when it cannot run at all (a canceled
 	// ctx, a snapshot of another kind), never for content.
 	Translate(ctx context.Context, s model.Snapshot) (model.Fragment, error)
