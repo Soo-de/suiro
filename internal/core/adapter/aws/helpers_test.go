@@ -393,7 +393,11 @@ func testCheckAccounted(t *testing.T, s model.Snapshot, f model.Fragment) {
 		}
 	}
 	for _, r := range f.Resources {
-		seen[model.ObjectKey(r.Key)] = true
+		kind := model.KindInstance
+		if r.Kind == model.ResourceDatabase {
+			kind = model.KindDBInstance
+		}
+		seen[testKey(kind, r.Name)] = true
 	}
 	if p := f.Profile; p != nil {
 		for _, g := range p.NodeGroups {
