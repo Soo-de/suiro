@@ -61,6 +61,12 @@ type objects struct {
 	acls           []item[aclBody]
 	routeTables    []item[routeTableBody]
 	clusters       []item[clusterBody]
+
+	interfaces      []item[interfaceBody]
+	instances       []item[instanceBody]
+	nodegroups      []item[nodegroupBody]
+	addons          []item[addonBody]
+	fargateProfiles []item[fargateBody]
 }
 
 // load adds o to list, or flags it when its body does not decode or lacks its
@@ -171,3 +177,99 @@ type route struct {
 	State                   string
 	Origin                  string
 }
+
+type interfaceBody struct {
+	NetworkInterfaceId string
+	SubnetId           string
+	InterfaceType      string
+	RequesterManaged   bool
+	Description        string
+	Groups             []struct{ GroupId string }
+	PrivateIpAddresses []struct {
+		PrivateIpAddress *address
+		Association      *struct{ PublicIp *address }
+	}
+	Ipv4Prefixes []struct{ Ipv4Prefix *cidr }
+	Attachment   *struct{ InstanceId string }
+	TagSet       []tag
+}
+
+func (b interfaceBody) id() string { return b.NetworkInterfaceId }
+
+// instance is the ID of the EC2 instance b is attached to, "" for none.
+func (b interfaceBody) instance() string {
+	if b.Attachment == nil {
+		return ""
+	}
+	return b.Attachment.InstanceId
+}
+
+func (b interfaceBody) securityGroups() []string {
+	ids := []string{}
+	for _, g := range b.Groups {
+		ids = append(ids, g.GroupId)
+	}
+	return sortedUnique(ids)
+}
+
+type instanceBody struct {
+	InstanceId        string
+	SubnetId          string
+	PrivateIpAddress  *address
+	PublicIpAddress   *address
+	SecurityGroups    []struct{ GroupId string }
+	NetworkInterfaces []struct{ NetworkInterfaceId string }
+	Tags              []tag
+}
+
+func (b instanceBody) id() string { return b.InstanceId }
+
+func (b instanceBody) securityGroups() []string {
+	ids := []string{}
+	for _, g := range b.SecurityGroups {
+		ids = append(ids, g.GroupId)
+	}
+	return sortedUnique(ids)
+}
+
+// interfaceIDs lists the interfaces the instance's own body names.
+func (b instanceBody) interfaceIDs() []string {
+	var ids []string
+	for _, n := range b.NetworkInterfaces {
+		if n.NetworkInterfaceId != "" {
+			ids = append(ids, n.NetworkInterfaceId)
+		}
+	}
+	return sortedUnique(ids)
+}
+
+type nodegroupBody struct {
+	NodegroupName string
+	Subnets       []string
+	Labels        map[string]string
+	Taints        []struct{ Key, Value, Effect string }
+	Resources     *struct {
+		AutoScalingGroups []struct{ Name string }
+	}
+}
+
+func (b nodegroupBody) id() string { return b.NodegroupName }
+
+type addonBody struct {
+	AddonName    string
+	AddonVersion string
+	// Raw, so that a setting of the wrong form loses only itself.
+	ConfigurationValues json.RawMessage
+}
+
+func (b addonBody) id() string { return b.AddonName }
+
+type fargateBody struct {
+	FargateProfileName string
+	Selectors          []struct {
+		Namespace string
+		Labels    map[string]string
+	}
+}
+
+func (b fargateBody) id() string { return b.FargateProfileName }

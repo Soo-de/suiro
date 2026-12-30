@@ -53,6 +53,14 @@ func (adapter) Translate(ctx context.Context, s model.Snapshot) (model.Fragment,
 	t.securityGroups()
 	t.networkACLs()
 	t.routeTables() // after topology: needs the subnets and the gone NAT gateways
+	// Invalid objects are removed before anything looks them up.
+	t.checkNodegroups()
+	t.checkInterfaces()
+	n := findNodes(t.in)
+	for _, o := range n.unconfirmed {
+		t.flag(o, model.ReasonNodeUnconfirmed, "", "only tags anyone can set say this instance is a node")
+	}
+	t.profile(t.nodeGroups(n))
 	t.sort()
 	return t.fragment, nil
 }
@@ -80,6 +88,16 @@ func (t *translation) decode(o model.Object) {
 		load(t, o, &t.in.routeTables)
 	case model.KindNATGateway:
 		load(t, o, &t.in.natGateways)
+	case model.KindNetworkInterface:
+		load(t, o, &t.in.interfaces)
+	case model.KindInstance:
+		load(t, o, &t.in.instances)
+	case model.KindNodegroup:
+		load(t, o, &t.in.nodegroups)
+	case model.KindEKSAddon:
+		load(t, o, &t.in.addons)
+	case model.KindFargateProfile:
+		load(t, o, &t.in.fargateProfiles)
 	case model.KindEKSCluster:
 		load(t, o, &t.in.clusters)
 	default:
@@ -109,6 +127,17 @@ func (t *translation) problem(o model.Object, reason model.ReasonCode, subject, 
 // invalid flags o as unusable. The caller adds nothing else for o.
 func (t *translation) invalid(o model.Object, locator string) {
 	t.flag(o, model.ReasonObjectInvalid, locator, "the body does not describe an object of this kind")
+}
+
+// checkInterfaces drops the interfaces that lack a subnet.
+func (t *translation) checkInterfaces() {
+	t.in.interfaces = slices.DeleteFunc(t.in.interfaces, func(i item[interfaceBody]) bool {
+		if i.body.SubnetId != "" {
+			return false
+		}
+		t.invalid(i.object, "")
+		return true
+	})
 }
 
 // sortedUnique returns the values of in, sorted, without repeats and never nil.
