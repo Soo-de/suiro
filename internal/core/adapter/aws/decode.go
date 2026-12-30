@@ -8,7 +8,9 @@ import (
 	"github.com/Soo-de/suiro/internal/model"
 )
 
-// The body types read the AWS SDK's PascalCase field names.
+// The body types read the AWS SDK's PascalCase field names. Some address fields
+// are never read: they are declared so that an unparsable value makes the
+// object invalid.
 
 // cidr is an IPv4 prefix; anything else, "" included, fails to decode.
 type cidr struct{ netip.Prefix }
@@ -67,6 +69,7 @@ type objects struct {
 	nodegroups      []item[nodegroupBody]
 	addons          []item[addonBody]
 	fargateProfiles []item[fargateBody]
+	databases       []item[databaseBody]
 }
 
 // load adds o to list, or flags it when its body does not decode or lacks its
@@ -273,3 +276,30 @@ type fargateBody struct {
 }
 
 func (b fargateBody) id() string { return b.FargateProfileName }
+
+type databaseBody struct {
+	DBInstanceIdentifier      string
+	AvailabilityZone          string
+	SecondaryAvailabilityZone string
+	MultiAZ                   bool
+	VpcSecurityGroups         []struct{ VpcSecurityGroupId string }
+	DBSubnetGroup             *struct {
+		Subnets []struct{ SubnetIdentifier string }
+	}
+	TagList []tag
+}
+
+func (b databaseBody) id() string { return b.DBInstanceIdentifier }
+
+// members lists the subnets of the database's subnet group.
+func (b databaseBody) members() []string {
+	var ids []string
+	if b.DBSubnetGroup != nil {
+		for _, s := range b.DBSubnetGroup.Subnets {
+			if s.SubnetIdentifier != "" {
+				ids = append(ids, s.SubnetIdentifier)
+			}
+		}
+	}
+	return sortedUnique(ids)
+}

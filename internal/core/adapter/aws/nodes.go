@@ -59,7 +59,10 @@ func findNodes(in objects) nodes {
 		read[g.body.NodegroupName] = true
 		if g.body.Resources != nil {
 			for _, a := range g.body.Resources.AutoScalingGroups {
-				scaled[a.Name] = g.body.NodegroupName
+				// An instance without the group tag looks up "", which must miss.
+				if a.Name != "" {
+					scaled[a.Name] = g.body.NodegroupName
+				}
 			}
 		}
 	}
