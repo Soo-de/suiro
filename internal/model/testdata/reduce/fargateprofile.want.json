@@ -1,0 +1,5 @@
+{
+  "FargateProfileName": "batch",
+  "ClusterName": "prod",
+  "Selectors": [{"Namespace": "jobs-*", "Labels": {"tier": "batch"}}, {"Namespace": "default"}]
+}

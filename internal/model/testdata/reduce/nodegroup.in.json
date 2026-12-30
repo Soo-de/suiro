@@ -8,7 +8,7 @@
   "Taints": [{"Key": "dedicated", "Value": "db", "Effect": "NO_SCHEDULE"}],
   "Resources": {
     "RemoteAccessSecurityGroup": "sg-0abc",
-    "AutoScalingGroups": [{"Name": "SENTINEL-asg"}]
+    "AutoScalingGroups": [{"Name": "eks-workers-abc"}]
   },
   "RemoteAccess": {"Ec2SshKey": "SENTINEL-key"},
   "Tags": {"team": "SENTINEL-tag"}

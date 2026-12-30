@@ -120,7 +120,8 @@ type Endpoint struct {
 	Services []EndpointService `json:"services,omitempty"`
 	// Classes are the places the endpoint can be, in class order (see the
 	// package comment): for a workload one per (node group, subnet, address
-	// part) its constraints allow, for an AWS resource one per interface,
+	// part) its constraints allow, for an AWS resource one per interface or
+	// possible subnet,
 	// for the internet and the external private and link-local networks
 	// one per address part. In an environment without an AWS layer a
 	// workload has the single class ClassCluster, whose Addresses are

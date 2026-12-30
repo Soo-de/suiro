@@ -19,7 +19,8 @@ var (
 	routeTargetKinds = set(RouteLocal, RouteInternetGateway, RouteNATGateway, RouteTransitGateway,
 		RoutePeering, RouteInterface, RouteInstance, RouteGatewayEndpoint, RouteOther)
 	interfaceKinds = set(InterfaceNode, InterfaceDatabase, InterfaceLoadBalancer, InterfaceNATGateway,
-		InterfaceVPCEndpoint, InterfaceInstance, InterfaceOther)
+		InterfaceVPCEndpoint, InterfaceInstance, InterfaceOther, InterfaceUnknown)
+	podUses          = set("", PodUseIncluded, PodUseExcluded, PodUseOtherCluster)
 	resourceKinds    = set(ResourceDatabase, ResourceLoadBalancer, ResourceInstance, ResourceOther)
 	toggles          = set(ToggleUnknown, ToggleOn, ToggleOff)
 	profileSources   = set(ProfileFromAWS, ProfileFromAdmin)
@@ -66,6 +67,9 @@ func checkFragment(f Fragment) error {
 		return err
 	}
 	err := each("resources", f.Resources, func(r Resource) error {
+		if count(len(r.Interfaces) > 0, len(r.Subnets) > 0) != 1 {
+			return errors.New("exactly one of interfaces and subnets must be set")
+		}
 		return checkEnum("kind", r.Kind, resourceKinds)
 	})
 	if err != nil {
@@ -78,6 +82,12 @@ func checkFragment(f Fragment) error {
 	}
 	err = each("network.interfaces", f.Network.Interfaces, func(n Interface) error {
 		return checkEnum("kind", n.Kind, interfaceKinds)
+	})
+	if err != nil {
+		return err
+	}
+	err = each("network.subnets", f.Network.Subnets, func(s Subnet) error {
+		return checkEnum("podUse", s.PodUse, podUses)
 	})
 	if err != nil {
 		return err
@@ -198,6 +208,7 @@ func checkProfile(p ClusterProfile) error {
 		checkEnum("podSecurityGroups", p.PodSecurityGroups, toggles),
 		checkEnum("externalSNAT", p.ExternalSNAT, toggles),
 		checkEnum("customNetworking", p.CustomNetworking, toggles),
+		checkEnum("subnetDiscovery", p.SubnetDiscovery, toggles),
 		checkEnum("ipBlockAppliesToPods", p.IPBlockAppliesToPods, toggles),
 	)
 	if err != nil {

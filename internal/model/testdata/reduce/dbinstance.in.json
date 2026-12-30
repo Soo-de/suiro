@@ -3,6 +3,9 @@
   "DBInstanceArn": "arn:aws:rds:eu-central-1:123456789012:db:orders-db",
   "MasterUsername": "SENTINEL-user",
   "Endpoint": {"Address": "SENTINEL-address", "Port": 5432, "HostedZoneId": "SENTINEL-zone"},
+  "AvailabilityZone": "eu-central-1a",
+  "SecondaryAvailabilityZone": "eu-central-1b",
+  "MultiAZ": true,
   "PubliclyAccessible": false,
   "VpcSecurityGroups": [{"VpcSecurityGroupId": "sg-0abc", "Status": "active"}],
   "DBSubnetGroup": {

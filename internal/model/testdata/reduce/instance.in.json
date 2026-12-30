@@ -13,6 +13,13 @@
     {"Key": "eks:nodegroup-name", "Value": "workers"},
     {"Key": "eks:cluster-name", "Value": "prod"},
     {"Key": "team", "Value": "payments"},
-    {"Key": "secret", "Value": "SENTINEL-secret-tag"}
+    {"Key": "secret", "Value": "SENTINEL-secret-tag"},
+    {"Key": "a/kubernetes.io/cluster/prod", "Value": "SENTINEL-contains"},
+    {"Key": "aws:eks:cluster-name", "Value": "prod"},
+    {"Key": "eks:eks-cluster-name", "Value": "prod"},
+    {"Key": "eks:kubernetes-node-pool-name", "Value": "general-purpose"},
+    {"Key": "karpenter.sh/nodepool", "Value": "default"},
+    {"Key": "aws:autoscaling:groupName", "Value": "eks-workers-abc"},
+    {"Key": "kubernetes.io/cluster/prod", "Value": "owned"}
   ]
 }

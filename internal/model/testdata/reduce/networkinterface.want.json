@@ -7,9 +7,10 @@
   "Description": "RDSNetworkInterface",
   "Groups": [{"GroupId": "sg-0abc"}],
   "PrivateIpAddresses": [
-    {"PrivateIpAddress": "10.0.1.10", "Association": {"PublicIp": "198.51.100.7"}},
-    {"PrivateIpAddress": "10.0.1.11"}
+    {"Primary": true, "PrivateIpAddress": "10.0.1.10", "Association": {"PublicIp": "198.51.100.7"}},
+    {"Primary": false, "PrivateIpAddress": "10.0.1.11"}
   ],
   "Ipv4Prefixes": [{"Ipv4Prefix": "10.0.1.16/28"}],
-  "Attachment": {"InstanceId": "i-0abc"}
+  "Attachment": {"InstanceId": "i-0abc"},
+  "TagSet": [{"Key": "cluster.k8s.amazonaws.com/name", "Value": "prod"}]
 }

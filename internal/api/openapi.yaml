@@ -1265,6 +1265,10 @@ components:
       properties:
         cni:
           type: string
+        cniVersion:
+          type: string
+        subnetDiscovery:
+          $ref: "#/components/schemas/Toggle"
         networkPolicyEnforcement:
           $ref: "#/components/schemas/Toggle"
         networkPolicyMode:
@@ -1285,6 +1289,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NodeGroup"
+        fargateProfiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/FargateProfile"
         podCIDRs:
           type: array
           items:
@@ -1329,6 +1337,9 @@ components:
           type: array
           items:
             type: string
+        complete:
+          type: boolean
+          description: "absent: not known to be complete"
         securityGroups:
           type: array
           items:
@@ -1341,6 +1352,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Taint"
+    FargateProfile:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        selectors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FargateSelector"
+    FargateSelector:
+      type: object
+      required: [namespace]
+      properties:
+        namespace:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
     Taint:
       type: object
       required: [key, effect]

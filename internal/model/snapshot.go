@@ -177,7 +177,8 @@ type Origin struct {
 // Problem is a reasoned warning or Unknown cause. Nothing unusual is dropped
 // silently: every skipped object, failed render, unresolved reference or
 // ignored snapshot ends as a Problem whose Reason says what happened and
-// what it does to verdicts (see ReasonLevels).
+// what it does to verdicts (see ReasonLevels), or is one core.Adapter lists as
+// affecting nothing.
 type Problem struct {
 	Reason ReasonCode `json:"reason"`
 	// Subject is what the problem is about, named as ReasonCode says for
