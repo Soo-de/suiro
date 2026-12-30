@@ -1,0 +1,1108 @@
+{
+  "Addon": {
+    "AddonName": "vpc-cni",
+    "AddonVersion": "v1.23.3-eksbuild.2",
+    "ConfigurationValues": "{\"enableNetworkPolicy\":\"true\",\"env\":{}}"
+  },
+  "Cluster": {
+    "KubernetesNetworkConfig": {
+      "IpFamily": "ipv4",
+      "ServiceIpv4Cidr": "172.20.0.0/16"
+    },
+    "Name": "suiro-lab",
+    "ResourcesVpcConfig": {
+      "ClusterSecurityGroupId": "sg-0e2340403351c7463",
+      "SecurityGroupIds": [
+        "sg-0c75c1794f4c779fe"
+      ],
+      "SubnetIds": [
+        "subnet-0a70546666cce1071",
+        "subnet-0d65d424572dad324"
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    "Version": "1.37"
+  },
+  "DBInstances": [
+    {
+      "AvailabilityZone": "eu-central-1b",
+      "DBInstanceIdentifier": "suiro-lab-database",
+      "DBSubnetGroup": {
+        "Subnets": [
+          {
+            "SubnetIdentifier": "subnet-02062b8fa28974742"
+          },
+          {
+            "SubnetIdentifier": "subnet-0ccaafdecb1af265d"
+          }
+        ],
+        "VpcId": "vpc-06a6e90b9f2823e5e"
+      },
+      "Endpoint": {
+        "Port": 5432
+      },
+      "MultiAZ": false,
+      "PubliclyAccessible": false,
+      "VpcSecurityGroups": [
+        {
+          "VpcSecurityGroupId": "sg-0acfc17cb40a49370"
+        }
+      ]
+    }
+  ],
+  "Instances": [
+    {
+      "InstanceId": "i-031778bc68c04d21c",
+      "NetworkInterfaces": [
+        {
+          "NetworkInterfaceId": "eni-0454fb43045d967ed"
+        },
+        {
+          "NetworkInterfaceId": "eni-069e8ed9c0f8cc16e"
+        },
+        {
+          "NetworkInterfaceId": "eni-0e5831a5f8971d7c3"
+        }
+      ],
+      "PrivateIpAddress": "10.42.2.227",
+      "PublicIpAddress": "203.0.113.0",
+      "SecurityGroups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "SubnetId": "subnet-0a70546666cce1071",
+      "Tags": [
+        {
+          "Key": "aws:autoscaling:groupName",
+          "Value": "eks-suiro-lab-app-e8d16111-fef1-ecf0-98ab-b4dc0c0d99fe"
+        },
+        {
+          "Key": "aws:eks:cluster-name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "eks:cluster-name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "eks:nodegroup-name",
+          "Value": "suiro-lab-app"
+        },
+        {
+          "Key": "kubernetes.io/cluster/suiro-lab",
+          "Value": "owned"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "InstanceId": "i-094b8340d47f1a043",
+      "NetworkInterfaces": [
+        {
+          "NetworkInterfaceId": "eni-09fcc20447aa67462"
+        },
+        {
+          "NetworkInterfaceId": "eni-0c8e04973d1cb5d3a"
+        },
+        {
+          "NetworkInterfaceId": "eni-0cd277697857809a1"
+        }
+      ],
+      "PrivateIpAddress": "10.42.1.74",
+      "PublicIpAddress": "203.0.113.2",
+      "SecurityGroups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "SubnetId": "subnet-0d65d424572dad324",
+      "Tags": [
+        {
+          "Key": "aws:autoscaling:groupName",
+          "Value": "eks-suiro-lab-app-e8d16111-fef1-ecf0-98ab-b4dc0c0d99fe"
+        },
+        {
+          "Key": "aws:eks:cluster-name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "eks:cluster-name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "eks:nodegroup-name",
+          "Value": "suiro-lab-app"
+        },
+        {
+          "Key": "kubernetes.io/cluster/suiro-lab",
+          "Value": "owned"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "InstanceId": "i-04c7a06715a05e039",
+      "NetworkInterfaces": [
+        {
+          "NetworkInterfaceId": "eni-0a5df25e416b78531"
+        },
+        {
+          "NetworkInterfaceId": "eni-0e9b10d8bf18238e1"
+        }
+      ],
+      "PrivateIpAddress": "10.42.1.202",
+      "PublicIpAddress": "203.0.113.1",
+      "SecurityGroups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-04b25cef443760fc0"
+        }
+      ],
+      "SubnetId": "subnet-0d65d424572dad324",
+      "Tags": [
+        {
+          "Key": "aws:autoscaling:groupName",
+          "Value": "eks-suiro-lab-data-fad16111-fe9a-ddb9-5755-f3bda7a2243a"
+        },
+        {
+          "Key": "aws:eks:cluster-name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "eks:cluster-name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "eks:nodegroup-name",
+          "Value": "suiro-lab-data"
+        },
+        {
+          "Key": "kubernetes.io/cluster/suiro-lab",
+          "Value": "owned"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    }
+  ],
+  "NatGateways": [],
+  "NetworkAcls": [
+    {
+      "Associations": [
+        {
+          "SubnetId": "subnet-0a70546666cce1071"
+        }
+      ],
+      "Entries": [
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "PortRange": {
+            "From": 7070,
+            "To": 7070
+          },
+          "Protocol": "6",
+          "RuleAction": "deny",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 200
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        }
+      ],
+      "IsDefault": false,
+      "NetworkAclId": "acl-0397e0d528298dfa4",
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Associations": [
+        {
+          "SubnetId": "subnet-0a2e24fa6d0fe74a6"
+        },
+        {
+          "SubnetId": "subnet-0ccaafdecb1af265d"
+        },
+        {
+          "SubnetId": "subnet-0d65d424572dad324"
+        }
+      ],
+      "Entries": [
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        }
+      ],
+      "IsDefault": true,
+      "NetworkAclId": "acl-01c680fa4677468ed",
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Associations": [
+        {
+          "SubnetId": "subnet-02062b8fa28974742"
+        }
+      ],
+      "Entries": [
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": false,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "0.0.0.0/0",
+          "Egress": true,
+          "Protocol": "-1",
+          "RuleAction": "deny",
+          "RuleNumber": 32767
+        },
+        {
+          "CidrBlock": "10.42.0.0/16",
+          "Egress": false,
+          "PortRange": {
+            "From": 5432,
+            "To": 5432
+          },
+          "Protocol": "6",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        },
+        {
+          "CidrBlock": "10.42.1.0/24",
+          "Egress": true,
+          "PortRange": {
+            "From": 1024,
+            "To": 65535
+          },
+          "Protocol": "6",
+          "RuleAction": "allow",
+          "RuleNumber": 100
+        }
+      ],
+      "IsDefault": false,
+      "NetworkAclId": "acl-0953654af76b681db",
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    }
+  ],
+  "NetworkInterfaces": [
+    {
+      "Attachment": {
+        "InstanceId": "i-031778bc68c04d21c"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-069e8ed9c0f8cc16e",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.2.203"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0a70546666cce1071",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-031778bc68c04d21c"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {
+        "InstanceId": "i-031778bc68c04d21c"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-0454fb43045d967ed",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.2.107"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0a70546666cce1071",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-031778bc68c04d21c"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {
+        "InstanceId": "i-031778bc68c04d21c"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-0e5831a5f8971d7c3",
+      "PrivateIpAddresses": [
+        {
+          "Association": {
+            "PublicIp": "203.0.113.0"
+          },
+          "Primary": true,
+          "PrivateIpAddress": "10.42.2.227"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0a70546666cce1071",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-031778bc68c04d21c"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {},
+      "Description": "RDSNetworkInterface",
+      "Groups": [
+        {
+          "GroupId": "sg-0acfc17cb40a49370"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-063e6a6c8635f501b",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.12.195"
+        }
+      ],
+      "RequesterManaged": true,
+      "SubnetId": "subnet-02062b8fa28974742",
+      "TagSet": [],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {},
+      "Description": "Amazon EKS suiro-lab",
+      "Groups": [
+        {
+          "GroupId": "sg-0c75c1794f4c779fe"
+        },
+        {
+          "GroupId": "sg-0e2340403351c7463"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-03599978bf114af0e",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.2.11"
+        }
+      ],
+      "RequesterManaged": true,
+      "SubnetId": "subnet-0a70546666cce1071",
+      "TagSet": [],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {
+        "InstanceId": "i-094b8340d47f1a043"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-09fcc20447aa67462",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.3.171"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0a2e24fa6d0fe74a6",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-094b8340d47f1a043"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {},
+      "Description": "Amazon EKS suiro-lab",
+      "Groups": [
+        {
+          "GroupId": "sg-0c75c1794f4c779fe"
+        },
+        {
+          "GroupId": "sg-0e2340403351c7463"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-0dce0af3befe0138d",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.1.166"
+        }
+      ],
+      "RequesterManaged": true,
+      "SubnetId": "subnet-0d65d424572dad324",
+      "TagSet": [],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {
+        "InstanceId": "i-04c7a06715a05e039"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-04b25cef443760fc0"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-0e9b10d8bf18238e1",
+      "PrivateIpAddresses": [
+        {
+          "Association": {
+            "PublicIp": "203.0.113.1"
+          },
+          "Primary": true,
+          "PrivateIpAddress": "10.42.1.202"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0d65d424572dad324",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-04c7a06715a05e039"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {
+        "InstanceId": "i-094b8340d47f1a043"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-0cd277697857809a1",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.3.25"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0a2e24fa6d0fe74a6",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-094b8340d47f1a043"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {
+        "InstanceId": "i-094b8340d47f1a043"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-067edcf8dcf46a7f6"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-0c8e04973d1cb5d3a",
+      "PrivateIpAddresses": [
+        {
+          "Association": {
+            "PublicIp": "203.0.113.2"
+          },
+          "Primary": true,
+          "PrivateIpAddress": "10.42.1.74"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0d65d424572dad324",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-094b8340d47f1a043"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Attachment": {
+        "InstanceId": "i-04c7a06715a05e039"
+      },
+      "Groups": [
+        {
+          "GroupId": "sg-02efac7f043527daf"
+        },
+        {
+          "GroupId": "sg-04b25cef443760fc0"
+        }
+      ],
+      "InterfaceType": "interface",
+      "NetworkInterfaceId": "eni-0a5df25e416b78531",
+      "PrivateIpAddresses": [
+        {
+          "Primary": true,
+          "PrivateIpAddress": "10.42.3.235"
+        }
+      ],
+      "RequesterManaged": false,
+      "SubnetId": "subnet-0a2e24fa6d0fe74a6",
+      "TagSet": [
+        {
+          "Key": "cluster.k8s.amazonaws.com/name",
+          "Value": "suiro-lab"
+        },
+        {
+          "Key": "node.k8s.amazonaws.com/instance_id",
+          "Value": "i-04c7a06715a05e039"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    }
+  ],
+  "Nodegroups": [
+    {
+      "ClusterName": "suiro-lab",
+      "Labels": {
+        "group": "app"
+      },
+      "NodegroupName": "suiro-lab-app",
+      "Resources": {
+        "AutoScalingGroups": [
+          {
+            "Name": "eks-suiro-lab-app-e8d16111-fef1-ecf0-98ab-b4dc0c0d99fe"
+          }
+        ]
+      },
+      "Subnets": [
+        "subnet-0a70546666cce1071",
+        "subnet-0d65d424572dad324"
+      ]
+    },
+    {
+      "ClusterName": "suiro-lab",
+      "Labels": {
+        "group": "data"
+      },
+      "NodegroupName": "suiro-lab-data",
+      "Resources": {
+        "AutoScalingGroups": [
+          {
+            "Name": "eks-suiro-lab-data-fad16111-fe9a-ddb9-5755-f3bda7a2243a"
+          }
+        ]
+      },
+      "Subnets": [
+        "subnet-0d65d424572dad324"
+      ]
+    }
+  ],
+  "RouteTables": [
+    {
+      "Associations": [
+        {
+          "Main": false,
+          "SubnetId": "subnet-0a2e24fa6d0fe74a6"
+        },
+        {
+          "Main": false,
+          "SubnetId": "subnet-0a70546666cce1071"
+        },
+        {
+          "Main": false,
+          "SubnetId": "subnet-0d65d424572dad324"
+        }
+      ],
+      "RouteTableId": "rtb-00f7953d4fad32394",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "0.0.0.0/0",
+          "GatewayId": "igw-035ac8d1478ccb3ef",
+          "Origin": "CreateRoute",
+          "State": "active"
+        },
+        {
+          "DestinationCidrBlock": "10.42.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Associations": [
+        {
+          "Main": true
+        }
+      ],
+      "RouteTableId": "rtb-032c03cf195f13852",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "10.42.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "Associations": [
+        {
+          "Main": false,
+          "SubnetId": "subnet-02062b8fa28974742"
+        },
+        {
+          "Main": false,
+          "SubnetId": "subnet-0ccaafdecb1af265d"
+        }
+      ],
+      "RouteTableId": "rtb-02823cf1a81d9a805",
+      "Routes": [
+        {
+          "DestinationCidrBlock": "10.42.0.0/16",
+          "GatewayId": "local",
+          "Origin": "CreateRouteTable",
+          "State": "active"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    }
+  ],
+  "SecurityGroups": [
+    {
+      "GroupId": "sg-04b25cef443760fc0",
+      "GroupName": "suiro-lab-data",
+      "IpPermissions": [
+        {
+          "FromPort": 8080,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 8080,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-067edcf8dcf46a7f6"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "GroupId": "sg-0e2340403351c7463",
+      "GroupName": "eks-cluster-sg-suiro-lab-1882166524",
+      "IpPermissions": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-0e2340403351c7463"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-0e2340403351c7463"
+            }
+          ]
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "GroupId": "sg-0c75c1794f4c779fe",
+      "GroupName": "suiro-lab-control-plane",
+      "IpPermissions": [
+        {
+          "FromPort": 443,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 443,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-02efac7f043527daf"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "GroupId": "sg-02efac7f043527daf",
+      "GroupName": "suiro-lab-base",
+      "IpPermissions": [
+        {
+          "FromPort": 10250,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 10250,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-0c75c1794f4c779fe"
+            }
+          ]
+        },
+        {
+          "FromPort": 53,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 53,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-02efac7f043527daf"
+            }
+          ]
+        },
+        {
+          "FromPort": 53,
+          "IpProtocol": "udp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 53,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-02efac7f043527daf"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "GroupId": "sg-05458fff9129b677e",
+      "GroupName": "default",
+      "IpPermissions": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-05458fff9129b677e"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "GroupId": "sg-067edcf8dcf46a7f6",
+      "GroupName": "suiro-lab-app",
+      "IpPermissions": [
+        {
+          "FromPort": 0,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 65535,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-067edcf8dcf46a7f6"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "GroupId": "sg-0acfc17cb40a49370",
+      "GroupName": "suiro-lab-database",
+      "IpPermissions": [
+        {
+          "FromPort": 5432,
+          "IpProtocol": "tcp",
+          "IpRanges": [],
+          "PrefixListIds": [],
+          "ToPort": 5432,
+          "UserIdGroupPairs": [
+            {
+              "GroupId": "sg-067edcf8dcf46a7f6"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "PrefixListIds": [],
+          "UserIdGroupPairs": []
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    }
+  ],
+  "Subnets": [
+    {
+      "AvailabilityZone": "eu-central-1a",
+      "CidrBlock": "10.42.1.0/24",
+      "MapPublicIpOnLaunch": true,
+      "SubnetId": "subnet-0d65d424572dad324",
+      "Tags": [],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "AvailabilityZone": "eu-central-1b",
+      "CidrBlock": "10.42.2.0/24",
+      "MapPublicIpOnLaunch": true,
+      "SubnetId": "subnet-0a70546666cce1071",
+      "Tags": [],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "AvailabilityZone": "eu-central-1a",
+      "CidrBlock": "10.42.11.0/24",
+      "MapPublicIpOnLaunch": false,
+      "SubnetId": "subnet-0ccaafdecb1af265d",
+      "Tags": [],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "AvailabilityZone": "eu-central-1b",
+      "CidrBlock": "10.42.12.0/24",
+      "MapPublicIpOnLaunch": false,
+      "SubnetId": "subnet-02062b8fa28974742",
+      "Tags": [],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    },
+    {
+      "AvailabilityZone": "eu-central-1a",
+      "CidrBlock": "10.42.3.0/24",
+      "MapPublicIpOnLaunch": false,
+      "SubnetId": "subnet-0a2e24fa6d0fe74a6",
+      "Tags": [
+        {
+          "Key": "kubernetes.io/role/cni",
+          "Value": "1"
+        }
+      ],
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    }
+  ],
+  "Vpcs": [
+    {
+      "CidrBlock": "10.42.0.0/16",
+      "CidrBlockAssociationSet": [
+        {
+          "CidrBlock": "10.42.0.0/16"
+        }
+      ],
+      "IsDefault": false,
+      "VpcId": "vpc-06a6e90b9f2823e5e"
+    }
+  ]
+}
