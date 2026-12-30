@@ -50,6 +50,8 @@ func (adapter) Translate(ctx context.Context, s model.Snapshot) (model.Fragment,
 		t.decode(o)
 	}
 	t.topology()
+	t.securityGroups()
+	t.networkACLs()
 	t.sort()
 	return t.fragment, nil
 }
@@ -69,6 +71,10 @@ func (t *translation) decode(o model.Object) {
 		load(t, o, &t.in.vpcs)
 	case model.KindSubnet:
 		load(t, o, &t.in.subnets)
+	case model.KindSecurityGroup:
+		load(t, o, &t.in.securityGroups)
+	case model.KindNetworkACL:
+		load(t, o, &t.in.acls)
 	case model.KindNATGateway:
 		load(t, o, &t.in.natGateways)
 	case model.KindEKSCluster:
