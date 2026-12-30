@@ -59,6 +59,7 @@ type objects struct {
 	natGateways    []item[natGatewayBody]
 	securityGroups []item[securityGroupBody]
 	acls           []item[aclBody]
+	routeTables    []item[routeTableBody]
 	clusters       []item[clusterBody]
 }
 
@@ -141,4 +142,32 @@ type aclEntry struct {
 	RuleAction string
 	CidrBlock  *cidr
 	PortRange  *struct{ From, To *int }
+}
+
+type routeTableBody struct {
+	RouteTableId string
+	VpcId        string
+	Associations []struct {
+		Main      bool
+		SubnetId  string
+		GatewayId string
+	}
+	Routes []route
+}
+
+func (b routeTableBody) id() string { return b.RouteTableId }
+
+type route struct {
+	DestinationCidrBlock    *cidr
+	DestinationPrefixListId string
+	GatewayId               string
+	NatGatewayId            string
+	TransitGatewayId        string
+	VpcPeeringConnectionId  string
+	NetworkInterfaceId      string
+	InstanceId              string
+	LocalGatewayId          string
+	CarrierGatewayId        string
+	State                   string
+	Origin                  string
 }
