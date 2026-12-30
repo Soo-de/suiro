@@ -54,10 +54,12 @@ type item[T any] struct {
 
 // objects holds the decoded bodies, each list in ObjectKey order.
 type objects struct {
-	vpcs        []item[vpcBody]
-	subnets     []item[subnetBody]
-	natGateways []item[natGatewayBody]
-	clusters    []item[clusterBody]
+	vpcs           []item[vpcBody]
+	subnets        []item[subnetBody]
+	natGateways    []item[natGatewayBody]
+	securityGroups []item[securityGroupBody]
+	acls           []item[aclBody]
+	clusters       []item[clusterBody]
 }
 
 // load adds o to list, or flags it when its body does not decode or lacks its
@@ -107,3 +109,36 @@ type clusterBody struct {
 }
 
 func (b clusterBody) id() string { return b.Name }
+
+type securityGroupBody struct {
+	GroupId             string
+	IpPermissions       []permission
+	IpPermissionsEgress []permission
+}
+
+func (b securityGroupBody) id() string { return b.GroupId }
+
+type permission struct {
+	IpProtocol       string
+	FromPort, ToPort *int
+	IpRanges         []struct{ CidrIp *cidr }
+	UserIdGroupPairs []struct{ GroupId string }
+	PrefixListIds    []struct{ PrefixListId string }
+}
+
+type aclBody struct {
+	NetworkAclId string
+	Associations []struct{ SubnetId string }
+	Entries      []aclEntry
+}
+
+func (b aclBody) id() string { return b.NetworkAclId }
+
+type aclEntry struct {
+	RuleNumber *int
+	Egress     bool
+	Protocol   string
+	RuleAction string
+	CidrBlock  *cidr
+	PortRange  *struct{ From, To *int }
+}
