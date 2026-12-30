@@ -147,6 +147,9 @@ func TestNodeSigns(t *testing.T) {
 		{"any value", []string{"kubernetes.io/cluster/lab", ""}, nil, "nodes/self-managed", true},
 		{"interface tag", nil, []string{testENICluster, testCluster}, "nodes/self-managed", false},
 		{"autoscaling group", []string{testASGTag, testAppASG}, nil, "app", false},
+		{"weak sign, confirmed by the cluster tag", []string{"eks:cluster-name", testCluster, testConfirmed, testCluster}, nil, "nodes/self-managed", false},
+		{"weak sign, confirmed by the interface", []string{"eks:cluster-name", testCluster}, []string{testENICluster, testCluster}, "nodes/self-managed", false},
+		{"weak sign, confirmed by the group", []string{"kubernetes.io/cluster/lab", "owned", testASGTag, testAppASG}, nil, "app", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -397,6 +400,80 @@ func TestMixedSecurityGroupsOfManagedGroup(t *testing.T) {
 	f := testRun(t, append(objects, testClusterObj(nil), testAppGroup(nil))...)
 	testWantProblems(t, f, testProblem{model.ReasonNodeSecurityGroupsMixed, "app", ""})
 	testEqual(t, "security groups", testGroup(t, f, "app").SecurityGroups, []string{"sg-a"})
+}
+
+// Criterion 28: Auto Mode shows its group although only others have nodes.
+func TestAutoModeGroupBesideOtherNodes(t *testing.T) {
+	objects := testMember("i-1", "subnet-a", []string{"sg-a"}, testConfirmed, testCluster)
+	f := testRun(t, append(objects, testClusterObj(testMap{"ComputeConfig": testMap{"Enabled": true}}))...)
+	testWantProblems(t, f)
+	testEqual(t, "node groups", testNodeGroups(f), []model.NodeGroup{
+		{Name: "nodes/auto-mode", Subnets: []string{}, SecurityGroups: []string{}},
+		{Name: "nodes/self-managed", Subnets: []string{"subnet-a"}, SecurityGroups: []string{"sg-a"}},
+	})
+}
+
+// Criteria 23 and 43: only an instance with an interface can be a node.
+func TestInstanceWithoutInterfaceIsNoNode(t *testing.T) {
+	bare := func(id string, tags ...string) model.Object {
+		return testInstance(id, "subnet-z", []string{"sg-z"}, nil, tags...)
+	}
+	objects := testMember("i-1", "subnet-a", []string{"sg-a"}, testConfirmed, testCluster, testASGTag, testAppASG)
+	f := testRun(t, append(objects,
+		testClusterObj(nil), testAppGroup(nil),
+		bare("i-confirmed", testConfirmed, testCluster),
+		bare("i-weak", "eks:cluster-name", testCluster),
+		bare("i-asg", testASGTag, testAppASG),
+		bare("i-pool", testConfirmed, testCluster, testKarpenter, "pool"),
+	)...)
+	testWantProblems(t, f)
+	testEqual(t, "node groups", testNodeGroups(f), []model.NodeGroup{
+		{Name: "app", Subnets: []string{"subnet-a"}, SecurityGroups: []string{"sg-a"}, Complete: true},
+	})
+	testEqual(t, "resources", len(f.Resources), 0)
+}
+
+// Criterion 23: the cluster tag counts on an attached interface of any type.
+func TestNodeSignOnEFAAndTrunkInterface(t *testing.T) {
+	for _, ifType := range []string{"efa", "trunk"} {
+		t.Run(ifType, func(t *testing.T) {
+			body := testENIBody("subnet-a", "i-1", []string{"sg-a"}, testENICluster, testCluster)
+			body["InterfaceType"] = ifType
+			f := testRun(t,
+				testClusterObj(nil),
+				testInstance("i-1", "subnet-a", []string{"sg-a"}, []string{"eni-i-1", "eni-x"}),
+				testENI("eni-i-1", "subnet-a", "i-1", []string{"sg-a"}),
+				testObj(model.KindNetworkInterface, "eni-x", body),
+			)
+			var want []testProblem
+			if ifType == "trunk" {
+				want = append(want, testProblemOf(model.ReasonPodSecurityGroups, model.KindNetworkInterface, "eni-x", ""))
+			}
+			testWantProblems(t, f, want...)
+			testWantNode(t, f, "i-1", "nodes/self-managed")
+			testEqual(t, "resources", len(f.Resources), 0)
+		})
+	}
+}
+
+// Criterion 43: an autoscaling group without a name matches no instance.
+func TestUnnamedAutoScalingGroup(t *testing.T) {
+	for name, group := range map[string]testMap{"no name": {}, "empty name": {"Name": ""}} {
+		t.Run(name, func(t *testing.T) {
+			nodegroup := testAsIs(model.KindNodegroup, "app", testMap{
+				"ClusterName": testCluster, "Subnets": []string{"subnet-a"},
+				"Resources": testMap{"AutoScalingGroups": testList(group)},
+			})
+			objects := append(testMember("i-untagged", "subnet-z", []string{"sg-a"}),
+				testMember("i-empty", "subnet-z", []string{"sg-a"}, testASGTag, "")...)
+			f := testRun(t, append(objects, testClusterObj(nil), nodegroup)...)
+			testWantProblems(t, f)
+			testWantEndpoint(t, f, "i-untagged")
+			testWantEndpoint(t, f, "i-empty")
+			testWantNames(t, f, "app")
+			testEqual(t, "app security groups", testGroup(t, f, "app").SecurityGroups, []string{})
+		})
+	}
 }
 
 // Criterion 43: without a cluster object, or with only an invalid one, a node

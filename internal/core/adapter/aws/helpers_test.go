@@ -579,8 +579,8 @@ func testEach(field string, ids ...string) []any {
 // testTags lists tags from key, value pairs.
 func testTags(pairs ...string) []any {
 	out := []any{}
-	for i := 0; i < len(pairs); i += 2 {
-		out = append(out, testMap{"Key": pairs[i], "Value": pairs[i+1]})
+	for pair := range slices.Chunk(pairs, 2) {
+		out = append(out, testMap{"Key": pair[0], "Value": pair[len(pair)-1]})
 	}
 	return out
 }

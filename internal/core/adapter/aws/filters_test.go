@@ -237,6 +237,42 @@ func TestNetworkACLEntriesOutsideModel(t *testing.T) {
 	testWantGate(t, f, testACLGate("acl-a", model.Egress, []string{"subnet-a"}))
 }
 
+// Criterion 15: egress rules are sorted by rule number, not body order.
+func TestNetworkACLEgressOrder(t *testing.T) {
+	const all = "0.0.0.0/0"
+	f := testRun(t, testACL("acl-a", []string{"subnet-a"},
+		testEntry(32767, true, "-1", "deny", all),
+		testEntry(300, true, "-1", "allow", "10.3.0.0/16"),
+		testEntry(100, true, "-1", "deny", "10.1.0.0/16"),
+		testEntry(200, true, "-1", "allow", "10.2.0.0/16"),
+	))
+	testWantProblems(t, f)
+	testWantGate(t, f, testACLGate("acl-a", model.Egress, []string{"subnet-a"},
+		testEntryRule("acl-a", "egress/100", 100, model.ActionDeny, "10.1.0.0/16", model.AllPorts()),
+		testEntryRule("acl-a", "egress/200", 200, model.ActionAllow, "10.2.0.0/16", model.AllPorts()),
+		testEntryRule("acl-a", "egress/300", 300, model.ActionAllow, "10.3.0.0/16", model.AllPorts()),
+		testEntryRule("acl-a", "*", 32767, model.ActionDeny, all, model.AllPorts()),
+	))
+}
+
+// Criterion 43: an unused Network ACL reports none of its droppable entries.
+func TestNetworkACLWithoutSubnetsAndDroppableEntry(t *testing.T) {
+	v6 := testEntry(110, false, "-1", "allow", "")
+	v6["Ipv6CidrBlock"] = "2001:db8::/32"
+	f := testRun(t, testACL("acl-a", nil, v6, testEntry(120, true, "1", "allow", "10.0.0.0/8")))
+	testWantProblems(t, f)
+	testEqual(t, "fragment", f, model.Fragment{Source: testSource})
+}
+
+// Criterion 43: an entry without a rule number is named by its place.
+func TestNetworkACLEntryWithoutRuleNumber(t *testing.T) {
+	bad := testEntry(0, false, "-1", "allow", "10.0.0.0/8")
+	delete(bad, "RuleNumber")
+	f := testRun(t, testACL("acl-bad", []string{"subnet-a"}, testEntry(32767, false, "-1", "deny", "0.0.0.0/0"), bad))
+	testWantProblems(t, f, testInvalid(model.KindNetworkACL, "acl-bad", "Entries[1]"))
+	testEqual(t, "gates", len(f.Gates), 0)
+}
+
 // Criterion 43: a Network ACL no subnet uses leaves nothing.
 func TestNetworkACLWithoutSubnets(t *testing.T) {
 	f := testRun(t, testACL("acl-a", nil, testEntry(100, false, "-1", "allow", "0.0.0.0/0")))
@@ -265,9 +301,8 @@ func TestNetworkACLInvalidEntries(t *testing.T) {
 				testACL("acl-good", []string{"subnet-b"}),
 			)
 			locator := "ingress/100"
-			// The contract does not say whether an unparsable CIDR is reported at
-			// the entry or at the object, so both are accepted.
-			if name == "bad CIDR" && len(f.Problems) == 1 && f.Problems[0].Origin != nil && f.Problems[0].Origin.Locator == "" {
+			// An unparsable CIDR is a body that does not decode.
+			if name == "bad CIDR" {
 				locator = ""
 			}
 			testWantProblems(t, f, testInvalid(model.KindNetworkACL, "acl-bad", locator))
