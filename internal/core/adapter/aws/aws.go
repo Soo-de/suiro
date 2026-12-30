@@ -61,6 +61,8 @@ func (adapter) Translate(ctx context.Context, s model.Snapshot) (model.Fragment,
 		t.flag(o, model.ReasonNodeUnconfirmed, "", "only tags anyone can set say this instance is a node")
 	}
 	t.profile(t.nodeGroups(n))
+	t.interfaces(n)
+	t.resources(n)
 	t.sort()
 	return t.fragment, nil
 }
@@ -98,6 +100,8 @@ func (t *translation) decode(o model.Object) {
 		load(t, o, &t.in.addons)
 	case model.KindFargateProfile:
 		load(t, o, &t.in.fargateProfiles)
+	case model.KindDBInstance:
+		load(t, o, &t.in.databases)
 	case model.KindEKSCluster:
 		load(t, o, &t.in.clusters)
 	default:
