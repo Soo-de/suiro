@@ -93,6 +93,27 @@ func TestGatewayRouteTable(t *testing.T) {
 	}
 }
 
+// Criteria 16 and 17: a main table on a gateway, with no subnet.
+func TestMainGatewayRouteTableWithoutSubnets(t *testing.T) {
+	f := testRun(t, testRTB("rtb-main", []any{
+		testMap{"Main": true},
+		testMap{"Main": false, "GatewayId": "igw-1"},
+	}))
+	testWantProblems(t, f, testProblemOf(model.ReasonGatewayRouteTable, model.KindRouteTable, "rtb-main", ""))
+	testWantGate(t, f, testRouteGate("rtb-main", model.GateTarget{MainOf: testVPCID}))
+}
+
+// Criterion 20: only deleted and failed NAT gateways are gone.
+func TestRouteToDeletingNATGateway(t *testing.T) {
+	got, f := testRoutesOf(t, []testMap{testRoute("0.0.0.0/0", "NatGatewayId", "nat-1")},
+		testObj(model.KindNATGateway, "nat-1", testMap{"SubnetId": "subnet-a", "ConnectivityType": "public", "State": "deleting"}))
+	testWantProblems(t, f)
+	testEqual(t, "routes", got, []model.Route{testWantRoute("0.0.0.0/0", model.RouteNATGateway, "nat-1", 0)})
+	testEqual(t, "natGateways", f.Network.NATGateways, []model.NATGateway{
+		{ID: "nat-1", Subnet: "subnet-a", Public: true, Origin: testOrigin("nat-1")},
+	})
+}
+
 // testRoutesOf translates one table with the routes beside the other objects.
 func testRoutesOf(t *testing.T, routes []testMap, others ...model.Object) ([]model.Route, model.Fragment) {
 	t.Helper()
