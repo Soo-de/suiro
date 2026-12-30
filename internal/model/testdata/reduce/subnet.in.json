@@ -7,5 +7,10 @@
   "OwnerId": "123456789012",
   "SubnetArn": "arn:aws:ec2:eu-central-1:123456789012:subnet/subnet-0abc",
   "AvailableIpAddressCount": 251,
-  "Tags": [{"Key": "team", "Value": "SENTINEL-tag"}]
+  "Tags": [
+    {"Key": "team", "Value": "SENTINEL-tag"},
+    {"Key": "kubernetes.io/role/cni", "Value": "1"},
+    {"Key": "cni.networking.k8s.aws/cluster/prod", "Value": "shared"},
+    {"Key": "a/cni.networking.k8s.aws/cluster/prod", "Value": "SENTINEL-contains"}
+  ]
 }

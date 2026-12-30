@@ -105,10 +105,10 @@ type GateTarget struct {
 	Pods *PodTarget `json:"pods,omitempty"`
 	// SecurityGroup: every interface that carries this group.
 	SecurityGroup string `json:"securityGroup,omitempty"`
-	// Subnets: the subnets associated with a Network ACL or route table.
+	// Subnets: the subnets that use a Network ACL or route table; for the main
+	// route table, also those without an explicit association.
 	Subnets []string `json:"subnets,omitempty"`
-	// MainOf: the VPC whose subnets without an explicit association use
-	// this (main) route table.
+	// MainOf: the VPC whose main route table this is, when no subnet uses it.
 	MainOf string `json:"mainOf,omitempty"`
 }
 
@@ -253,7 +253,7 @@ type Fragment struct {
 	Expectations []Expectation `json:"expectations,omitempty"`
 	// Problems carry every object the adapter could not translate or chose
 	// to flag; each object of the snapshot ends in the model, in
-	// IgnoredKinds, or here.
+	// IgnoredKinds, or here, or is one core.Adapter lists as affecting nothing.
 	Problems []Problem `json:"problems,omitempty"`
 }
 

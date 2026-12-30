@@ -17,6 +17,7 @@ var ErrInvalidProfile = errors.New("inputs: invalid cluster profile file")
 // toggleFields are the JSON names of model.ClusterProfile's Toggle fields.
 var toggleFields = []string{
 	"networkPolicyEnforcement", "podSecurityGroups", "externalSNAT", "customNetworking", "ipBlockAppliesToPods",
+	"subnetDiscovery",
 }
 
 var (

@@ -175,9 +175,27 @@ type Subnet struct {
 	CIDR netip.Prefix `json:"cidr"`
 	Zone string       `json:"zone"`
 	// MapPublicIP says instances launched here get a public IPv4 address.
-	MapPublicIP bool   `json:"mapPublicIP,omitempty"`
-	Origin      Origin `json:"origin"`
+	MapPublicIP bool `json:"mapPublicIP,omitempty"`
+	// PodUse restates the subnet's tags; what they do depends on
+	// ClusterProfile.CNIVersion. From v1.22.2, excluded and other-cluster give
+	// new pods no address, even on nodes of the subnet. Before it, or with the
+	// version unknown, both must be read as included: an older VPC CNI takes
+	// any subnet that has the tag, whatever its value. "" is an untagged
+	// subnet: pods take addresses there only on nodes of the subnet or on
+	// interfaces already in it. In every case pods that already have an address
+	// keep it.
+	PodUse PodUse `json:"podUse,omitempty"`
+	Origin Origin `json:"origin"`
 }
+
+// PodUse is how a subnet's tags direct the VPC CNI.
+type PodUse string
+
+const (
+	PodUseIncluded     PodUse = "included"      // pods of nodes in the same zone can take addresses here
+	PodUseExcluded     PodUse = "excluded"      // tagged 0
+	PodUseOtherCluster PodUse = "other-cluster" // tagged for pods, but only of other clusters
+)
 
 // InterfaceKind is what an elastic network interface belongs to.
 type InterfaceKind string
@@ -189,23 +207,40 @@ const (
 	InterfaceNATGateway   InterfaceKind = "nat-gateway"
 	InterfaceVPCEndpoint  InterfaceKind = "vpc-endpoint"
 	InterfaceInstance     InterfaceKind = "instance"
-	InterfaceOther        InterfaceKind = "other"
+	// InterfaceOther: AWS names a use the model has no endpoint for (an EKS
+	// control plane, a Lambda function).
+	InterfaceOther InterfaceKind = "other"
+	// InterfaceUnknown: nothing AWS says tells what uses the interface
+	// (ReasonInterfaceUseUnknown).
+	InterfaceUnknown InterfaceKind = "unknown"
 )
 
 // Interface is an elastic network interface: where Security Groups attach
 // and where an AWS endpoint's addresses live.
 type Interface struct {
-	ID             string       `json:"id"`
-	Subnet         string       `json:"subnet"`
-	SecurityGroups []string     `json:"securityGroups"`
-	PrivateIPs     []netip.Addr `json:"privateIPs"`
-	// Prefixes are prefixes delegated to the interface for pod addresses.
-	Prefixes  []netip.Prefix `json:"prefixes,omitempty"`
-	PublicIPs []netip.Addr   `json:"publicIPs,omitempty"`
-	Kind      InterfaceKind  `json:"kind"`
+	ID             string   `json:"id"`
+	Subnet         string   `json:"subnet"`
+	SecurityGroups []string `json:"securityGroups"`
+	// PrivateIPs are its addresses, without the pod addresses PodAddresses
+	// speaks of.
+	PrivateIPs []netip.Addr `json:"privateIPs"`
+	// PodAddresses says a VPC CNI, of this or another cluster, gives pods
+	// addresses on this interface. They are not kept, so a rule that covers
+	// only part of the subnet cannot be decided from PrivateIPs.
+	PodAddresses bool `json:"podAddresses,omitempty"`
+	// Prefixes are prefixes delegated to the interface; none are kept where
+	// PodAddresses is set.
+	Prefixes []netip.Prefix `json:"prefixes,omitempty"`
+	// PublicIPs are the public addresses of PrivateIPs. On a node, one beyond
+	// the primary address belongs to a pod.
+	PublicIPs []netip.Addr  `json:"publicIPs,omitempty"`
+	Kind      InterfaceKind `json:"kind"`
 	// Instance is the attached EC2 instance, if any.
 	Instance string `json:"instance,omitempty"`
-	Origin   Origin `json:"origin"`
+	// NodeGroup is the NodeGroup.Name of the node the interface is attached to;
+	// "" on any other interface, and on a node's whose node is not known.
+	NodeGroup string `json:"nodeGroup,omitempty"`
+	Origin    Origin `json:"origin"`
 }
 
 // NATGateway is an AWS NAT gateway. A public one lets its subnet's
@@ -232,30 +267,63 @@ const (
 )
 
 // Resource is an AWS-side endpoint (a database, a load balancer, a server)
-// made of one or more interfaces. Each interface is one of its placement
-// classes, the way a node group is for a workload.
+// made of one or more interfaces, or placed by its own record. Each interface,
+// or each of Subnets, is one of its placement classes, the way a node group is
+// for a workload.
 type Resource struct {
 	Key        EndpointKey  `json:"key"`
 	Kind       ResourceKind `json:"kind"`
 	Name       string       `json:"name"`
 	Interfaces []string     `json:"interfaces"`
-	// Tags are the kept tags (ClusterProfile.KeptTagKeys) of the RDS or EC2
-	// instance the resource is; nil for a resource made of interfaces alone.
+	// Subnets and SecurityGroups place a resource whose interfaces AWS does not
+	// name (a database): it is in one of Subnets and carries SecurityGroups.
+	// Interfaces is then empty.
+	Subnets        []string `json:"subnets,omitempty"`
+	SecurityGroups []string `json:"securityGroups,omitempty"`
+	// Tags are the tags the snapshot holds of the RDS or EC2 instance the
+	// resource is: those under ClusterProfile.KeptTagKeys and, for an EC2
+	// instance, the ones that tell a node (see KeptFields). Core copies only
+	// the former to Endpoint.Tags. Nil for a resource made of interfaces alone.
 	Tags   map[string]string `json:"tags,omitempty"`
 	Origin Origin            `json:"origin"`
 }
 
-// NodeGroup is a group of nodes pods can be placed on: one placement class
-// per subnet.
+// NodeGroup is a group of nodes pods can be placed on. Subnets are where its
+// nodes start; their pods can also take addresses in other subnets of the same
+// zone (see Subnet.PodUse).
+// Name is the EKS managed node group's name. The aws adapter names other nodes
+// "karpenter/<pool>", "autoscaling/<group>", "nodes/auto-mode" or
+// "nodes/self-managed"; no EKS name holds a "/".
 type NodeGroup struct {
 	Name    string   `json:"name"`
 	Subnets []string `json:"subnets"`
+	// Complete says Subnets lists every subnet a node of the group can start
+	// in: an EKS managed group, whose nodes are only those of its autoscaling
+	// group. False means that is not known.
+	Complete bool `json:"complete,omitempty"`
 	// SecurityGroups are the groups on the nodes' interfaces; without pod
-	// Security Groups, pods use them. Nodes of the group that carry
-	// different ones raise ReasonNodeSecurityGroupsMixed.
-	SecurityGroups []string          `json:"securityGroups"`
-	Labels         map[string]string `json:"labels,omitempty"`
-	Taints         []Taint           `json:"taints,omitempty"`
+	// Security Groups, pods use them. Empty means unknown: no node to read them
+	// from, or nodes that share none. Where nodes differ, only the ones all of
+	// them carry (ReasonNodeSecurityGroupsMixed).
+	SecurityGroups []string `json:"securityGroups"`
+	// Labels and Taints are the ones set through EKS; a node can have more, so
+	// a missing one is not known to be absent.
+	Labels map[string]string `json:"labels,omitempty"`
+	Taints []Taint           `json:"taints,omitempty"`
+}
+
+// FargateProfile runs the pods any of its selectors matches on Fargate, each on
+// its own machine.
+type FargateProfile struct {
+	Name      string            `json:"name"`
+	Selectors []FargateSelector `json:"selectors,omitempty"`
+}
+
+// FargateSelector matches pods of Namespace that carry every label. Namespace,
+// label keys and label values may hold the wildcards * and ?.
+type FargateSelector struct {
+	Namespace string            `json:"namespace"`
+	Labels    map[string]string `json:"labels,omitempty"`
 }
 
 // Taint keeps pods without a matching Toleration off a node group.
@@ -290,8 +358,18 @@ const (
 type ClusterProfile struct {
 	// CNI is the network plugin: "vpc-cni", "calico", "cilium"; "" unknown.
 	CNI string `json:"cni,omitempty"`
+	// CNIVersion is the version EKS reports for the VPC CNI add-on
+	// ("v1.23.3-eksbuild.2"); "" is unknown, as for a CNI installed without the
+	// add-on.
+	CNIVersion string `json:"cniVersion,omitempty"`
+	// SubnetDiscovery off: new interfaces are made only in the node's own
+	// subnet, but pods keep using interfaces already in another. Unknown:
+	// tagged subnets are possible places. It exists from v1.18.0.
+	SubnetDiscovery Toggle `json:"subnetDiscovery,omitempty"`
 	// NetworkPolicyEnforcement says whether NetworkPolicies are enforced at
-	// all. The VPC CNI does not enforce them by default.
+	// all. The VPC CNI does not enforce them by default. An aws snapshot
+	// reveals only on: with the VPC CNI's agent off, another plugin may
+	// enforce them.
 	NetworkPolicyEnforcement Toggle `json:"networkPolicyEnforcement,omitempty"`
 	// NetworkPolicyMode is the VPC CNI mode, "standard" or "strict".
 	NetworkPolicyMode string `json:"networkPolicyMode,omitempty"`
@@ -314,8 +392,12 @@ type ClusterProfile struct {
 	EphemeralPorts *PortRange `json:"ephemeralPorts,omitempty"`
 	// NodeGroups are the places pods can run. Nil means unknown
 	// (ReasonPlacementUnknown) when the environment has an AWS layer, and
-	// does not matter when it has none.
+	// does not matter when it has none. The list itself is never known to be
+	// complete from AWS: a Karpenter pool or self-managed group with no running
+	// node is not in it.
 	NodeGroups []NodeGroup `json:"nodeGroups,omitempty"`
+	// FargateProfiles: nil means none, or none read.
+	FargateProfiles []FargateProfile `json:"fargateProfiles,omitempty"`
 	// PodCIDRs are the ranges pod addresses come from; nil means unknown
 	// (ReasonPodAddressesUnknown). An admin enters them where the cluster
 	// sets them (a kubeadm pod network CIDR); with the VPC CNI, pods take
@@ -347,11 +429,11 @@ type ClusterProfile struct {
 	NamespaceLabels map[string]map[string]string `json:"namespaceLabels,omitempty"`
 	// KeptTagKeys are the AWS tag keys whose tags cloud-collector keeps on
 	// the RDS and EC2 instances it reads, so EndpointSelector.Tags can match
-	// them; every other tag is dropped before it leaves cloud-collector.
-	// Tags can hold anything, so nil keeps none and keeping one is the
-	// admin's choice. inputs passes the list to cloud-collector
-	// (Source.KeptTagKeys), and like the whole profile it is part of the
-	// fingerprint. Sorted and without repeats.
+	// them; every other tag, except the ones KeptFields lists, is dropped
+	// before it leaves cloud-collector. Tags can hold anything, so nil adds
+	// none and adding one is the admin's choice. inputs passes the list to
+	// cloud-collector (Source.KeptTagKeys), and like the whole profile it is
+	// part of the fingerprint. Sorted and without repeats.
 	KeptTagKeys []string `json:"keptTagKeys,omitempty"`
 	// Sources names, per JSON field name above, where its value came from.
 	// It is set in the merged profile an analysis assumed

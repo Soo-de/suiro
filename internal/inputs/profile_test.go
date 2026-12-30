@@ -102,6 +102,7 @@ func TestLoadProfileToggles(t *testing.T) {
 		"externalSNAT":             func(p model.ClusterProfile) model.Toggle { return p.ExternalSNAT },
 		"customNetworking":         func(p model.ClusterProfile) model.Toggle { return p.CustomNetworking },
 		"ipBlockAppliesToPods":     func(p model.ClusterProfile) model.Toggle { return p.IPBlockAppliesToPods },
+		"subnetDiscovery":          func(p model.ClusterProfile) model.Toggle { return p.SubnetDiscovery },
 	}
 	valid := []struct {
 		written string
@@ -236,6 +237,7 @@ func TestLoadProfileEphemeralPorts(t *testing.T) {
 func TestLoadProfileNullToggle(t *testing.T) {
 	for _, field := range []string{
 		"networkPolicyEnforcement", "podSecurityGroups", "externalSNAT", "customNetworking", "ipBlockAppliesToPods",
+		"subnetDiscovery",
 	} {
 		for _, written := range []string{field + ":\n", field + ": null\n", field + ": ~\n"} {
 			testProfileRejected(t, written)

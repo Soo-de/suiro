@@ -8,6 +8,12 @@
   "NetworkInterfaces": [{"NetworkInterfaceId": "eni-0abc"}],
   "Tags": [
     {"Key": "eks:nodegroup-name", "Value": "workers"},
-    {"Key": "eks:cluster-name", "Value": "prod"}
+    {"Key": "eks:cluster-name", "Value": "prod"},
+    {"Key": "aws:eks:cluster-name", "Value": "prod"},
+    {"Key": "eks:eks-cluster-name", "Value": "prod"},
+    {"Key": "eks:kubernetes-node-pool-name", "Value": "general-purpose"},
+    {"Key": "karpenter.sh/nodepool", "Value": "default"},
+    {"Key": "aws:autoscaling:groupName", "Value": "eks-workers-abc"},
+    {"Key": "kubernetes.io/cluster/prod", "Value": "owned"}
   ]
 }

@@ -160,7 +160,8 @@ const (
 	// ReasonNodeSecurityGroupsMixed: the nodes of one node group carry
 	// different Security Groups, so which ones a pod's node carries cannot
 	// be told; the Security Group steps of the group's classes are
-	// Undetermined, so no class mixes them (see PlacementClass).
+	// Undetermined, so no class mixes them (see PlacementClass). The Subject is
+	// the NodeGroup's Name.
 	ReasonNodeSecurityGroupsMixed ReasonCode = "node-security-groups-mixed"
 	// ReasonCustomNetworking: VPC CNI custom networking puts pods in other
 	// subnets and groups than their nodes; their AWS steps are
@@ -199,6 +200,10 @@ const (
 	// pod traffic leaving the VPC takes its node's address cannot be told;
 	// on such paths the steps after the VPC boundary are Undetermined.
 	ReasonSNATUnknown ReasonCode = "snat-unknown"
+	// ReasonGatewayRouteTable: a route table is associated with an internet or
+	// virtual private gateway and directs what enters the VPC through it; those
+	// steps are Undetermined. The Subject is the route table's ObjectKey.
+	ReasonGatewayRouteTable ReasonCode = "gateway-route-table"
 )
 
 // Partial-level reasons.
@@ -273,7 +278,8 @@ const (
 	// that does not parse, an except outside its cidr, endPort below port, an
 	// unknown selector operator), so it is never applied and what its
 	// namespace allows after deployment cannot be told. One invalid rule
-	// makes the whole object invalid. Origin.Locator names the field.
+	// makes the whole object invalid. Origin.Locator names the field. For an AWS
+	// object: its body does not parse or lacks its ID.
 	ReasonObjectInvalid ReasonCode = "object-invalid"
 	// ReasonNumberTooLarge: a kept field holds a number beyond ±2^53, which
 	// the canonical JSON of the digest cannot write exactly. Like any other
@@ -312,7 +318,7 @@ const (
 	// ReasonContractVersionUnknown: a snapshot of a contract version this
 	// build does not know was ignored and the previous read kept.
 	ReasonContractVersionUnknown ReasonCode = "contract-version-unknown"
-	// ReasonKindUnrecognized: a Kubernetes kind in none of KeptFields,
+	// ReasonKindUnrecognized: a kind in none of KeptFields,
 	// UnsupportedKinds and IgnoredKinds, without a pod template (see
 	// ReasonWorkloadKindUnsupported).
 	ReasonKindUnrecognized ReasonCode = "kind-unrecognized"
@@ -389,6 +395,18 @@ const (
 	// Dropping it is exact for IPv4 TCP and UDP, which it never matched.
 	// The Subject is the object's ObjectKey and Origin.Locator the rule.
 	ReasonRuleOutsideModel ReasonCode = "rule-outside-model"
+	// ReasonInterfaceUseUnknown: nothing AWS says tells what uses an interface,
+	// so the model has no endpoint for it. The Subject is its ObjectKey.
+	ReasonInterfaceUseUnknown ReasonCode = "interface-use-unknown"
+	// ReasonAddonConfigurationUnreadable: the VPC CNI add-on's configuration,
+	// or the setting Origin.Locator names, cannot be read, so the profile values
+	// it sets stay unknown.
+	ReasonAddonConfigurationUnreadable ReasonCode = "addon-configuration-unreadable"
+	// ReasonNodeUnconfirmed: an instance is taken as a node only for tags anyone
+	// can set; neither AWS's aws:eks:cluster-name tag, a managed group's
+	// autoscaling group nor the VPC CNI's interface tag confirms it. If it is no
+	// node, the model lacks its endpoint. The Subject is its ObjectKey.
+	ReasonNodeUnconfirmed ReasonCode = "node-unconfirmed"
 )
 
 // Reasons returns the reason table: every declared code with its level,
@@ -449,6 +467,7 @@ var reasons = map[ReasonCode]ReasonSpec{
 	ReasonPodAddressesUnknown:      row(LevelGate, ScopeStep, ProducerCore),
 	ReasonIPBlockPodMatchUnknown:   row(LevelGate, ScopeStep, ProducerCore),
 	ReasonSNATUnknown:              row(LevelGate, ScopeStep, ProducerCore),
+	ReasonGatewayRouteTable:        row(LevelGate, ScopeStep, ProducerAdapter),
 
 	ReasonAWSControllerEffect:     row(LevelPartial, ScopeStep, ProducerAdapter),
 	ReasonWorkloadKindUnsupported: row(LevelPartial, ScopeNamespace, ProducerAdapter),
@@ -494,4 +513,7 @@ var reasons = map[ReasonCode]ReasonSpec{
 	ReasonDigestMismatch:               row(LevelWarning, ScopeNone, ProducerInputs),
 	ReasonCodeUnknown:                  row(LevelWarning, ScopeNone, ProducerInputs),
 	ReasonBeforeOutdated:               row(LevelWarning, ScopeNone, ProducerInputs),
+	ReasonInterfaceUseUnknown:          row(LevelWarning, ScopeNone, ProducerAdapter),
+	ReasonAddonConfigurationUnreadable: row(LevelWarning, ScopeNone, ProducerAdapter),
+	ReasonNodeUnconfirmed:              row(LevelWarning, ScopeNone, ProducerAdapter),
 }

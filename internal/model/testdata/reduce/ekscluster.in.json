@@ -13,5 +13,6 @@
     "PublicAccessCidrs": ["SENTINEL-cidr"]
   },
   "KubernetesNetworkConfig": {"ServiceIpv4Cidr": "172.20.0.0/16", "IpFamily": "ipv4", "ElasticLoadBalancing": {"Enabled": false}},
+  "ComputeConfig": {"Enabled": true, "NodeRoleArn": "arn:aws:iam::123456789012:role/SENTINEL-node", "NodePools": ["SENTINEL-pool"]},
   "Tags": {"team": "SENTINEL-tag"}
 }

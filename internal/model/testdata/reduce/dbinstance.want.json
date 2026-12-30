@@ -1,6 +1,9 @@
 {
   "DBInstanceIdentifier": "orders-db",
   "Endpoint": {"Port": 5432},
+  "AvailabilityZone": "eu-central-1a",
+  "SecondaryAvailabilityZone": "eu-central-1b",
+  "MultiAZ": true,
   "PubliclyAccessible": false,
   "VpcSecurityGroups": [{"VpcSecurityGroupId": "sg-0abc"}],
   "DBSubnetGroup": {

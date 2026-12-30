@@ -3,17 +3,18 @@ package model
 import "strings"
 
 // fieldStep is one segment of a FieldPath: a field of an object and, for the
-// "[]" and "[Key=value]" forms, which elements of the list it holds.
+// "[]", "[Key=value]" and "[Key^=prefix]" forms, which elements of the list it
+// holds.
 type fieldStep struct {
 	name     string
 	selector elementSelector
 }
 
 // elementSelector is zero for a plain field. A list selector with an empty key
-// takes every element.
+// takes every element. With prefix, value is only the start of the field.
 type elementSelector struct {
-	list       bool
-	key, value string
+	list, prefix bool
+	key, value   string
 }
 
 // steps splits p at the dots outside brackets, since a tag key may hold one.
@@ -37,7 +38,8 @@ func (p FieldPath) steps() []fieldStep {
 func parseStep(s string) fieldStep {
 	name, filter, list := strings.Cut(s, "[")
 	key, value, _ := strings.Cut(strings.TrimSuffix(filter, "]"), "=")
-	return fieldStep{name: name, selector: elementSelector{list: list, key: key, value: value}}
+	key, prefix := strings.CutSuffix(key, "^")
+	return fieldStep{name: name, selector: elementSelector{list: list, prefix: prefix, key: key, value: value}}
 }
 
 // keptNode is the paths merged by shared prefix: what is kept of one value.
@@ -110,18 +112,34 @@ func reduceField(v any, selectors []map[elementSelector]*keptNode) any {
 	if !ok {
 		return nil
 	}
+	// Collected once per list, not once per element.
+	var prefixed []prefixNode
+	for _, set := range selectors {
+		for s, n := range set {
+			if s.prefix {
+				prefixed = append(prefixed, prefixNode{s, n})
+			}
+		}
+	}
 	out := []any{}
 	for _, element := range list {
-		if nodes := covering(element, selectors); len(nodes) > 0 {
+		if nodes := covering(element, selectors, prefixed); len(nodes) > 0 {
 			out = append(out, reduceValue(element, nodes))
 		}
 	}
 	return out
 }
 
-// covering returns the nodes whose list selector takes element, found by key
-// lookup so that many tag keys cost no scan per element.
-func covering(element any, selectors []map[elementSelector]*keptNode) []*keptNode {
+// prefixNode is one [Key^=prefix] selector and what it keeps.
+type prefixNode struct {
+	selector elementSelector
+	node     *keptNode
+}
+
+// covering returns the nodes whose list selector takes element. Exact
+// selectors are found by key lookup, so that many tag keys cost no scan per
+// element; prefix selectors cannot be, and are tried one by one.
+func covering(element any, selectors []map[elementSelector]*keptNode, prefixed []prefixNode) []*keptNode {
 	var out []*keptNode
 	object, _ := element.(map[string]any)
 	for _, set := range selectors {
@@ -137,6 +155,11 @@ func covering(element any, selectors []map[elementSelector]*keptNode) []*keptNod
 			if n := set[elementSelector{list: true, key: key, value: value}]; n != nil {
 				out = append(out, n)
 			}
+		}
+	}
+	for _, p := range prefixed {
+		if value, ok := object[p.selector.key].(string); ok && strings.HasPrefix(value, p.selector.value) {
+			out = append(out, p.node)
 		}
 	}
 	return out

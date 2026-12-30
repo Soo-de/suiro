@@ -45,6 +45,7 @@ const (
 	KindEKSCluster       ObjectKind = "aws:eks/Cluster"
 	KindNodegroup        ObjectKind = "aws:eks/Nodegroup"
 	KindEKSAddon         ObjectKind = "aws:eks/Addon"
+	KindFargateProfile   ObjectKind = "aws:eks/FargateProfile"
 
 	// KindExpectation is one entry of an application's ExpectationsFile.
 	// Its ObjectKey is "<KindExpectation>/<Expectation.ID>".
@@ -54,10 +55,11 @@ const (
 // FieldPath is one kept field in an object's own JSON shape. Segments are
 // separated by "." and named as in the source's JSON. "name[]" steps into
 // every element of the list "name". "name[Key=value]" keeps only the
-// elements of "name" whose Key field equals value (AWS tag lists). A path
+// elements of "name" whose Key field equals value (AWS tag lists), and
+// "name[Key^=prefix]" those whose Key field starts with prefix. A path
 // that ends at an object or a list keeps it whole.
 //
-// Two kept fields are reduced further:
+// Three kept fields are reduced further:
 //   - aws:eks/Addon returns ConfigurationValues as a JSON or YAML string.
 //     cloud-collector parses it and keeps only the listed sub-paths, as an
 //     object under ConfigurationValues.
@@ -66,13 +68,20 @@ const (
 //     "ELB app/<name>/<id>" (Application Load Balancer), "ELB net/<name>/<id>"
 //     (Network Load Balancer), "ELB <name>" (Classic Load Balancer) and
 //     "RDSNetworkInterface" (RDS), where <name> is 1 to 32 letters, digits
-//     and hyphens and <id> is 16 hex digits. cloud-collector drops any other
-//     Description: an ECS task's interface carries there an ARN with the
-//     account ID, and an interface someone made carries free text. It also
-//     drops one whose <name> holds an account ID: 12 digits, or 4-4-4 with
-//     hyphens, not part of a longer run of hex digits. An interface without a
-//     Description is therefore of unknown use, never known to be unmanaged;
-//     RequesterManaged still tells that a service made it.
+//     and hyphens and <id> is 16 hex digits, and "Amazon EKS <cluster>" (an
+//     EKS control plane), where <cluster> is an EKS cluster name.
+//     cloud-collector drops any other Description: an ECS task's interface
+//     carries there an ARN with the account ID, and an interface someone made
+//     carries free text. It also drops one whose <name> or <cluster> holds an
+//     account ID: 12 digits, or 4-4-4 with hyphens, not part of a longer run
+//     of hex digits. An interface without a Description is therefore of
+//     unknown use, never known to be unmanaged; RequesterManaged still tells
+//     that a service made it.
+//   - aws:ec2/NetworkInterface tagged node.k8s.amazonaws.com/instance_id (by
+//     the VPC CNI or the VPC resource controller, of any cluster) keeps its
+//     primary address, every address with a public one, and no Ipv4Prefixes.
+//     The dropped ones are pod addresses, which change constantly;
+//     Interface.PodAddresses says they exist.
 type FieldPath string
 
 // KubeIdentityFields returns the fields kept for every Kubernetes object of
@@ -100,9 +109,9 @@ var kubeIdentityFields = []FieldPath{
 // What it leaves out on purpose: Secret and ConfigMap data, container env,
 // envFrom, command, args and images, annotations (they can hold anything,
 // last-applied-configuration included), rule descriptions, AWS tags other
-// than the node-group ones and those an admin chose to keep (see
-// ReduceBody), account IDs (OwnerId, UserIdGroupPairs[].UserId,
-// RequesterId) and ARNs, which carry account IDs.
+// than the listed ones, which tell nodes and pod subnets, and those an admin
+// chose to keep (see ReduceBody), account IDs (OwnerId,
+// UserIdGroupPairs[].UserId, RequesterId) and ARNs, which carry account IDs.
 //
 // The AWS kinds with an entry are also exactly what cloud-collector reads;
 // an AWS kind without one is not read at all. From the cluster it reads
@@ -146,6 +155,7 @@ func ReduceBody(kind ObjectKind, raw json.RawMessage, tagKeys ...string) (json.R
 	out, _ := reduceValue(body, []*keptNode{kept}).(map[string]any)
 	if kind == KindNetworkInterface {
 		dropUnmanagedDescription(out)
+		dropPodAddresses(out)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -239,9 +249,11 @@ func parseConfiguration(body map[string]any) {
 }
 
 // managedDescription matches the AWS-managed interface descriptions FieldPath
-// lists. Its two groups capture <name>; at most one of them is non-empty.
+// lists. Its three groups capture <name> or <cluster>; at most one of them is
+// non-empty.
 var managedDescription = regexp.MustCompile(
-	`^(?:ELB (?:app|net)/([A-Za-z0-9-]{1,32})/[0-9A-Fa-f]{16}|ELB ([A-Za-z0-9-]{1,32})|RDSNetworkInterface)$`)
+	`^(?:ELB (?:app|net)/([A-Za-z0-9-]{1,32})/[0-9A-Fa-f]{16}|ELB ([A-Za-z0-9-]{1,32})|RDSNetworkInterface|` +
+		`Amazon EKS ([0-9A-Za-z][A-Za-z0-9_-]{0,99}))$`)
 
 // A longer run of hex digits is a generated name, not an account ID.
 var accountID = regexp.MustCompile(`(?:^|[^0-9a-f])(?:[0-9]{12}|[0-9]{4}-[0-9]{4}-[0-9]{4})(?:[^0-9a-f]|$)`)
@@ -249,10 +261,44 @@ var accountID = regexp.MustCompile(`(?:^|[^0-9a-f])(?:[0-9]{12}|[0-9]{4}-[0-9]{4
 func dropUnmanagedDescription(body map[string]any) {
 	s, _ := body["Description"].(string)
 	m := managedDescription.FindStringSubmatch(s)
-	// Only <name> is searched: <id> is generated and may be all digits.
-	if m == nil || accountID.MatchString(m[1]+m[2]) {
+	// Only <name> and <cluster> are searched: <id> is generated and may be all
+	// digits.
+	if m == nil || accountID.MatchString(m[1]+m[2]+m[3]) {
 		delete(body, "Description")
 	}
+}
+
+// nodeInterfaceTag marks an interface the VPC CNI or the VPC resource
+// controller gives pods addresses on.
+const nodeInterfaceTag = "node.k8s.amazonaws.com/instance_id"
+
+// dropPodAddresses removes the pod addresses and prefixes of a reduced
+// interface body. Without a primary address it changes nothing: which address
+// is the node's own would be a guess.
+func dropPodAddresses(body map[string]any) {
+	tags, _ := body["TagSet"].([]any)
+	tagged := slices.ContainsFunc(tags, func(v any) bool {
+		tag, _ := v.(map[string]any)
+		return tag["Key"] == nodeInterfaceTag
+	})
+	addresses, _ := body["PrivateIpAddresses"].([]any)
+	kept := []any{}
+	primary := false
+	for _, v := range addresses {
+		address, _ := v.(map[string]any)
+		association, _ := address["Association"].(map[string]any)
+		public, _ := association["PublicIp"].(string)
+		isPrimary := address["Primary"] == true
+		primary = primary || isPrimary
+		if isPrimary || public != "" {
+			kept = append(kept, v)
+		}
+	}
+	if !tagged || !primary {
+		return
+	}
+	body["PrivateIpAddresses"] = kept
+	delete(body, "Ipv4Prefixes")
 }
 
 // KeptKinds returns every kind KeptFields has an entry for, sorted.
@@ -284,6 +330,9 @@ var keptFields = map[ObjectKind][]FieldPath{
 	KindVPC: {"VpcId", "CidrBlock", "CidrBlockAssociationSet[].CidrBlock", "IsDefault"},
 	KindSubnet: {
 		"SubnetId", "VpcId", "CidrBlock", "AvailabilityZone", "MapPublicIpOnLaunch",
+		// How the VPC CNI may use the subnet for pods.
+		"Tags[Key=kubernetes.io/role/cni]",
+		"Tags[Key^=cni.networking.k8s.aws/cluster/]",
 	},
 	KindSecurityGroup: {
 		"GroupId", "GroupName", "VpcId",
@@ -334,9 +383,12 @@ var keptFields = map[ObjectKind][]FieldPath{
 		"InterfaceType", "RequesterManaged", "Description",
 		"Groups[].GroupId",
 		"PrivateIpAddresses[].PrivateIpAddress",
+		"PrivateIpAddresses[].Primary",
 		"PrivateIpAddresses[].Association.PublicIp",
 		"Ipv4Prefixes[].Ipv4Prefix",
 		"Attachment.InstanceId",
+		"TagSet[Key=cluster.k8s.amazonaws.com/name]",
+		"TagSet[Key=" + nodeInterfaceTag + "]",
 	},
 	KindNATGateway: {
 		"NatGatewayId", "SubnetId", "VpcId", "ConnectivityType", "State",
@@ -354,6 +406,12 @@ var keptFields = map[ObjectKind][]FieldPath{
 		"NetworkInterfaces[].NetworkInterfaceId",
 		"Tags[Key=eks:nodegroup-name]",
 		"Tags[Key=eks:cluster-name]",
+		"Tags[Key=aws:eks:cluster-name]",
+		"Tags[Key=eks:eks-cluster-name]",
+		"Tags[Key=eks:kubernetes-node-pool-name]",
+		"Tags[Key=karpenter.sh/nodepool]",
+		"Tags[Key=aws:autoscaling:groupName]",
+		"Tags[Key^=kubernetes.io/cluster/]",
 	},
 	// An RDS DB instance keeps its identifier, which EndpointSelector.RDS
 	// names, and what places it on the network; its endpoint address is
@@ -365,6 +423,9 @@ var keptFields = map[ObjectKind][]FieldPath{
 		"VpcSecurityGroups[].VpcSecurityGroupId",
 		"DBSubnetGroup.VpcId",
 		"DBSubnetGroup.Subnets[].SubnetIdentifier",
+		"AvailabilityZone",
+		"SecondaryAvailabilityZone",
+		"MultiAZ",
 	},
 	KindEKSCluster: {
 		"Name", "Version",
@@ -374,10 +435,12 @@ var keptFields = map[ObjectKind][]FieldPath{
 		"ResourcesVpcConfig.ClusterSecurityGroupId",
 		"KubernetesNetworkConfig.ServiceIpv4Cidr",
 		"KubernetesNetworkConfig.IpFamily",
+		"ComputeConfig.Enabled",
 	},
 	KindNodegroup: {
 		"NodegroupName", "ClusterName", "Subnets", "Labels", "Taints",
 		"Resources.RemoteAccessSecurityGroup",
+		"Resources.AutoScalingGroups[].Name",
 	},
 	// Only the VPC CNI add-on is read. The env names below are VPC CNI
 	// settings kept by name; no other environment value is kept.
@@ -390,7 +453,9 @@ var keptFields = map[ObjectKind][]FieldPath{
 		"ConfigurationValues.env.ENABLE_POD_ENI",
 		"ConfigurationValues.env.AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG",
 		"ConfigurationValues.env.ENABLE_PREFIX_DELEGATION",
+		"ConfigurationValues.env.ENABLE_SUBNET_DISCOVERY",
 	},
+	KindFargateProfile: {"FargateProfileName", "ClusterName", "Selectors"},
 
 	// An expectation keeps the fields of ExpectationSpec and nothing a
 	// writer adds beside them.

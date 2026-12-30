@@ -100,6 +100,7 @@ func TestReduceBodyFixtures(t *testing.T) {
 		{"dbinstance", model.KindDBInstance, []string{"team"}},
 		{"ekscluster", model.KindEKSCluster, nil},
 		{"nodegroup", model.KindNodegroup, nil},
+		{"fargateprofile", model.KindFargateProfile, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -344,7 +345,8 @@ func TestReduceBodyAddonConfiguration(t *testing.T) {
 	const asJSON = `{"enableNetworkPolicy":"true","resources":{"limits":{"cpu":"SENTINEL-cpu"}},` +
 		`"env":{"NETWORK_POLICY_ENFORCING_MODE":"strict","AWS_VPC_K8S_CNI_EXTERNALSNAT":"false",` +
 		`"AWS_VPC_K8S_CNI_EXCLUDE_SNAT_CIDRS":"10.1.0.0/16","ENABLE_POD_ENI":"true",` +
-		`"AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG":"false","ENABLE_PREFIX_DELEGATION":"true","SECRET_TOKEN":"SENTINEL-token"}}`
+		`"AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG":"false","ENABLE_PREFIX_DELEGATION":"true","ENABLE_SUBNET_DISCOVERY":"false",` +
+		`"SECRET_TOKEN":"SENTINEL-token"}}`
 	const asYAML = `enableNetworkPolicy: "true"
 resources:
   limits:
@@ -356,11 +358,13 @@ env:
   ENABLE_POD_ENI: "true"
   AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG: "false"
   ENABLE_PREFIX_DELEGATION: "true"
+  ENABLE_SUBNET_DISCOVERY: "false"
   SECRET_TOKEN: SENTINEL-token
 `
 	const kept = `{"enableNetworkPolicy":"true","env":{"NETWORK_POLICY_ENFORCING_MODE":"strict",` +
 		`"AWS_VPC_K8S_CNI_EXTERNALSNAT":"false","AWS_VPC_K8S_CNI_EXCLUDE_SNAT_CIDRS":"10.1.0.0/16",` +
-		`"ENABLE_POD_ENI":"true","AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG":"false","ENABLE_PREFIX_DELEGATION":"true"}}`
+		`"ENABLE_POD_ENI":"true","AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG":"false","ENABLE_PREFIX_DELEGATION":"true",` +
+		`"ENABLE_SUBNET_DISCOVERY":"false"}}`
 	for _, tt := range []struct{ name, configuration string }{{"JSON string", asJSON}, {"YAML string", asYAML}} {
 		t.Run(tt.name, func(t *testing.T) {
 			in := mustJSON(t, map[string]any{

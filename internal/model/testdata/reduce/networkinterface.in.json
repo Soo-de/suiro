@@ -16,5 +16,8 @@
   ],
   "Ipv4Prefixes": [{"Ipv4Prefix": "10.0.1.16/28"}],
   "Attachment": {"InstanceId": "i-0abc", "InstanceOwnerId": "123456789012", "AttachmentId": "SENTINEL-attach"},
-  "TagSet": [{"Key": "Name", "Value": "SENTINEL-tag"}]
+  "TagSet": [
+    {"Key": "Name", "Value": "SENTINEL-tag"},
+    {"Key": "cluster.k8s.amazonaws.com/name", "Value": "prod"}
+  ]
 }

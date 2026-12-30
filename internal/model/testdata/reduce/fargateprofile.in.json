@@ -1,0 +1,11 @@
+{
+  "FargateProfileName": "batch",
+  "ClusterName": "prod",
+  "FargateProfileArn": "arn:aws:eks:eu-central-1:123456789012:fargateprofile/prod/batch/x",
+  "PodExecutionRoleArn": "arn:aws:iam::123456789012:role/SENTINEL-role",
+  "Subnets": ["subnet-0abc"],
+  "Status": "ACTIVE",
+  "CreatedAt": "SENTINEL-time",
+  "Selectors": [{"Namespace": "jobs-*", "Labels": {"tier": "batch"}}, {"Namespace": "default"}],
+  "Tags": {"team": "SENTINEL-tag"}
+}
