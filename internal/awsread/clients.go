@@ -35,6 +35,8 @@ type EKS interface {
 	eks.ListNodegroupsAPIClient
 	eks.DescribeNodegroupAPIClient
 	eks.DescribeAddonAPIClient
+	eks.ListFargateProfilesAPIClient
+	eks.DescribeFargateProfileAPIClient
 }
 
 // Clients are the API clients that read one source.

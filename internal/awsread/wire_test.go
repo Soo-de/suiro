@@ -102,6 +102,11 @@ func (w *fakeWire) Do(req *http.Request) (*http.Response, error) {
 		case len(parts) == 4 && parts[2] == "node-groups":
 			op = "DescribeNodegroup"
 			params.Set("name", parts[3])
+		case len(parts) == 3 && parts[2] == "fargate-profiles":
+			op = "ListFargateProfiles"
+		case len(parts) == 4 && parts[2] == "fargate-profiles":
+			op = "DescribeFargateProfile"
+			params.Set("name", parts[3])
 		case len(parts) == 4 && parts[2] == "addons":
 			op = "DescribeAddon"
 		default:
@@ -183,6 +188,11 @@ func (w *fakeWire) answer(service, op string, params url.Values) fakeReply {
 		return ok(`{"cluster":{"name":"lab","version":"1.33","resourcesVpcConfig":{"vpcId":"vpc-0aaa","subnetIds":["subnet-0a"],"securityGroupIds":[],"clusterSecurityGroupId":"sg-0a"}}}`)
 	case "DescribeNodegroup":
 		return ok(`{"nodegroup":{"nodegroupName":` + strconv.Quote(params.Get("name")) + `,"clusterName":"lab","subnets":["subnet-0a"]}}`)
+	case "DescribeFargateProfile":
+		return ok(`{"fargateProfile":{"fargateProfileName":` + strconv.Quote(params.Get("name")) + `,"clusterName":"lab",` +
+			`"fargateProfileArn":"arn:aws:eks:eu-central-1:` + testAccount + `:fargateprofile/lab/x/y",` +
+			`"podExecutionRoleArn":"arn:aws:iam::` + testAccount + `:role/pods","subnets":["subnet-0a"],` +
+			`"selectors":[{"namespace":"jobs","labels":{"tier":"batch"}}]}}`)
 	case "DescribeAddon":
 		return ok(`{"addon":{"addonName":"vpc-cni","addonVersion":"v1.19.0-eksbuild.1"}}`)
 	}
@@ -204,7 +214,11 @@ func (w *fakeWire) answer(service, op string, params url.Values) fakeReply {
 		for k, it := range items {
 			quoted[k] = strconv.Quote(it)
 		}
-		b.WriteString(`{"nodegroups":[` + strings.Join(quoted, ",") + `]`)
+		list := "nodegroups"
+		if op == "ListFargateProfiles" {
+			list = "fargateProfileNames"
+		}
+		b.WriteString(`{"` + list + `":[` + strings.Join(quoted, ",") + `]`)
 		if next != "" {
 			b.WriteString(`,"nextToken":"` + next + `"`)
 		}

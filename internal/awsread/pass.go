@@ -93,7 +93,7 @@ func (p *pass) rest(ctx context.Context) error {
 		p.networkInterfaces, p.natGateways, p.instances, p.databases,
 	}
 	if p.cluster != "" {
-		tasks = append(tasks, p.eksCluster, p.nodegroups, p.addon)
+		tasks = append(tasks, p.eksCluster, p.nodegroups, p.fargateProfiles, p.addon)
 	}
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(maxInFlight)
@@ -500,6 +500,46 @@ func (p *pass) nodegroup(ctx context.Context, name string) error {
 		p.need(model.KindSecurityGroup, aws.ToString(group.Resources.RemoteAccessSecurityGroup))
 	}
 	return nil
+}
+
+func (p *pass) fargateProfiles(ctx context.Context) error {
+	const action = "eks:ListFargateProfiles"
+	pages := eks.NewListFargateProfilesPaginator(p.clients.EKS,
+		&eks.ListFargateProfilesInput{ClusterName: aws.String(p.cluster)},
+		func(o *eks.ListFargateProfilesPaginatorOptions) { o.Limit = pageSize })
+	var names []string
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		switch {
+		case notFound(err):
+			return ErrClusterNotFound
+		case err != nil:
+			return callError(action, err)
+		}
+		names = append(names, page.FargateProfileNames...)
+	}
+	for _, name := range names {
+		if err := p.fargateProfile(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fargateProfile needs none of the profile's subnets: they are not kept.
+func (p *pass) fargateProfile(ctx context.Context, name string) error {
+	const action = "eks:DescribeFargateProfile"
+	out, err := p.clients.EKS.DescribeFargateProfile(ctx,
+		&eks.DescribeFargateProfileInput{ClusterName: aws.String(p.cluster), FargateProfileName: aws.String(name)})
+	switch {
+	case notFound(err):
+		return nil // deleted after the list
+	case err != nil:
+		return callError(action, err)
+	case out.FargateProfile == nil:
+		return errNoID(action)
+	}
+	return p.add(model.KindFargateProfile, action, out.FargateProfile.FargateProfileName, out.FargateProfile)
 }
 
 // addon reads the VPC CNI add-on; a cluster that runs its own has none.

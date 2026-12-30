@@ -39,6 +39,10 @@ type fakeData struct {
 	// gone are node group names that are listed but no longer described.
 	gone  []string
 	addon *ekstypes.Addon
+	// fargate are the Fargate profiles; goneFargate are names listed but no
+	// longer described.
+	fargate     []ekstypes.FargateProfile
+	goneFargate []string
 }
 
 // fakeCloud implements the three client interfaces. A pass starts at each
@@ -213,6 +217,32 @@ func (f *fakeCloud) DescribeAddon(_ context.Context, in *eks.DescribeAddonInput,
 	return &eks.DescribeAddonOutput{Addon: d.addon}, nil
 }
 
+func (f *fakeCloud) ListFargateProfiles(_ context.Context, _ *eks.ListFargateProfilesInput, _ ...func(*eks.Options)) (*eks.ListFargateProfilesOutput, error) {
+	d, err := f.wantCall("eks:ListFargateProfiles")
+	if err != nil {
+		return nil, err
+	}
+	out := &eks.ListFargateProfilesOutput{}
+	for _, p := range d.fargate {
+		out.FargateProfileNames = append(out.FargateProfileNames, aws.ToString(p.FargateProfileName))
+	}
+	out.FargateProfileNames = append(out.FargateProfileNames, d.goneFargate...)
+	return out, nil
+}
+
+func (f *fakeCloud) DescribeFargateProfile(_ context.Context, in *eks.DescribeFargateProfileInput, _ ...func(*eks.Options)) (*eks.DescribeFargateProfileOutput, error) {
+	d, err := f.wantCall("eks:DescribeFargateProfile")
+	if err != nil {
+		return nil, err
+	}
+	for i := range d.fargate {
+		if aws.ToString(d.fargate[i].FargateProfileName) == aws.ToString(in.FargateProfileName) {
+			return &eks.DescribeFargateProfileOutput{FargateProfile: &d.fargate[i]}, nil
+		}
+	}
+	return nil, &ekstypes.ResourceNotFoundException{}
+}
+
 func fakeAPIError(code, message string) error {
 	return &smithy.GenericAPIError{Code: code, Message: message}
 }
@@ -354,6 +384,26 @@ func (f fakeNameless) DescribeNodegroup(_ context.Context, _ *eks.DescribeNodegr
 		return nil, err
 	}
 	return &eks.DescribeNodegroupOutput{Nodegroup: &d.nodegroups[0]}, nil
+}
+
+func (f fakeNameless) ListFargateProfiles(_ context.Context, _ *eks.ListFargateProfilesInput, _ ...func(*eks.Options)) (*eks.ListFargateProfilesOutput, error) {
+	d, err := f.wantCall("eks:ListFargateProfiles")
+	if err != nil {
+		return nil, err
+	}
+	out := &eks.ListFargateProfilesOutput{}
+	if len(d.fargate) > 0 {
+		out.FargateProfileNames = []string{"fp-a"}
+	}
+	return out, nil
+}
+
+func (f fakeNameless) DescribeFargateProfile(_ context.Context, _ *eks.DescribeFargateProfileInput, _ ...func(*eks.Options)) (*eks.DescribeFargateProfileOutput, error) {
+	d, err := f.wantCall("eks:DescribeFargateProfile")
+	if err != nil {
+		return nil, err
+	}
+	return &eks.DescribeFargateProfileOutput{FargateProfile: &d.fargate[0]}, nil
 }
 
 func (f fakeNameless) DescribeAddon(_ context.Context, _ *eks.DescribeAddonInput, _ ...func(*eks.Options)) (*eks.DescribeAddonOutput, error) {

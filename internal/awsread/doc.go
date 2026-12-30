@@ -2,10 +2,11 @@
 // to the VPC and paginated, handling throttling: the AWS kinds of
 // model.KeptFields (VPC, subnet, route table, Security Group, Network ACL,
 // network interface, NAT gateway, instance, RDS DB instance, EKS cluster,
-// node group and the VPC CNI add-on) and nothing else. Each object is
-// reduced to its kept fields by model.ReduceBody before it leaves the
-// package, which also drops account IDs, ARNs and every tag whose key
-// model.Source.KeptTagKeys does not hold.
+// node group, Fargate profile and the VPC CNI add-on) and nothing else. Each
+// object is reduced to its kept fields by model.ReduceBody before it leaves
+// the package, which also drops account IDs, ARNs and every tag whose key
+// model.Source.KeptTagKeys does not hold, except the ones model.KeptFields
+// lists.
 //
 // A body omits what AWS did not answer but keeps an answered false, 0, "" or
 // empty list. AWS answers its lists in no fixed order, so every list outside

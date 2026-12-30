@@ -263,6 +263,42 @@ func TestReadOrderDoesNotChangeTheDigest(t *testing.T) {
 	}
 }
 
+// Pod addresses of a node's interface come and go without changing the digest.
+func TestReadPodAddressesDoNotChangeTheDigest(t *testing.T) {
+	s := aws.String
+	digest := func(t *testing.T, tagged bool, pods ...string) model.Digest {
+		t.Helper()
+		d := testFull()
+		eni := &d.enis[0]
+		if tagged {
+			eni.TagSet = []ec2types.Tag{{Key: s("node.k8s.amazonaws.com/instance_id"), Value: s("i-0a")}}
+		}
+		eni.PrivateIpAddresses = []ec2types.NetworkInterfacePrivateIpAddress{
+			{PrivateIpAddress: s("10.0.1.10"), Primary: aws.Bool(true)}}
+		for _, ip := range pods {
+			eni.PrivateIpAddresses = append(eni.PrivateIpAddresses,
+				ec2types.NetworkInterfacePrivateIpAddress{PrivateIpAddress: s(ip), Primary: aws.Bool(false)})
+		}
+		eni.Ipv4Prefixes = []ec2types.Ipv4PrefixSpecification{{Ipv4Prefix: s(pods[0] + "/32")}}
+		res, err := testRead(t, fakeNew(d), testSource())
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+		got, err := model.ComputeDigest(model.Snapshot{Objects: res.Objects, Problems: res.Problems})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first, second := []string{"10.0.1.11", "10.0.1.12", "10.0.1.13"}, []string{"10.0.1.21", "10.0.1.22"}
+	if a, b := digest(t, true, first...), digest(t, true, second...); a != b {
+		t.Errorf("tagged interface: digests %s and %s differ", a, b)
+	}
+	if a, b := digest(t, false, first...), digest(t, false, second...); a == b {
+		t.Errorf("untagged interface: both digests are %s", a)
+	}
+}
+
 // Every object of a read, with its key, origin and order.
 func TestReadObjects(t *testing.T) {
 	res, err := testRead(t, fakeNew(testFull()), testSource())

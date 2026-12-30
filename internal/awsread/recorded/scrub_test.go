@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io/fs"
+	"net/netip"
 	"reflect"
 	"regexp"
 	"slices"
@@ -166,6 +168,7 @@ type wantDocument struct {
 	Cluster           *ekstypes.Cluster
 	Nodegroups        []ekstypes.Nodegroup
 	Addon             *ekstypes.Addon
+	FargateProfiles   []ekstypes.FargateProfile
 }
 
 // wantDecode reads the document by the SDK's field names, refusing others.
@@ -261,6 +264,7 @@ func wantFromRaw(t *testing.T, raw fstest.MapFS) map[model.ObjectKey]any {
 			Cluster           *ekstypes.Cluster
 			Nodegroup         *ekstypes.Nodegroup
 			Addon             *ekstypes.Addon
+			FargateProfile    *ekstypes.FargateProfile
 		}
 		if !strings.HasPrefix(name, "ec2-") && !strings.HasPrefix(name, "rds-") && !strings.HasPrefix(name, "eks-describe-") ||
 			name == "ec2-describe-security-group-rules.json" || name == "eks-describe-addon-coredns.json" {
@@ -305,6 +309,9 @@ func wantFromRaw(t *testing.T, raw fstest.MapFS) map[model.ObjectKey]any {
 		}
 		if file.Addon != nil {
 			add(model.KindEKSAddon, *file.Addon.AddonName, file.Addon)
+		}
+		if file.FargateProfile != nil {
+			add(model.KindFargateProfile, *file.FargateProfile.FargateProfileName, file.FargateProfile)
 		}
 	}
 	return out
@@ -406,6 +413,255 @@ func TestScrubWithoutEKS(t *testing.T) {
 		if strings.HasPrefix(string(o.Kind), "aws:eks/") {
 			t.Errorf("read %s", o.Key)
 		}
+	}
+}
+
+// wantRawFargate is wantRaw with the files record.sh writes for each name of a
+// Fargate profile.
+func wantRawFargate(names ...string) fstest.MapFS {
+	raw := wantRaw()
+	raw["eks-list-fargate-profiles.json"] = &fstest.MapFile{Data: []byte(`{"fargateProfileNames":["SENTINEL"]}`)}
+	for _, name := range names {
+		raw["eks-describe-fargate-profile-"+name+".json"] = &fstest.MapFile{Data: []byte(
+			`{"fargateProfile":{"fargateProfileName":"` + name + `","clusterName":"lab",
+			"fargateProfileArn":"arn:aws:eks:eu-central-1:` + testOwner + `:fargateprofile/lab/` + name + `/x",
+			"podExecutionRoleArn":"arn:aws:iam::` + testOwner + `:role/pods","createdAt":"2026-01-02T03:04:05.123000+03:00",
+			"subnets":["subnet-0b"],"status":"ACTIVE","tags":{"owner":"SENTINEL-` + testOwner + `"},
+			"selectors":[{"namespace":"jobs-*","labels":{"owner":"acct-` + testOwner + `"}},{"namespace":"web"}]}}`)}
+	}
+	return raw
+}
+
+// Criterion 19.
+func TestScrubFargateProfiles(t *testing.T) {
+	// Three profiles make the recording's list take two pages.
+	raw := wantRawFargate("fp-a", "fp-b", "fp-c")
+	doc := wantScrub(t, raw)
+	for _, s := range []string{testOwner, "arn:", "SENTINEL"} {
+		if strings.Contains(string(doc), s) {
+			t.Errorf("the document holds %q:\n%s", s, doc)
+		}
+	}
+	if d := wantDecode(t, doc); len(d.FargateProfiles) != 3 {
+		t.Fatalf("document %s", doc)
+	}
+	_, objects := wantRead(t, doc)
+	want := wantFromRaw(t, raw)
+	if len(objects) != len(want) {
+		t.Errorf("%d objects, want %d", len(objects), len(want))
+	}
+	for _, name := range []string{"fp-a", "fp-b", "fp-c"} {
+		key := model.NewObjectKey(model.KindFargateProfile, "", name)
+		o, ok := objects[key]
+		if !ok {
+			t.Errorf("%s was not read", key)
+			continue
+		}
+		var got any
+		if err := json.Unmarshal(o.Body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want[key]) {
+			t.Errorf("%s:\n%v\nwant\n%v", key, got, want[key])
+		}
+	}
+}
+
+func TestScrubWithoutFargateProfiles(t *testing.T) {
+	doc := wantScrub(t, wantRawFargate())
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(doc, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := fields["FargateProfiles"]; ok {
+		t.Errorf("FargateProfiles = %s, want no field", v)
+	}
+	_, objects := wantRead(t, doc)
+	for _, o := range objects {
+		if o.Kind == model.KindFargateProfile {
+			t.Errorf("read %s", o.Key)
+		}
+	}
+}
+
+func TestScrubFargateProfileWithoutTheCluster(t *testing.T) {
+	raw := wantRawFargate("fp-a")
+	for name := range raw {
+		if name == "eks-describe-cluster.json" || strings.HasPrefix(name, "eks-describe-nodegroup-") ||
+			name == "eks-describe-addon-vpc-cni.json" {
+			delete(raw, name)
+		}
+	}
+	doc, err := recorded.Scrub(raw)
+	if err == nil || doc != nil || !strings.Contains(err.Error(), "eks-describe-fargate-profile-fp-a.json") {
+		t.Errorf("got %s, %v; want an error naming the profile file", doc, err)
+	}
+}
+
+// Real public resolvers: outside every special-purpose block.
+const (
+	testPublicInstance = "8.8.8.8"
+	testPublicPod      = "9.9.9.9"
+	testPublicNAT      = "1.1.1.1"
+)
+
+func wantRawPublic() fstest.MapFS {
+	raw := wantRaw()
+	files := map[string]string{
+		"ec2-describe-instances.json": `{"Reservations":[{"Instances":[{"InstanceId":"i-0a","SubnetId":"` + testSubnet + `",
+			"VpcId":"vpc-0aaa","PrivateIpAddress":"10.0.1.30","PublicIpAddress":"` + testPublicInstance + `"}]}]}`,
+		"ec2-describe-network-interfaces.json": `{"NetworkInterfaces":[{"NetworkInterfaceId":"eni-0a","SubnetId":"` + testSubnet + `",
+			"VpcId":"vpc-0aaa","PrivateIpAddresses":[
+			{"Primary":true,"PrivateIpAddress":"10.0.1.30","Association":{"PublicIp":"` + testPublicInstance + `"}},
+			{"Primary":false,"PrivateIpAddress":"10.0.1.31","Association":{"PublicIp":"` + testPublicPod + `"}}]}]}`,
+		"ec2-describe-nat-gateways.json": `{"NatGateways":[{"NatGatewayId":"nat-0a","SubnetId":"` + testSubnet + `","VpcId":"vpc-0aaa",
+			"State":"available","NatGatewayAddresses":[{"PrivateIp":"10.0.1.40","PublicIp":"` + testPublicNAT + `"}]}]}`,
+	}
+	for name, content := range files {
+		raw[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	return raw
+}
+
+// Criterion 20.
+func TestScrubReplacesPublicAddresses(t *testing.T) {
+	raw := wantRawPublic()
+	doc := wantScrub(t, raw)
+	for _, s := range []string{testPublicInstance, testPublicPod, testPublicNAT} {
+		if strings.Contains(string(doc), s) {
+			t.Errorf("the document holds %s:\n%s", s, doc)
+		}
+	}
+	d := wantDecode(t, doc)
+	if len(d.Instances) != 1 || len(d.NetworkInterfaces) != 1 || len(d.NatGateways) != 1 ||
+		len(d.NetworkInterfaces[0].PrivateIpAddresses) != 2 || len(d.NatGateways[0].NatGatewayAddresses) != 1 {
+		t.Fatalf("document %s", doc)
+	}
+	public := map[string]string{}
+	note := func(original string, got *string) {
+		t.Helper()
+		if got == nil {
+			t.Fatalf("no replacement for %s: %s", original, doc)
+		}
+		addr, err := netip.ParseAddr(*got)
+		if err != nil || !netip.MustParsePrefix("203.0.113.0/24").Contains(addr) {
+			t.Errorf("%s became %q, want an address of 203.0.113.0/24", original, *got)
+		}
+		if old, ok := public[original]; ok && old != *got {
+			t.Errorf("%s became both %s and %s", original, old, *got)
+		}
+		public[original] = *got
+	}
+	note(testPublicInstance, d.Instances[0].PublicIpAddress)
+	for _, a := range d.NetworkInterfaces[0].PrivateIpAddresses {
+		original := testPublicPod
+		if *a.PrivateIpAddress == "10.0.1.30" {
+			original = testPublicInstance
+		}
+		if a.Association == nil {
+			t.Fatalf("no association: %s", doc)
+		}
+		note(original, a.Association.PublicIp)
+	}
+	note(testPublicNAT, d.NatGateways[0].NatGatewayAddresses[0].PublicIp)
+	if public[testPublicInstance] == public[testPublicPod] || public[testPublicInstance] == public[testPublicNAT] ||
+		public[testPublicPod] == public[testPublicNAT] {
+		t.Errorf("different addresses share a replacement: %v", public)
+	}
+	if again := wantScrub(t, wantRawPublic()); !bytes.Equal(again, doc) {
+		t.Errorf("two scrubs differ:\n%s\n%s", doc, again)
+	}
+	// Everything but the public addresses, private ones included, is as in the raw files.
+	_, objects := wantRead(t, doc)
+	replace := strings.NewReplacer(testPublicInstance, public[testPublicInstance],
+		testPublicPod, public[testPublicPod], testPublicNAT, public[testPublicNAT])
+	for key, body := range wantFromRaw(t, raw) {
+		o, ok := objects[key]
+		if !ok {
+			t.Errorf("%s was not read", key)
+			continue
+		}
+		text, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want, got any
+		if err := json.Unmarshal([]byte(replace.Replace(string(text))), &want); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(o.Body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n%v\nwant\n%v", key, got, want)
+		}
+	}
+}
+
+// Criterion 21: the range holds 256 addresses.
+func TestScrubPublicAddressesRunOut(t *testing.T) {
+	rawWith := func(n int) fstest.MapFS {
+		addresses := make([]string, n)
+		for i := range addresses {
+			addresses[i] = fmt.Sprintf(`{"Primary":%t,"PrivateIpAddress":"10.0.%d.%d","Association":{"PublicIp":"8.8.%d.%d"}}`,
+				i == 0, i/250, i%250+4, i/250, i%250+1)
+		}
+		raw := wantRaw()
+		raw["ec2-describe-network-interfaces.json"] = &fstest.MapFile{Data: []byte(
+			`{"NetworkInterfaces":[{"NetworkInterfaceId":"eni-0a","SubnetId":"` + testSubnet + `","VpcId":"vpc-0aaa",` +
+				`"PrivateIpAddresses":[` + strings.Join(addresses, ",") + `]}]}`)}
+		return raw
+	}
+	wantScrub(t, rawWith(200))
+	doc, err := recorded.Scrub(rawWith(257))
+	if err == nil || doc != nil {
+		t.Fatalf("got %d bytes, %v; want an error", len(doc), err)
+	}
+	if strings.Contains(err.Error(), "8.8.") {
+		t.Errorf("the error quotes an address: %v", err)
+	}
+}
+
+// Criterion 22. Each case puts one CIDR in one place of the raw files.
+func TestScrubPublicCIDRs(t *testing.T) {
+	places := []struct{ name, file, content string }{
+		{"VPC", "ec2-describe-vpcs.json", `{"Vpcs":[{"VpcId":"vpc-0aaa","CidrBlock":"CIDR"}]}`},
+		{"Security Group ingress", "ec2-describe-security-groups.json", `{"SecurityGroups":[{"GroupId":"` + testGroup + `","VpcId":"vpc-0aaa",
+			"IpPermissions":[{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"IpRanges":[{"CidrIp":"CIDR"}]}]}]}`},
+		{"Security Group egress", "ec2-describe-security-groups.json", `{"SecurityGroups":[{"GroupId":"` + testGroup + `","VpcId":"vpc-0aaa",
+			"IpPermissionsEgress":[{"IpProtocol":"-1","IpRanges":[{"CidrIp":"CIDR"}]}]}]}`},
+		{"ACL entry", "ec2-describe-network-acls.json", `{"NetworkAcls":[{"NetworkAclId":"acl-0a","VpcId":"vpc-0aaa",
+			"Entries":[{"RuleNumber":100,"Egress":false,"Protocol":"-1","RuleAction":"allow","CidrBlock":"CIDR"}]}]}`},
+		{"route destination", "ec2-describe-route-tables.json", `{"RouteTables":[{"RouteTableId":"rtb-0a","VpcId":"vpc-0aaa",
+			"Routes":[{"DestinationCidrBlock":"CIDR","GatewayId":"igw-0a","State":"active"}]}]}`},
+	}
+	for _, place := range places {
+		t.Run(place.name, func(t *testing.T) {
+			rawWith := func(cidr string) fstest.MapFS {
+				raw := wantRaw()
+				raw[place.file] = &fstest.MapFile{Data: []byte(strings.ReplaceAll(place.content, "CIDR", cidr))}
+				return raw
+			}
+			for _, cidr := range []string{"8.8.8.0/24", "9.9.9.9/32"} {
+				doc, err := recorded.Scrub(rawWith(cidr))
+				if err == nil || doc != nil {
+					t.Errorf("%s: got %s, %v; want an error", cidr, doc, err)
+					continue
+				}
+				address, _, _ := strings.Cut(cidr, "/")
+				if !strings.Contains(err.Error(), place.file) || strings.Contains(err.Error(), address) {
+					t.Errorf("%s: %q must name %s and not the address", cidr, err, place.file)
+				}
+			}
+			for _, cidr := range []string{"0.0.0.0/0", "10.0.0.0/8", "100.64.0.0/16", "198.51.100.0/24"} {
+				doc, err := recorded.Scrub(rawWith(cidr))
+				if err != nil {
+					t.Errorf("%s: %v", cidr, err)
+				} else if !strings.Contains(string(doc), cidr) {
+					t.Errorf("%s is not in the document: %s", cidr, doc)
+				}
+			}
+		})
 	}
 }
 
