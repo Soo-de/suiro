@@ -39,6 +39,7 @@ type document struct {
 	Cluster           *ekstypes.Cluster
 	Nodegroups        []ekstypes.Nodegroup
 	Addon             *ekstypes.Addon
+	FargateProfiles   []ekstypes.FargateProfile
 }
 
 // Recording is one scrubbed recording of a VPC.
@@ -247,6 +248,35 @@ func (c eksReplay) DescribeNodegroup(
 		return nil, eksNotFound()
 	}
 	return &eks.DescribeNodegroupOutput{Nodegroup: &c.r.doc.Nodegroups[i]}, nil
+}
+
+func (c eksReplay) ListFargateProfiles(
+	_ context.Context, in *eks.ListFargateProfilesInput, _ ...func(*eks.Options),
+) (*eks.ListFargateProfilesOutput, error) {
+	if !c.hasCluster(in.ClusterName) {
+		return nil, eksNotFound()
+	}
+	names := make([]string, len(c.r.doc.FargateProfiles))
+	for i, p := range c.r.doc.FargateProfiles {
+		names[i] = aws.ToString(p.FargateProfileName)
+	}
+	items, next, err := page(names, in.NextToken)
+	if err != nil {
+		return nil, err
+	}
+	return &eks.ListFargateProfilesOutput{FargateProfileNames: items, NextToken: next}, nil
+}
+
+func (c eksReplay) DescribeFargateProfile(
+	_ context.Context, in *eks.DescribeFargateProfileInput, _ ...func(*eks.Options),
+) (*eks.DescribeFargateProfileOutput, error) {
+	i := slices.IndexFunc(c.r.doc.FargateProfiles, func(p ekstypes.FargateProfile) bool {
+		return aws.ToString(p.FargateProfileName) == aws.ToString(in.FargateProfileName)
+	})
+	if !c.hasCluster(in.ClusterName) || i < 0 {
+		return nil, eksNotFound()
+	}
+	return &eks.DescribeFargateProfileOutput{FargateProfile: &c.r.doc.FargateProfiles[i]}, nil
 }
 
 func (c eksReplay) DescribeAddon(

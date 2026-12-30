@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -24,18 +26,111 @@ const (
 	clusterFile    = "eks-describe-cluster.json"
 	nodegroupFiles = "eks-describe-nodegroup-*.json"
 	addonFile      = "eks-describe-addon-vpc-cni.json"
+	fargateFiles   = "eks-describe-fargate-profile-*.json"
 
 	noAccount = "000000000000"
 )
 
 var accountNumber = regexp.MustCompile(`^[0-9]{12}$`)
 
+var (
+	// replacements is the documentation block public addresses are rewritten into.
+	replacements   = netip.MustParsePrefix("203.0.113.0/24")
+	specialPurpose = model.SpecialPurposeIPv4()
+)
+
 // scrubber reads the raw files and remembers the account numbers they hold.
 type scrubber struct {
 	raw      fs.FS
 	accounts map[string]bool
+	// replaced maps each public address met to what the document holds instead.
+	replaced map[netip.Addr]netip.Addr
 	lists    []listed
 	err      error
+}
+
+// isPublic reports whether p reaches outside the special-purpose blocks.
+func isPublic(p netip.Prefix) bool {
+	return !slices.ContainsFunc(specialPurpose, func(block netip.Prefix) bool {
+		return block.Bits() <= p.Bits() && block.Contains(p.Addr())
+	})
+}
+
+// replaceAddress rewrites the public address holder[name], if there is one.
+func (s *scrubber) replaceAddress(file string, holder map[string]any, name string) error {
+	text, _ := holder[name].(string)
+	if text == "" {
+		return nil
+	}
+	addr, err := netip.ParseAddr(text)
+	if err != nil || !addr.Is4() {
+		return fmt.Errorf("recorded: %s holds a public address that is not IPv4", file)
+	}
+	if !isPublic(netip.PrefixFrom(addr, addr.BitLen())) {
+		return nil
+	}
+	to, known := s.replaced[addr]
+	if !known {
+		if len(s.replaced) == 1<<(32-replacements.Bits()) {
+			return fmt.Errorf("recorded: %s: more public addresses than %s holds", file, replacements)
+		}
+		block := replacements.Addr().As4()
+		block[3] = byte(len(s.replaced) & 0xff) // below the size of the /24
+		to = netip.AddrFrom4(block)
+		s.replaced[addr] = to
+	}
+	holder[name] = to.String()
+	return nil
+}
+
+// replaceAddresses rewrites the public addresses of body, the reduced form of o.
+func (s *scrubber) replaceAddresses(o object, body map[string]any) error {
+	var list, name string
+	switch o.kind {
+	case model.KindInstance:
+		return s.replaceAddress(o.file, body, "PublicIpAddress")
+	case model.KindNetworkInterface:
+		list, name = "PrivateIpAddresses", "Association"
+	case model.KindNATGateway:
+		list = "NatGatewayAddresses"
+	default:
+		return nil
+	}
+	elements, _ := body[list].([]any)
+	for _, element := range elements {
+		holder, _ := element.(map[string]any)
+		if name != "" {
+			holder, _ = holder[name].(map[string]any)
+		}
+		if err := s.replaceAddress(o.file, holder, "PublicIp"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hasPublicRange reports whether a string under v is, or lists with commas, a
+// CIDR with public addresses, 0.0.0.0/0 aside.
+func hasPublicRange(v any) bool {
+	switch v := v.(type) {
+	case map[string]any:
+		for _, field := range v {
+			if hasPublicRange(field) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(v, hasPublicRange)
+	case string:
+		for part := range strings.SplitSeq(v, ",") {
+			p, err := netip.ParsePrefix(strings.TrimSpace(part))
+			everything := p.Bits() == 0 && p.Addr().IsUnspecified()
+			if err == nil && p.Addr().Is4() && !everything && isPublic(p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // decode reads the file name into answer. Its errors name the file only, since
@@ -199,8 +294,30 @@ func (s *scrubber) ec2Lists() ([]listed, string, error) {
 	return s.lists, vpcID, s.err
 }
 
-// eksObjects reads the EKS answers there are. The cluster and the add-on are
-// nil without their file.
+// fargateProfiles reads the profile answers there are, which need cluster.
+func (s *scrubber) fargateProfiles(cluster *object) ([]object, error) {
+	names, err := fs.Glob(s.raw, fargateFiles)
+	if err != nil {
+		return nil, fmt.Errorf("recorded: list %s: %w", fargateFiles, err)
+	}
+	var profiles []object
+	for _, name := range names {
+		var answer struct{ FargateProfile *ekstypes.FargateProfile }
+		if err := s.decode(name, &answer); err != nil {
+			return nil, err
+		}
+		if cluster == nil || answer.FargateProfile == nil {
+			return nil, fmt.Errorf("recorded: %s has no %s beside it or no Fargate profile", name, clusterFile)
+		}
+		profiles = append(profiles, object{
+			model.KindFargateProfile, name, answer.FargateProfile.FargateProfileName, answer.FargateProfile,
+		})
+	}
+	return profiles, nil
+}
+
+// eksObjects reads the cluster, add-on and node group answers there are. The
+// cluster and the add-on are nil without their file.
 func (s *scrubber) eksObjects(vpcID string) (cluster, addon *object, nodegroups []object, err error) {
 	var described struct{ Cluster *ekstypes.Cluster }
 	switch err := s.decode(clusterFile, &described); {
@@ -260,6 +377,12 @@ func (s *scrubber) body(o object) (any, error) {
 		return nil, fmt.Errorf("recorded: %s could not be reduced", o.file)
 	}
 	blanked := s.blank(tree).(map[string]any)
+	if err := s.replaceAddresses(o, blanked); err != nil {
+		return nil, err
+	}
+	if hasPublicRange(blanked) {
+		return nil, fmt.Errorf("recorded: %s holds a public CIDR", o.file)
+	}
 	// The SDK holds ConfigurationValues as a string. An unreadable one is null
 	// here, and the text "null" reduces to null again.
 	if values, ok := blanked["ConfigurationValues"]; ok && o.kind == model.KindEKSAddon {
@@ -275,9 +398,12 @@ func (s *scrubber) body(o object) (any, error) {
 // Scrub turns the raw files of one deploy/aws-lab/record.sh run, at the root
 // of raw, into the document Load reads. It holds only what awsread.Reduce
 // keeps of each object a read would take, with account numbers written as
-// 000000000000. An error names the file, never its content.
+// 000000000000. Every public IPv4 address of an instance, interface or NAT
+// gateway is written as one of 203.0.113.0/24, the same one for the same
+// address. It errors when those run out, and when a kept CIDR is a public
+// range other than 0.0.0.0/0. An error names the file, never its content.
 func Scrub(raw fs.FS) ([]byte, error) {
-	s := &scrubber{raw: raw, accounts: map[string]bool{}}
+	s := &scrubber{raw: raw, accounts: map[string]bool{}, replaced: map[netip.Addr]netip.Addr{}}
 	lists, vpcID, err := s.ec2Lists()
 	if err != nil {
 		return nil, err
@@ -286,9 +412,18 @@ func Scrub(raw fs.FS) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	profiles, err := s.fargateProfiles(cluster)
+	if err != nil {
+		return nil, err
+	}
+	lists = append(lists, listed{"Nodegroups", nodegroups})
+	// A document without profiles has no field for them.
+	if len(profiles) > 0 {
+		lists = append(lists, listed{"FargateProfiles", profiles})
+	}
 	// Bodies are made only now, when every account number is known.
 	doc := map[string]any{}
-	for _, l := range append(lists, listed{"Nodegroups", nodegroups}) {
+	for _, l := range lists {
 		bodies := make([]any, 0, len(l.objects))
 		for _, o := range l.objects {
 			body, err := s.body(o)

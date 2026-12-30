@@ -2,6 +2,10 @@
 // deploy/aws-lab/record.sh run to standard output:
 //
 //	go run ./internal/awsread/recorded/scrub <raw directory>
+//
+// Public IPv4 addresses of instances, interfaces and NAT gateways are written
+// as addresses of 203.0.113.0/24. A public CIDR other than 0.0.0.0/0 is an
+// error.
 package main
 
 import (
