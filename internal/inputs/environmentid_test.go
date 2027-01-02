@@ -166,12 +166,16 @@ func TestEnvIDSurroundingSpaceRefused(t *testing.T) {
 					t.Fatalf("%s = %+v, want %q refused", file, f, v[key])
 				}
 				want := strconv.Quote(v[key]) + " starts or ends with a space"
-				// A parameter value may be a secret by mistake, so its
+				// These values may be a secret by mistake, so their
 				// refusal names the field alone.
-				if key == "parameterValue" {
-					field, want = "helm.parameters[0].value", " starts or ends with a space"
-					if strings.Contains(f.Refused, "v1") {
-						t.Errorf("Refused %q repeats the parameter value", f.Refused)
+				hidden := map[string]string{
+					"repoURL": "repoURL", "valueFiles": "helm.valueFiles[0]",
+					"parameterValue": "helm.parameters[0].value",
+				}
+				if name, ok := hidden[key]; ok {
+					field, want = name, " starts or ends with a space"
+					if value := testEnvIDValues()[key]; strings.Contains(f.Refused, value) {
+						t.Errorf("Refused %q repeats the value of %s", f.Refused, name)
 					}
 				}
 				for _, part := range strings.Split(f.Refused, "; ") {

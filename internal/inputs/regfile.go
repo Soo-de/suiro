@@ -146,11 +146,12 @@ func checkApplication(a model.ApplicationSpec) []string {
 	c.name("team", a.Team)
 	c.name("environment", a.Environment)
 	s := a.Source
-	if c.trimmed("repoURL", s.RepoURL) {
+	// A URL can carry credentials, so neither it nor the parser's text is shown.
+	if c.trimmedHidden("repoURL", s.RepoURL) {
 		if s.RepoURL == "" {
 			c.add("repoURL is missing")
 		} else if _, err := githubapp.ParseRepoURL(s.RepoURL); err != nil {
-			c.add("repoURL: %v", err)
+			c.add("repoURL is not of the form https://host/owner/name without user info, query, fragment or escapes")
 		}
 	}
 	c.path("path", s.Path)
@@ -192,6 +193,16 @@ func (c *fieldCheck) trimmed(field, value string) bool {
 	return false
 }
 
+// trimmedHidden is trimmed for a value that may be a secret: the message,
+// which is logged and served, does not repeat it.
+func (c *fieldCheck) trimmedHidden(field, value string) bool {
+	if strings.TrimSpace(value) == value {
+		return true
+	}
+	c.add("%s starts or ends with a space", field)
+	return false
+}
+
 // name checks a value that becomes a part of source IDs.
 func (c *fieldCheck) name(field, value string) {
 	if !c.trimmed(field, value) {
@@ -207,13 +218,14 @@ func (c *fieldCheck) name(field, value string) {
 
 // path checks that value stays inside the directory it is relative to.
 func (c *fieldCheck) path(field, value string) {
-	if !c.trimmed(field, value) {
-		return
-	}
-	if strings.HasPrefix(value, "/") || strings.Contains(value, `\`) ||
-		slices.Contains(strings.Split(value, "/"), "..") {
+	if c.trimmed(field, value) && !relativePath(value) {
 		c.add("%s %q is not a relative path without \"..\"", field, value)
 	}
+}
+
+func relativePath(value string) bool {
+	return !strings.HasPrefix(value, "/") && !strings.Contains(value, `\`) &&
+		!slices.Contains(strings.Split(value, "/"), "..")
 }
 
 func (c *fieldCheck) helm(render model.RenderKind, h model.HelmSource) {
@@ -221,14 +233,15 @@ func (c *fieldCheck) helm(render model.RenderKind, h model.HelmSource) {
 		c.add("helm is set but render is not helm")
 	}
 	c.trimmed("helm.releaseName", h.ReleaseName)
+	// Helm takes URLs with credentials as value files.
 	for i, file := range h.ValueFiles {
-		c.path(fmt.Sprintf("helm.valueFiles[%d]", i), file)
+		field := fmt.Sprintf("helm.valueFiles[%d]", i)
+		if c.trimmedHidden(field, file) && !relativePath(file) {
+			c.add("%s is not a relative path without \"..\"", field)
+		}
 	}
 	for i, p := range h.Parameters {
 		c.trimmed(fmt.Sprintf("helm.parameters[%d].name", i), p.Name)
-		// Not quoted: the message is logged, and the value may be a secret.
-		if strings.TrimSpace(p.Value) != p.Value {
-			c.add("helm.parameters[%d].value starts or ends with a space", i)
-		}
+		c.trimmedHidden(fmt.Sprintf("helm.parameters[%d].value", i), p.Value)
 	}
 }

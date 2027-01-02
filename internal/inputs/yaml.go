@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/netip"
 	"reflect"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,8 +33,74 @@ func documentJSON(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return yaml.YAMLToJSONStrict(doc)
+	j, err := yaml.YAMLToJSONStrict(doc)
+	if err != nil {
+		// The converter counts lines from the start of doc, a suffix of data.
+		return nil, yamlProblem(err, bytes.Count(data[:len(data)-len(doc)], []byte("\n")))
+	}
+	return j, nil
 }
+
+var yamlMessage = regexp.MustCompile(`^yaml: (?:unmarshal errors:\n\s*)?(?:line (\d+): )?(.*)`)
+
+// yamlKinds words the library messages that quote the file, by their prefix.
+var yamlKinds = []struct{ prefix, text string }{
+	{"unknown anchor ", `a value that starts with "*" names an anchor the file does not have; quote it`},
+	{"anchor ", "an anchor contains itself"},
+	{"key ", "a mapping has the same key twice"},
+	{"cannot decode ", "a value does not fit its YAML tag"},
+	{"invalid map key", `a mapping or list stands where a key belongs; quote a value that starts with "{"`},
+	{"document contains excessive aliasing", "the file uses too many aliases"},
+	{"map merge requires", "a merge key (<<) does not name a mapping"},
+	{"!!binary value", "a !!binary value is not base64"},
+}
+
+// yamlPhrases are the syntax messages that hold nothing of the file, and so
+// are repeated as they are.
+var yamlPhrases = []string{
+	"mapping values are not allowed in this context",
+	"mapping keys are not allowed in this context",
+	"block sequence entries are not allowed in this context",
+	"did not find expected key",
+	"did not find expected '-' indicator",
+	"did not find expected ',' or ']'",
+	"did not find expected ',' or '}'",
+	"could not find expected ':'",
+	"did not find expected node content",
+	"found character that cannot start any token",
+	"found a tab character that violates indentation",
+	"found a tab character where an indentation space is expected",
+	"found unexpected end of stream",
+	"found unknown escape character",
+	"control characters are not allowed",
+}
+
+// yamlProblem words a YAML library error without passing any of its text
+// through but the phrases above: a message can quote a secret. skipped is the
+// number of lines of the file ahead of what the library read.
+func yamlProblem(err error, skipped int) error {
+	text := "the YAML is not valid"
+	m := yamlMessage.FindStringSubmatch(err.Error())
+	if m == nil {
+		return errors.New(text)
+	}
+	if slices.Contains(yamlPhrases, m[2]) {
+		text = m[2]
+	}
+	for _, k := range yamlKinds {
+		if strings.HasPrefix(m[2], k.prefix) {
+			text = k.text
+			break
+		}
+	}
+	if line, err := strconv.Atoi(m[1]); err == nil {
+		text = fmt.Sprintf("line %d: %s", line+skipped, text)
+	}
+	return errors.New(text)
+}
+
+// shownName is a field name safe to repeat: a value can end up as a key.
+var shownName = regexp.MustCompile(`^[A-Za-z_-]{1,40}$`)
 
 // decodeStrictJSON is decodeJSON that also errors on a field v does not have.
 func decodeStrictJSON(j []byte, v any) error {
@@ -44,12 +112,18 @@ func decodeStrictJSON(j []byte, v any) error {
 // is worded for the file's author, with no Go names.
 func decodeJSON(j []byte, v any, opts ...json.Options) error {
 	err := json.Unmarshal(j, v, opts...)
+	if err == nil {
+		return nil
+	}
 	var se *json.SemanticError
 	if !errors.As(err, &se) {
-		return err
+		return errors.New("the value cannot be read")
 	}
 	if errors.Is(se.Err, json.ErrUnknownName) {
-		unknown := fmt.Errorf("unknown field %q", se.JSONPointer.LastToken())
+		unknown := errors.New("unknown field (name not shown, it may be a value)")
+		if name := se.JSONPointer.LastToken(); shownName.MatchString(name) {
+			unknown = fmt.Errorf("unknown field %q", name)
+		}
 		if in := fieldPath(se.JSONPointer.Parent()); in != "" {
 			return fmt.Errorf("%w in %s", unknown, in)
 		}
@@ -59,7 +133,7 @@ func decodeJSON(j []byte, v any, opts ...json.Options) error {
 	switch {
 	// A number the field cannot hold, such as a port above 65535.
 	case se.JSONKind == '0' && len(se.JSONValue) > 0:
-		why = fmt.Errorf("the number %s is not allowed here", se.JSONValue)
+		why = errors.New("this number is not allowed here")
 	case se.JSONKind == '"' && se.GoType == reflect.TypeFor[netip.Prefix]():
 		// The error names only where the value starts, and j parsed up to it.
 		value, _ := jsontext.NewDecoder(bytes.NewReader(j[se.ByteOffset:])).ReadValue()
@@ -118,7 +192,7 @@ func onlyDocument(data []byte) ([]byte, error) {
 		if err := d.Decode(&n); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
-			return nil, err
+			return nil, yamlProblem(err, 0)
 		}
 		if len(n.Content) == 0 || n.Content[0].ShortTag() == "!!null" {
 			continue
