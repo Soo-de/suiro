@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 
 	suirov1 "github.com/Soo-de/suiro/internal/gen/suiro/v1"
@@ -30,7 +31,8 @@ func NewCollectorServer(c Collector, errs CollectorErrors, messageLimit int, opt
 	if messageLimit <= 0 {
 		return nil, errors.New("rpc: collector server: message limit must be positive")
 	}
-	srv, h := newServer(messageLimit, opts...)
+	policy := grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: keepaliveMinTime})
+	srv, h := newServer(messageLimit, append([]grpc.ServerOption{policy}, opts...)...)
 	suirov1.RegisterCollectorServiceServer(srv, &collectorHandler{c: c, errs: errs})
 	h.SetServingStatus(suirov1.CollectorService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
 	return srv, nil

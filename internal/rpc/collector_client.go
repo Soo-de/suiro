@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 
 	suirov1 "github.com/Soo-de/suiro/internal/gen/suiro/v1"
@@ -32,7 +33,10 @@ func NewCollectorClient(target string, messageLimit int) (*CollectorClient, erro
 	if messageLimit <= 0 {
 		return nil, errors.New("rpc: collector client: message limit must be positive")
 	}
-	conn, err := dial(target, messageLimit)
+	conn, err := dial(target, messageLimit, grpc.WithKeepaliveParams(keepalive.ClientParameters{
+		Time:    keepaliveTime,
+		Timeout: keepaliveTimeout,
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("rpc: collector client: %w", err)
 	}
