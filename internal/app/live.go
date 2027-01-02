@@ -120,11 +120,15 @@ func buildLive(ctx context.Context, live config.LiveMode, git, cloud rpc.Collect
 	if err != nil {
 		return liveParts{}, fmt.Errorf("registrations folder %q: %w", live.RegistrationsDir, err)
 	}
-	set := liveSet{environments: svc.Environments, view: svc.View, rebuild: shareOpening(svc.Rebuild), analyses: st, analyzer: analyzer}
+	set := liveSet{
+		environments: svc.Environments, view: svc.View, rebuild: shareOpening(svc.Rebuild), analyses: st, analyzer: analyzer,
+		registrationFiles: svc.RegistrationFiles, folderError: svc.FolderError,
+	}
 	h, err := api.NewHandler(api.Options{
 		Analyses:       st,
 		Environments:   set,
 		Sources:        set,
+		Registrations:  set,
 		Explainer:      set,
 		ExplainTimeout: explainTimeout,
 		Log:            log,
@@ -189,15 +193,18 @@ func liveProfile(live config.LiveMode) (model.ClusterProfile, error) {
 	return profile, nil
 }
 
-// liveSet is live mode's api.EnvironmentLister, api.SourceLister and
-// api.Explainer; its functions are inputs.Service's, and it is safe for
-// concurrent use.
+// liveSet is live mode's api.EnvironmentLister, api.SourceLister,
+// api.RegistrationLister and api.Explainer; its functions are inputs.Service's,
+// and it is safe for concurrent use.
 type liveSet struct {
 	environments func() []string
 	view         func(string) (inputs.View, error)
 	rebuild      func(context.Context, model.Analysis) (model.Bundle, error)
 	analyses     store.AnalysisStore
 	analyzer     core.Analyzer
+
+	registrationFiles func() []inputs.RegistrationFile
+	folderError       func() string
 }
 
 // Environments lists the environments the Service reports, each with the
@@ -242,6 +249,33 @@ func (s liveSet) Sources(_ context.Context, environment string) ([]api.Registere
 		out = append(out, rs)
 	}
 	return out, nil
+}
+
+// Registrations lists the registration files of the last good scan.
+func (s liveSet) Registrations(context.Context) (api.RegistrationList, error) {
+	// The error is read first: it is cleared only once the files of the good
+	// scan are published, so old files never look current.
+	out := api.RegistrationList{FolderError: s.folderError()}
+	for _, f := range s.registrationFiles() {
+		out.Items = append(out.Items, liveRegistration(f))
+	}
+	return out, nil
+}
+
+// liveRegistration gives f its state. A refusal outranks a left-out reason:
+// the content must load before a conflict matters.
+func liveRegistration(f inputs.RegistrationFile) api.Registration {
+	r := api.Registration{
+		Path: f.Path, Kind: f.Identity.Kind, Name: f.Identity.Name, Team: f.Identity.Team,
+		Environment: f.Identity.Environment, State: api.RegistrationInForce,
+	}
+	switch {
+	case f.Refused != "":
+		r.State, r.Reason, r.EarlierInForce = api.RegistrationRefused, f.Refused, f.InForce()
+	case f.LeftOut != "":
+		r.State, r.Reason = api.RegistrationLeftOut, f.LeftOut
+	}
+	return r
 }
 
 // liveState maps a collector state to the API's closed set: "" (no report

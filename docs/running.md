@@ -24,6 +24,8 @@ The registrations folder holds one file per environment (`kind: Environment`, su
 `environments/<name>.yaml`) and one per application (`kind: Application`, suggested path
 `applications/<environment>/<team>/<name>.yaml`). Every `.yaml` and `.yml` file is read, in subfolders too; hidden files and folders
 are not. An invalid file keeps its last valid version in force, and records that conflict across files are left out.
+`GET /api/v1/registrations` lists every file with its state and, unless it is in force, the reason. A file is
+`in-force`, `refused` when its content cannot be read or breaks a rule, or `left-out` when it is valid but not used.
 
 ## Cluster profile
 
