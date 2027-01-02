@@ -34,12 +34,12 @@ type EnvironmentLister interface {
 	Environments(ctx context.Context) ([]Environment, error)
 }
 
-// SourceLister lists the registered git applications of an environment. It
-// returns an error wrapping ErrEnvironmentNotFound for an environment it does
+// SourceLister lists the registered git applications of an environment and the
+// collectors behind its sources. It returns an error wrapping ErrEnvironmentNotFound for an environment it does
 // not know, answered with 404; any other error is a 500, except a cancellation
 // of the request's own context, which is answered with nothing.
 type SourceLister interface {
-	Sources(ctx context.Context, environment string) ([]RegisteredSource, error)
+	Sources(ctx context.Context, environment string) (SourceList, error)
 }
 
 // ErrEnvironmentNotFound is wrapped by a SourceLister's error for an unknown

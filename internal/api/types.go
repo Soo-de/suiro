@@ -68,6 +68,18 @@ type ListedAnalysis struct {
 type SourceList struct {
 	// Items are sorted by ID.
 	Items []RegisteredSource `json:"items"`
+	// Collectors are those that read a source of the environment, sorted by
+	// Name; none in bundle mode.
+	Collectors []Collector `json:"collectors,omitempty"`
+}
+
+// Collector is one collector and whether the server still hears from it.
+type Collector struct {
+	Name   string `json:"name"`
+	Silent bool   `json:"silent"`
+	// LastHeardAt is when a report or read last arrived; zero when nothing was
+	// heard since the server started.
+	LastHeardAt time.Time `json:"lastHeardAt,omitzero"`
 }
 
 // RegistrationState says whether a registration file's content is used.

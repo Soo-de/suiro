@@ -23,7 +23,7 @@ func testSourcesSchema(t *testing.T, name string) *openapi3.Schema {
 
 func TestSourceListSchemaShape(t *testing.T) {
 	sh := shapeOf(testSourcesSchema(t, "SourceList"))
-	if got := slices.Sorted(maps.Keys(sh.properties)); !slices.Equal(got, []string{"items"}) {
+	if got := slices.Sorted(maps.Keys(sh.properties)); !slices.Equal(got, []string{"collectors", "items"}) {
 		t.Errorf("properties = %v", got)
 	}
 	if !slices.Equal(sh.required, []string{"items"}) {

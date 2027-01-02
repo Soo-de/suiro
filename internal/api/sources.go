@@ -22,14 +22,19 @@ func (h *handler) listSources(w http.ResponseWriter, r *http.Request) {
 		h.readFailed(w, r, op, err)
 		return
 	}
-	// Cloned so the lister's slice is neither reordered nor shared, and never nil,
-	// so an empty list is written as [].
-	items := append([]RegisteredSource{}, got...)
-	for i := range items {
-		items[i].ReadAt = items[i].ReadAt.UTC()
+	// Cloned so the lister's slices are neither reordered nor shared. Items is
+	// never nil, so an empty list is written as [].
+	got.Items = append([]RegisteredSource{}, got.Items...)
+	for i := range got.Items {
+		got.Items[i].ReadAt = got.Items[i].ReadAt.UTC()
 	}
-	slices.SortFunc(items, func(a, b RegisteredSource) int { return cmp.Compare(a.ID, b.ID) })
-	h.writeJSON(w, op, http.StatusOK, SourceList{Items: items})
+	slices.SortFunc(got.Items, func(a, b RegisteredSource) int { return cmp.Compare(a.ID, b.ID) })
+	got.Collectors = slices.Clone(got.Collectors)
+	for i := range got.Collectors {
+		got.Collectors[i].LastHeardAt = got.Collectors[i].LastHeardAt.UTC()
+	}
+	slices.SortFunc(got.Collectors, func(a, b Collector) int { return cmp.Compare(a.Name, b.Name) })
+	h.writeJSON(w, op, http.StatusOK, got)
 }
 
 // NewRegisteredSource returns the registration fields of src. The read fields

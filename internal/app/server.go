@@ -171,12 +171,12 @@ func bundleSources(b model.Bundle) []api.RegisteredSource {
 }
 
 // Sources implements api.SourceLister from the bundle file of environment.
-func (s *bundleSet) Sources(_ context.Context, environment string) ([]api.RegisteredSource, error) {
+func (s *bundleSet) Sources(_ context.Context, environment string) (api.SourceList, error) {
 	items, ok := s.sources[environment]
 	if !ok {
-		return nil, fmt.Errorf("no bundle of environment %q: %w", environment, api.ErrEnvironmentNotFound)
+		return api.SourceList{}, fmt.Errorf("no bundle of environment %q: %w", environment, api.ErrEnvironmentNotFound)
 	}
-	return items, nil
+	return api.SourceList{Items: items}, nil
 }
 
 // Explain implements api.Explainer from the bundle a was analyzed from.

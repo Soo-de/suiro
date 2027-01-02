@@ -24,11 +24,11 @@ type fakeSourcesAsked struct {
 	items []api.RegisteredSource
 }
 
-func (f *fakeSourcesAsked) Sources(_ context.Context, env string) ([]api.RegisteredSource, error) {
+func (f *fakeSourcesAsked) Sources(_ context.Context, env string) (api.SourceList, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.names = append(f.names, env)
-	return f.items, nil
+	return api.SourceList{Items: f.items}, nil
 }
 
 func testSourcesHandler(t *testing.T, l api.SourceLister) (http.Handler, *bytes.Buffer) {
