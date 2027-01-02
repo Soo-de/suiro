@@ -258,8 +258,9 @@ func TestReadsWatchEnd(t *testing.T) {
 			if len(warns) == 0 || warns[0].level != slog.LevelWarn || warns[0].attrs["collector"] != "git" {
 				t.Errorf(`"collector watch ended" records = %v, want a Warn with collector git`, warns)
 			}
+			// Each Watch also waits up to 3 heartbeats for news.
 			for _, d := range h.clock.durations() {
-				if d != fakeHeartbeat && d != fakeReload {
+				if d != fakeHeartbeat && d != fakeReload && (d <= 0 || d > 3*fakeHeartbeat) {
 					t.Errorf("a wait of %s was requested", d)
 				}
 			}

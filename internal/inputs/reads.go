@@ -109,6 +109,18 @@ type View struct {
 	// Profile is the admin profile of the environment; it is shared with
 	// Reads, so do not change it.
 	Profile model.ClusterProfile
+	// Collectors are those that read at least one of the Sources, sorted by
+	// Name; nil when there is no source.
+	Collectors []CollectorView
+}
+
+// CollectorView is whether the server still hears from one collector.
+type CollectorView struct {
+	Name   string // "cloud-collector" or "git-collector"
+	Silent bool   // nothing heard for three heartbeats outside a fetch
+	// LastHeardAt is when a status or snapshot last arrived; zero when nothing
+	// was heard.
+	LastHeardAt time.Time
 }
 
 // SourceView is one registered source and its read.
@@ -323,6 +335,7 @@ func (r *Reads) Run(ctx context.Context) error {
 	if !r.running.CompareAndSwap(false, true) {
 		return errors.New("inputs: Reads.Run called twice")
 	}
+	r.startSilenceClocks()
 	var wg sync.WaitGroup
 	for col, collector := range r.collectors {
 		if collector != nil {
@@ -357,6 +370,7 @@ func (r *Reads) View(environment string) (View, error) {
 
 // view is View with the problems unsorted.
 func (r *Reads) view(environment string) (View, error) {
+	now := r.now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	registered, ok := r.regs.environments[environment]
@@ -365,7 +379,9 @@ func (r *Reads) view(environment string) (View, error) {
 	}
 	profile, _ := r.regs.Profile(environment, r.global)
 	v := View{Environment: environment, Problems: r.regs.Problems(environment), Profile: profile}
+	var reading [collectorCount]bool
 	for _, src := range registered.sources {
+		reading[collectorOf(src.Kind)] = true
 		e := r.entries[src.ID]
 		sv := SourceView{Source: ownSource(e.src)}
 		if e.held != nil {
@@ -382,7 +398,26 @@ func (r *Reads) view(environment string) (View, error) {
 	if len(v.Problems) == 0 {
 		v.Problems = nil
 	}
+	v.Collectors = r.collectorViews(reading, now)
 	return v, nil
+}
+
+// collectorViews returns the views of the collectors reading marks, sorted by
+// name. The caller holds mu.
+func (r *Reads) collectorViews(reading [collectorCount]bool, now time.Time) []CollectorView {
+	var out []CollectorView
+	// In the order of their names.
+	for _, col := range [...]int{cloudCollector, gitCollector} {
+		if reading[col] {
+			w := &r.watches[col]
+			out = append(out, CollectorView{
+				Name:        collectorName(col) + "-collector",
+				Silent:      w.silent(now, r.silenceLimit()),
+				LastHeardAt: w.heardAt,
+			})
+		}
+	}
+	return out
 }
 
 // ownSource is a copy of src that shares nothing with it.

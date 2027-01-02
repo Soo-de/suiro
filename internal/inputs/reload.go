@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
 )
@@ -84,6 +85,7 @@ func (r *Reads) reload(scanned []scannedFile) {
 // before and after, sorted.
 func (r *Reads) apply(regs *Registrations, sources []model.Source) []string {
 	lists := watchLists(sources)
+	now := r.now()
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -100,7 +102,7 @@ func (r *Reads) apply(regs *Registrations, sources []model.Source) []string {
 	}
 	r.regs, r.entries = regs, entries
 	for col := range r.watches {
-		r.watches[col].replace(lists[col])
+		r.watches[col].replace(lists[col], now)
 	}
 	return environments
 }
@@ -112,10 +114,14 @@ func sameDefinition(a, b model.Source) bool {
 }
 
 // replace takes list if it differs: it ends the running Watch, or the wait
-// for the next one. The caller holds mu.
-func (w *watchState) replace(list []model.Source) {
+// for the next one. A first source starts the wait for news at now. The caller
+// holds mu.
+func (w *watchState) replace(list []model.Source, now time.Time) {
 	if reflect.DeepEqual(w.list, list) {
 		return
+	}
+	if len(w.list) == 0 {
+		w.since = now
 	}
 	w.list = list
 	w.gen++
