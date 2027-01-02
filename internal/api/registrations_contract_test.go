@@ -99,3 +99,31 @@ func TestContractListRegistrationsPost(t *testing.T) {
 		t.Errorf("POST = %d, want 405", rec.Code)
 	}
 }
+
+type wantCollectorSources struct{ list api.SourceList }
+
+func (s wantCollectorSources) Sources(context.Context, string) (api.SourceList, error) {
+	return s.list, nil
+}
+
+func TestContractSourcesCollectors(t *testing.T) {
+	heard := time.Date(2026, 12, 8, 9, 20, 11, 0, time.UTC)
+	o := handlerOptions(memory.New(time.Now), handlerLister{}, io.Discard)
+	o.Sources = wantCollectorSources{list: api.SourceList{
+		Items: []api.RegisteredSource{},
+		Collectors: []api.Collector{
+			{Name: "cloud-collector", Silent: true},
+			{Name: "git-collector", LastHeardAt: heard},
+		},
+	}}
+	h, err := api.NewHandler(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := handlerGet(t, h, "listSources", "/api/v1/environments/lab/sources")
+	want := `{"items":[],"collectors":[{"name":"cloud-collector","silent":true},` +
+		`{"name":"git-collector","silent":false,"lastHeardAt":"2026-12-08T09:20:11Z"}]}`
+	if got := strings.TrimSpace(string(body)); status != http.StatusOK || got != want {
+		t.Errorf("response = %d %s, want %s", status, got, want)
+	}
+}
