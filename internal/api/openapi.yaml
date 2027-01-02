@@ -55,7 +55,8 @@ paths:
         how git-collector last reported it and the read the server holds and
         analyses. Bundle mode lists the git sources of the environment's bundle
         with that bundle's read of each and no state, since it watches no
-        collector.
+        collector. collectors says whether the server still hears from the
+        collectors behind those reports.
       parameters:
         - name: environment
           in: path
@@ -576,6 +577,49 @@ components:
           description: Sorted by id.
           items:
             $ref: "#/components/schemas/RegisteredSource"
+        collectors:
+          type: array
+          description: >-
+            The collectors that read at least one source of the environment,
+            its AWS and cluster sources included, sorted by name. Absent when
+            there is none and in bundle mode, which watches no collector.
+          items:
+            $ref: "#/components/schemas/Collector"
+    Collector:
+      type: object
+      description: >-
+        One collector that reads sources of the environment, and whether the
+        server still hears from it.
+      required: [name, silent]
+      properties:
+        name:
+          type: string
+          description: >-
+            A stable identifier a client can test for. git-collector reads the
+            applications listSources lists; cloud-collector reads the
+            environment's AWS and cluster sources. These values do not change;
+            new collectors may add others.
+        silent:
+          type: boolean
+          description: >-
+            True when the server has heard nothing from the collector for three
+            heartbeats. The states of its sources are then the last ones
+            reported and may be out of date; reads already held stay in use.
+            The server keeps trying to reconnect. The heartbeats count from the
+            server start, or from the collector's first source, until something
+            is heard. They do not count while the server is fetching or saving
+            a read, and start again after it.
+        lastHeardAt:
+          type: string
+          format: date-time
+          description: >-
+            When the server last received a report or a read from the collector.
+            It does not move during a long fetch, so use silent, not the age of
+            this time, to tell whether the collector is silent. Absent means
+            nothing was heard since the server started, not that the collector
+            never worked: with silent false the server is still waiting for the
+            first report, with silent true three heartbeats have passed without
+            one.
     RegisteredSource:
       type: object
       description: >-
@@ -1572,7 +1616,8 @@ components:
               "namespace": "shop",
               "state": "connected", "revision": "53f886dff7f369e5f72e1988a46f7dfbd1def03e", "readAt": "2026-12-08T09:13:52Z"
             }
-          ]
+          ],
+          "collectors": [{"name": "git-collector", "silent": false, "lastHeardAt": "2026-12-08T09:20:11Z"}]
         }
     NoSources:
       summary: An environment with no applications

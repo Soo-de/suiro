@@ -54,4 +54,6 @@ cloud-collector (see [Cloud collector](deploying.md#cloud-collector)); without o
 refused either way: the analysis cannot read AWS sources yet, and ignoring one would overstate what was checked.
 With `SUIRO_DATABASE_URL` (a PostgreSQL 14 or later connection URL) results and reads persist in that database,
 whose schema the server migrates at start; without it nothing persists across a restart.
+A collector the server hears nothing from for three heartbeats is silent: `listSources` says so under
+`collectors`. A server heartbeat shorter than the collectors' can therefore report a healthy one as silent.
 Try `curl localhost:8080/api/v1/environments`.

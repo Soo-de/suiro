@@ -443,6 +443,7 @@ func TestEnvelopeSchemasFollowTheNote(t *testing.T) {
 			required: []string{"path", "state", "earlierInForce"},
 			optional: []string{"kind", "name", "team", "environment", "reason"},
 		},
+		"Collector": {required: []string{"name", "silent"}, optional: []string{"lastHeardAt"}},
 		"AnalysisSummary": {
 			required: []string{
 				"kind", "environment", "status", "fingerprint", "toolVersion", "schemaVersion",

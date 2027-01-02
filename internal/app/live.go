@@ -224,18 +224,21 @@ func (s liveSet) Environments(ctx context.Context) ([]api.Environment, error) {
 }
 
 // Sources lists the git sources of environment with the state the collector
-// last reported and the read held. An undeclared environment wraps
-// api.ErrEnvironmentNotFound. Reason and Message are kept only with an error
-// state.
-func (s liveSet) Sources(_ context.Context, environment string) ([]api.RegisteredSource, error) {
+// last reported and the read held, and the collectors that read any source of
+// it. An undeclared environment wraps api.ErrEnvironmentNotFound. Reason and
+// Message are kept only with an error state.
+func (s liveSet) Sources(_ context.Context, environment string) (api.SourceList, error) {
 	v, err := s.view(environment)
 	if errors.Is(err, inputs.ErrUnknownEnvironment) {
-		return nil, fmt.Errorf("%w: %w", api.ErrEnvironmentNotFound, err)
+		return api.SourceList{}, fmt.Errorf("%w: %w", api.ErrEnvironmentNotFound, err)
 	}
 	if err != nil {
-		return nil, err
+		return api.SourceList{}, err
 	}
-	var out []api.RegisteredSource
+	var out api.SourceList
+	for _, c := range v.Collectors {
+		out.Collectors = append(out.Collectors, api.Collector{Name: c.Name, Silent: c.Silent, LastHeardAt: c.LastHeardAt})
+	}
 	for _, sv := range v.Sources {
 		if sv.Source.Kind != model.SourceGit {
 			continue
@@ -246,7 +249,7 @@ func (s liveSet) Sources(_ context.Context, environment string) ([]api.Registere
 			rs.Reason, rs.Message = sv.Reason, sv.Message
 		}
 		rs.Revision, rs.ReadAt = sv.Revision, sv.ReadAt
-		out = append(out, rs)
+		out.Items = append(out.Items, rs)
 	}
 	return out, nil
 }

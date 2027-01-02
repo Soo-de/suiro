@@ -47,7 +47,7 @@ func TestLiveSourcesOnlyGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := []model.SourceID{}
-	for _, s := range got {
+	for _, s := range got.Items {
 		ids = append(ids, s.ID)
 		want := api.NewRegisteredSource(testLiveSourcesGit(s.ID, s.Path))
 		if s.Team != want.Team || s.Application != want.Application || s.RepoURL != want.RepoURL ||
@@ -84,10 +84,10 @@ func TestLiveSourcesStateMapping(t *testing.T) {
 				Source: testLiveSourcesGit("t/a", "a"), State: tt.state, Reason: tt.reason, Message: tt.message,
 			}}}
 			got, err := testLiveSourcesSet(v, nil).Sources(context.Background(), "lab")
-			if err != nil || len(got) != 1 {
+			if err != nil || len(got.Items) != 1 {
 				t.Fatalf("Sources = %+v, %v", got, err)
 			}
-			g := got[0]
+			g := got.Items[0]
 			if g.State != tt.wantState || g.Reason != tt.wantReason || g.Message != tt.wantMessage {
 				t.Errorf("state, reason, message = %q, %q, %q; want %q, %q, %q",
 					g.State, g.Reason, g.Message, tt.wantState, tt.wantReason, tt.wantMessage)
@@ -102,10 +102,10 @@ func TestLiveSourcesRevisionAndReadAt(t *testing.T) {
 		{Source: testLiveSourcesGit("t/b", "b")},
 	}}
 	got, err := testLiveSourcesSet(v, nil).Sources(context.Background(), "lab")
-	if err != nil || len(got) != 2 {
+	if err != nil || len(got.Items) != 2 {
 		t.Fatalf("Sources = %+v, %v", got, err)
 	}
-	byID := map[model.SourceID]api.RegisteredSource{got[0].ID: got[0], got[1].ID: got[1]}
+	byID := map[model.SourceID]api.RegisteredSource{got.Items[0].ID: got.Items[0], got.Items[1].ID: got.Items[1]}
 	if a := byID["t/a"]; a.Revision != "R" || !a.ReadAt.Equal(testLiveSourcesReadAt) {
 		t.Errorf("t/a = %+v, want revision and readAt copied", a)
 	}
@@ -127,7 +127,7 @@ func TestLiveSourcesNoGit(t *testing.T) {
 		{Source: model.Source{ID: "aws/lab", Kind: model.SourceAWS, Environment: "lab", AWS: &model.AWSSource{}}},
 	}}
 	got, err := testLiveSourcesSet(v, nil).Sources(context.Background(), "lab")
-	if err != nil || len(got) != 0 {
+	if err != nil || len(got.Items) != 0 {
 		t.Errorf("Sources = %+v, %v; want empty and no error", got, err)
 	}
 }

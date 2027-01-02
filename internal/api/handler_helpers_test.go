@@ -38,14 +38,14 @@ type handlerSources struct {
 	err   error
 }
 
-func (s handlerSources) Sources(_ context.Context, env string) ([]api.RegisteredSource, error) {
+func (s handlerSources) Sources(_ context.Context, env string) (api.SourceList, error) {
 	if s.err != nil {
-		return nil, s.err
+		return api.SourceList{}, s.err
 	}
 	if items, ok := s.items[env]; ok {
-		return items, nil
+		return api.SourceList{Items: items}, nil
 	}
-	return nil, fmt.Errorf("%w: %q", api.ErrEnvironmentNotFound, env)
+	return api.SourceList{}, fmt.Errorf("%w: %q", api.ErrEnvironmentNotFound, env)
 }
 
 // handlerExplainer is a fake Explainer that is never expected to answer.

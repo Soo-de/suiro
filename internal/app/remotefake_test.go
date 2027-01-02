@@ -106,8 +106,8 @@ func (l fakeRemoteLister) Environments(context.Context) ([]api.Environment, erro
 
 type fakeRemoteSources struct{}
 
-func (fakeRemoteSources) Sources(context.Context, string) ([]api.RegisteredSource, error) {
-	return nil, fmt.Errorf("%w: not served", api.ErrEnvironmentNotFound)
+func (fakeRemoteSources) Sources(context.Context, string) (api.SourceList, error) {
+	return api.SourceList{}, fmt.Errorf("%w: not served", api.ErrEnvironmentNotFound)
 }
 
 type fakeRemoteExplainer struct{}
