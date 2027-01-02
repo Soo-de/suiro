@@ -77,11 +77,12 @@ type Reads struct {
 	// mu guards the fields below and the entries they hold. It is never held
 	// across a collector call, a store call, a scan, a file read, a log call
 	// or changed.
-	mu      sync.Mutex
-	regs    *Registrations     // the records in force
-	files   []RegistrationFile // of the last scan, sorted by Path
-	entries map[model.SourceID]*sourceEntry
-	watches [collectorCount]watchState
+	mu        sync.Mutex
+	regs      *Registrations     // the records in force
+	files     []RegistrationFile // of the last good scan, sorted by Path
+	folderErr string             // why the last scan failed; "" when it worked
+	entries   map[model.SourceID]*sourceEntry
+	watches   [collectorCount]watchState
 }
 
 // The collectors, as indexes.
@@ -244,12 +245,20 @@ func (r *Reads) logEvents(events []folderEvent) {
 	}
 }
 
-// RegistrationFiles returns every registration file of the last scan, sorted
-// by Path. The slice is the caller's own.
+// RegistrationFiles returns every registration file of the last good scan,
+// sorted by Path. The slice is the caller's own.
 func (r *Reads) RegistrationFiles() []RegistrationFile {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.files)
+}
+
+// FolderError says why the last scan of the registrations folder failed, ""
+// when it worked. What RegistrationFiles returns is then of an earlier scan.
+func (r *Reads) FolderError() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.folderErr
 }
 
 // holdStored takes the latest stored target-branch read of every registered

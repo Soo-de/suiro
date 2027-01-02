@@ -135,9 +135,13 @@ func (s *Service) Environments() []string { return s.reads.Environments() }
 // View returns what Reads holds of environment; see Reads.View.
 func (s *Service) View(environment string) (View, error) { return s.reads.View(environment) }
 
-// RegistrationFiles returns the files of the last scan; see
+// RegistrationFiles returns the files of the last good scan; see
 // Reads.RegistrationFiles.
 func (s *Service) RegistrationFiles() []RegistrationFile { return s.reads.RegistrationFiles() }
+
+// FolderError says why the registrations folder cannot be read; see
+// Reads.FolderError.
+func (s *Service) FolderError() string { return s.reads.FolderError() }
 
 // Run runs one baseline loop per environment in force, and Reads, until ctx
 // is done. It returns nil once every goroutine it started has returned; a

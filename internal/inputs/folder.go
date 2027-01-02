@@ -23,6 +23,17 @@ type RegistrationFile struct {
 	Name    string // environment name or application source ID of the last valid version; "" if never valid
 	Refused string // why the current content did not load or could not be read; "" when it loaded
 	LeftOut string // why the last valid version's record is not in force; "" when in force or none
+	// Identity is that of the last valid version; of a file never valid, what
+	// its content says.
+	Identity FileIdentity
+}
+
+// FileIdentity is what a registration file says it registers. A field is ""
+// when not known.
+type FileIdentity struct {
+	Kind, Name  string // Name is the file's own name field, not a source ID
+	Team        string // only for an application
+	Environment string // of an environment file, its Name
 }
 
 // InForce reports whether the file's last valid version is in force.
@@ -132,6 +143,7 @@ type folderFile struct {
 	sum     [sha256.Size]byte // of the content last decoded
 	decoded bool              // sum is of the current content
 	valid   *registration     // the last valid version; nil if never valid
+	stated  FileIdentity      // what the current content says it is
 	refused string
 	leftOut string
 }
@@ -209,7 +221,7 @@ func (f *registrationFolder) intake(scanned []scannedFile) (folderChange, []fold
 				events = append(events, folderEvent{path: s.path, refused: true, text: text})
 				change.files = true
 			}
-			ff.decoded = false
+			ff.decoded, ff.stated = false, FileIdentity{}
 			continue
 		}
 		sum := sha256.Sum256(s.data)
@@ -218,7 +230,8 @@ func (f *registrationFolder) intake(scanned []scannedFile) (folderChange, []fold
 		}
 		ff.sum, ff.decoded = sum, true
 		change.files = true
-		g, err := parseRegistration(s.data)
+		g, stated, err := parseRegistration(s.data)
+		ff.stated = stated
 		if err == nil && f.accept != nil {
 			err = f.accept(g)
 		}
@@ -258,10 +271,11 @@ func (f *registrationFolder) list() []RegistrationFile {
 	out := make([]RegistrationFile, 0, len(f.files))
 	for _, p := range sortedKeys(f.files) {
 		ff := f.files[p]
-		rf := RegistrationFile{Path: p, Refused: ff.refused, LeftOut: ff.leftOut}
+		rf := RegistrationFile{Path: p, Refused: ff.refused, LeftOut: ff.leftOut, Identity: ff.stated}
 		if ff.valid != nil {
 			k := ff.valid.key()
 			rf.Kind, rf.Name = k.kind, k.name
+			rf.Identity = ff.valid.identity()
 		}
 		out = append(out, rf)
 	}

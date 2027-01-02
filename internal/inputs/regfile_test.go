@@ -142,8 +142,14 @@ func TestRegDirExamples(t *testing.T) {
 		t.Errorf("Sources(prod) = %+v, want %+v", got, want)
 	}
 	wantFiles := []inputs.RegistrationFile{
-		{Path: "applications/prod/payments/payments-api.yaml", Kind: model.ApplicationFileKind, Name: "prod/payments/payments-api"},
-		{Path: "environments/prod.yaml", Kind: model.EnvironmentFileKind, Name: "prod"},
+		{
+			Path: "applications/prod/payments/payments-api.yaml", Kind: model.ApplicationFileKind, Name: "prod/payments/payments-api",
+			Identity: inputs.FileIdentity{Kind: model.ApplicationFileKind, Name: "payments-api", Team: "payments", Environment: "prod"},
+		},
+		{
+			Path: "environments/prod.yaml", Kind: model.EnvironmentFileKind, Name: "prod",
+			Identity: inputs.FileIdentity{Kind: model.EnvironmentFileKind, Name: "prod", Environment: "prod"},
+		},
 	}
 	if !reflect.DeepEqual(files, wantFiles) {
 		t.Errorf("files = %+v, want %+v", files, wantFiles)

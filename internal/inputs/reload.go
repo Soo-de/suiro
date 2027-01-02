@@ -11,7 +11,6 @@ import (
 // reloadLoop scans the registrations folder once per reload interval until
 // ctx is done.
 func (r *Reads) reloadLoop(ctx context.Context) {
-	var logged string // the scan error last logged; "" after a good scan
 	for {
 		select {
 		case <-ctx.Done():
@@ -24,15 +23,26 @@ func (r *Reads) reloadLoop(ctx context.Context) {
 		}
 		scanned, err := scanRegistrations(r.fsys)
 		if err != nil {
-			if err.Error() != logged {
-				logged = err.Error()
+			if r.setFolderError(err.Error()) {
 				r.log.Warn("registrations folder unreadable", "dir", r.dir, "err", err)
 			}
 			continue
 		}
-		logged = ""
 		r.reload(scanned)
+		// Cleared once the files are published, so the list never looks current
+		// too early.
+		r.setFolderError("")
 	}
+}
+
+// setFolderError records why the last scan failed and reports whether the
+// text is new.
+func (r *Reads) setFolderError(text string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	differs := r.folderErr != text
+	r.folderErr = text
+	return differs
 }
 
 // reload takes a scan. It updates the file list on any change and brings
