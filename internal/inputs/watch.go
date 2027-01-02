@@ -3,6 +3,7 @@ package inputs
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/Soo-de/suiro/internal/model"
@@ -16,6 +17,12 @@ type watchState struct {
 	gen    uint64
 	cancel context.CancelFunc // of the running Watch; nil when none runs
 	wake   chan struct{}      // buffered; ends the wait between two Watches
+
+	// For telling whether the collector is silent, see silence.go.
+	heardAt  time.Time // of the latest news; zero before the first
+	since    time.Time // when the wait for news began; zero before Run
+	fetching bool      // a fetch runs inside emit
+	silenced bool      // a Watch was closed for silence, nothing heard since
 }
 
 // watchLists splits sources, sorted by ID, into each collector's list.
@@ -29,8 +36,8 @@ func watchLists(sources []model.Source) [collectorCount][]model.Source {
 }
 
 // watch keeps one Watch running on collector col until ctx is done: it starts
-// the next one at once after the list is replaced, and a heartbeat after one
-// that ended on its own.
+// the next one at once after the list is replaced or the Watch is closed for
+// silence, and a heartbeat after one that ended on its own.
 func (r *Reads) watch(ctx context.Context, col int) {
 	w := &r.watches[col]
 	for ctx.Err() == nil {
@@ -46,11 +53,18 @@ func (r *Reads) watch(ctx context.Context, col int) {
 			list[i] = ownSource(src)
 		}
 		gen := w.gen
-		wctx, cancel := context.WithCancel(ctx)
-		w.cancel = cancel
+		wctx, cancel := context.WithCancelCause(ctx)
+		w.cancel = func() { cancel(nil) }
 		r.mu.Unlock()
 
+		var guard sync.WaitGroup
+		// A collector with no sources has nothing to say.
+		if len(list) > 0 {
+			opened := r.now()
+			guard.Go(func() { r.guard(wctx, cancel, col, opened) })
+		}
 		err := r.collectors[col].Watch(wctx, list, func(st model.SourceStatus) {
+			r.hear(col)
 			r.handle(wctx, col, gen, st)
 		})
 
@@ -58,12 +72,18 @@ func (r *Reads) watch(ctx context.Context, col int) {
 		w.cancel = nil
 		replaced := w.gen != gen
 		r.mu.Unlock()
-		cancel()
+		// The first cancel sets the cause, so the guard's stays if it made one.
+		cancel(nil)
+		guard.Wait()
 
 		if ctx.Err() != nil {
 			return
 		}
 		if replaced {
+			continue
+		}
+		if errors.Is(context.Cause(wctx), errSilent) {
+			r.warnSilent(col)
 			continue
 		}
 		r.log.Warn("collector watch ended", "collector", collectorName(col), "err", err)
@@ -83,7 +103,9 @@ func (r *Reads) handle(ctx context.Context, col int, gen uint64, st model.Source
 		r.notify(news.environment)
 	}
 	if news.fetch != nil {
+		r.pause(col)
 		r.fetch(ctx, col, gen, st.Source, *news.fetch)
+		r.resume(col)
 	}
 }
 
@@ -147,6 +169,7 @@ func (r *Reads) fetch(ctx context.Context, col int, gen uint64, id model.SourceI
 		}
 		return
 	}
+	r.hear(col)
 
 	problem, err := checkSnapshot(key, snap)
 	if err != nil {

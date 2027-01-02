@@ -50,6 +50,13 @@
 // that announces it saves it again. That repairs a body that is gone or does
 // not decode, not a damaged database page.
 //
+// Reads also tells whether it still hears from each collector. News is a
+// status arriving or a snapshot being returned. A collector is silent after
+// three heartbeats without news; the clock stands still while a read is fetched
+// and saved, and starts again after it. A Watch that stays that quiet is closed
+// and opened again at once. Silence changes no source and starts no analysis. A
+// collector whose transport still answers while a fetch hangs is not noticed.
+//
 // Service wraps Reads with the stores and the analyzer. Rebuild gives a stored
 // done or partial baseline its Bundle back, so core.Analyzer.Explain can
 // compute a path's detail later. A stored analysis holds no registration and
