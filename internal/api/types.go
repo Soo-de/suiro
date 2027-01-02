@@ -70,6 +70,43 @@ type SourceList struct {
 	Items []RegisteredSource `json:"items"`
 }
 
+// RegistrationState says whether a registration file's content is used.
+type RegistrationState string
+
+const (
+	// RegistrationInForce: the current content is used.
+	RegistrationInForce RegistrationState = "in-force"
+	// RegistrationRefused: the current content cannot be read or breaks a rule.
+	RegistrationRefused RegistrationState = "refused"
+	// RegistrationLeftOut: the content is valid but not used.
+	RegistrationLeftOut RegistrationState = "left-out"
+)
+
+// RegistrationList is the body of listRegistrations.
+type RegistrationList struct {
+	// FolderError says why the folder cannot be read now; Items are then those
+	// of the last good read.
+	FolderError string `json:"folderError,omitempty"`
+	// Items are sorted by Path.
+	Items []Registration `json:"items"`
+}
+
+// Registration is one registration file.
+type Registration struct {
+	Path string `json:"path"`
+	// Kind, Name, Team and Environment say what the file registers; empty when
+	// not known.
+	Kind        string            `json:"kind,omitempty"`
+	Name        string            `json:"name,omitempty"`
+	Team        string            `json:"team,omitempty"`
+	Environment string            `json:"environment,omitempty"`
+	State       RegistrationState `json:"state"`
+	// Reason is empty when in force, and never holds a value that may be a
+	// secret.
+	Reason         string `json:"reason,omitempty"`
+	EarlierInForce bool   `json:"earlierInForce"`
+}
+
 // RegisteredSource is one registered git application and the read the server
 // holds of it.
 type RegisteredSource struct {

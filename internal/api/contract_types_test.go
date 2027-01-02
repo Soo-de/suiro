@@ -20,14 +20,15 @@ import (
 
 // topLevelTypes maps each top-level response schema to its Go type.
 var topLevelTypes = map[string]reflect.Type{
-	"EnvironmentList": reflect.TypeFor[api.EnvironmentList](),
-	"SourceList":      reflect.TypeFor[api.SourceList](),
-	"AnalysisSummary": reflect.TypeFor[api.AnalysisSummary](),
-	"PathList":        reflect.TypeFor[api.PathList](),
-	"PathDetail":      reflect.TypeFor[model.PathDetail](),
-	"ReasonList":      reflect.TypeFor[api.ReasonList](),
-	"AnalysisList":    reflect.TypeFor[api.AnalysisList](),
-	"Error":           reflect.TypeFor[api.Error](),
+	"EnvironmentList":  reflect.TypeFor[api.EnvironmentList](),
+	"SourceList":       reflect.TypeFor[api.SourceList](),
+	"RegistrationList": reflect.TypeFor[api.RegistrationList](),
+	"AnalysisSummary":  reflect.TypeFor[api.AnalysisSummary](),
+	"PathList":         reflect.TypeFor[api.PathList](),
+	"PathDetail":       reflect.TypeFor[model.PathDetail](),
+	"ReasonList":       reflect.TypeFor[api.ReasonList](),
+	"AnalysisList":     reflect.TypeFor[api.AnalysisList](),
+	"Error":            reflect.TypeFor[api.Error](),
 }
 
 // roundTrip decodes data into a new value of type typ, rejecting unknown
@@ -435,8 +436,13 @@ func TestEnvelopeSchemasFollowTheNote(t *testing.T) {
 			required: []string{"id", "environment", "kind", "status", "createdAt", "toolVersion"},
 			optional: []string{"repoURL", "pullRequest", "verdicts", "newFindings"},
 		},
-		"Reason": {required: []string{"code", "level", "scope"}},
-		"Error":  {required: []string{"type", "title", "status", "detail", "code"}},
+		"Reason":           {required: []string{"code", "level", "scope"}},
+		"Error":            {required: []string{"type", "title", "status", "detail", "code"}},
+		"RegistrationList": {required: []string{"items"}, optional: []string{"folderError"}},
+		"Registration": {
+			required: []string{"path", "state", "earlierInForce"},
+			optional: []string{"kind", "name", "team", "environment", "reason"},
+		},
 		"AnalysisSummary": {
 			required: []string{
 				"kind", "environment", "status", "fingerprint", "toolVersion", "schemaVersion",
@@ -481,11 +487,12 @@ func TestSchemasMatchGoTypes(t *testing.T) {
 // The envelope lists are always written, even where the model omits them.
 func TestEnvelopeListsAreAlwaysPresent(t *testing.T) {
 	lists := map[string][]string{
-		"EnvironmentList": {"items"},
-		"AnalysisSummary": {"endpoints", "edges", "findings", "problems"},
-		"PathList":        {"items"},
-		"ReasonList":      {"items"},
-		"AnalysisList":    {"items"},
+		"EnvironmentList":  {"items"},
+		"RegistrationList": {"items"},
+		"AnalysisSummary":  {"endpoints", "edges", "findings", "problems"},
+		"PathList":         {"items"},
+		"ReasonList":       {"items"},
+		"AnalysisList":     {"items"},
 	}
 	doc := loadSpec(t)
 	for _, name := range slices.Sorted(maps.Keys(lists)) {
