@@ -86,6 +86,32 @@ paths:
                   $ref: "#/components/examples/EnvironmentNotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/registrations:
+    get:
+      operationId: listRegistrations
+      summary: The registration files, which are in force, and why the others are not
+      description: >-
+        Lists every file of the registrations folder, across all environments,
+        as the server last read it. An invalid file affects only itself. While
+        the whole folder cannot be read, folderError says why and the files of
+        the last good read stay listed. Bundle mode has no registrations folder
+        and returns an empty list.
+      responses:
+        "200":
+          description: Every registration file, sorted by path; an empty list when there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationList"
+              examples:
+                lab:
+                  $ref: "#/components/examples/Registrations"
+                folderUnreadable:
+                  $ref: "#/components/examples/RegistrationsFolderUnreadable"
+                empty:
+                  $ref: "#/components/examples/NoRegistrations"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/v1/analyses:
     get:
       operationId: listAnalyses
@@ -594,6 +620,91 @@ components:
         readAt:
           type: string
           format: date-time
+    RegistrationList:
+      type: object
+      required: [items]
+      properties:
+        folderError:
+          type: string
+          description: >-
+            Why the registrations folder cannot be read now, for people. Absent
+            when the last read worked. While it is present, items are those of
+            the last good read and may be out of date; what they put in force
+            stays in force.
+        items:
+          type: array
+          description: >-
+            Every file of the last good read of the folder, sorted by path. It
+            is kept while folderError is present.
+          items:
+            $ref: "#/components/schemas/Registration"
+    Registration:
+      type: object
+      description: >-
+        One registration file. kind, name, team and environment say what it
+        registers. They are those of the file's last valid version, even when
+        newer, refused content says something else. For a file that was never
+        valid they are what the file itself says, without surrounding spaces;
+        each one is absent when the file does not say it as text. A file that
+        cannot be read as YAML and was never valid has none of them, and only
+        path identifies it.
+
+
+        An application is identified by environment, team and name together.
+        They equal the environment, team and application of its entry in
+        listSources. Several files may name the same application: the one
+        listSources shows is the one in force, whose state is in-force or whose
+        earlierInForce is true.
+      required: [path, state, earlierInForce]
+      properties:
+        path:
+          type: string
+          description: >-
+            Path inside the registrations folder, with "/" between folders;
+            unique in the list.
+        kind:
+          type: string
+          description: "What the file registers. Known values: Environment, Application."
+        name:
+          type: string
+          description: >-
+            The name of the environment or application as the file gives it. For
+            an application it is the name alone, not the source id.
+        team:
+          type: string
+          description: The team an application belongs to; absent for an environment file.
+        environment:
+          type: string
+          description: >-
+            The environment the file belongs to. An application file names it;
+            for an environment file it is the file's own name, so files of both
+            kinds can be grouped by this field. It may name an environment that
+            is not in force and that listEnvironments does not list.
+        state:
+          $ref: "#/components/schemas/RegistrationState"
+        reason:
+          type: string
+          description: >-
+            Why the file is refused or left out, for people; absent when it is
+            in force. It names the field or line to fix. A value that may hold
+            a secret, such as a repository URL or a Helm value, is never
+            repeated.
+        earlierInForce:
+          type: boolean
+          description: >-
+            True when the current content is refused but the last valid version
+            of the file is still in force. Always false in the other states. A
+            restarted server does not know earlier versions, so it is false
+            then too.
+    RegistrationState:
+      type: string
+      description: >-
+        in-force: the file's current content is used. refused: the current
+        content cannot be read or breaks a rule; fix the file first. left-out:
+        the content is valid but not used, because it conflicts with another
+        file or its environment is not in force. A refused file whose earlier
+        version is also left out is refused.
+      enum: [in-force, refused, left-out]
     Environment:
       type: object
       required: [name]
@@ -1465,6 +1576,32 @@ components:
         }
     NoSources:
       summary: An environment with no applications
+      value: {"items": []}
+    Registrations:
+      summary: Files in every state; reports.yaml keeps its earlier version, alerts.yaml cannot be read as YAML
+      value:
+        {
+          "items": [
+            {"path": "applications/lab/data/orders-db.yaml", "kind": "Application", "name": "orders-db", "team": "data", "environment": "lab", "state": "refused", "reason": "render is missing", "earlierInForce": false},
+            {"path": "applications/lab/ops/alerts.yaml", "state": "refused", "reason": "line 9: mapping values are not allowed in this context", "earlierInForce": false},
+            {"path": "applications/lab/ops/reports.yaml", "kind": "Application", "name": "reports", "team": "ops", "environment": "lab", "state": "refused", "reason": "unknown field \"targetRevison\" in source", "earlierInForce": true},
+            {"path": "applications/lab/shop/storefront-copy.yaml", "kind": "Application", "name": "storefront", "team": "shop", "environment": "lab", "state": "left-out", "reason": "source ID \"lab/shop/storefront\" is already used by applications/lab/shop/storefront.yaml", "earlierInForce": false},
+            {"path": "applications/lab/shop/storefront.yaml", "kind": "Application", "name": "storefront", "team": "shop", "environment": "lab", "state": "in-force", "earlierInForce": false},
+            {"path": "environments/lab.yaml", "kind": "Environment", "name": "lab", "environment": "lab", "state": "in-force", "earlierInForce": false}
+          ]
+        }
+    RegistrationsFolderUnreadable:
+      summary: The folder cannot be read; the files of the last good read stay listed
+      value:
+        {
+          "folderError": "open applications: permission denied",
+          "items": [
+            {"path": "applications/lab/shop/storefront.yaml", "kind": "Application", "name": "storefront", "team": "shop", "environment": "lab", "state": "in-force", "earlierInForce": false},
+            {"path": "environments/lab.yaml", "kind": "Environment", "name": "lab", "environment": "lab", "state": "in-force", "earlierInForce": false}
+          ]
+        }
+    NoRegistrations:
+      summary: No registration files, or bundle mode
       value: {"items": []}
     EnvironmentNotFound:
       value:

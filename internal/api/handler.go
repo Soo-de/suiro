@@ -46,6 +46,12 @@ type SourceLister interface {
 // environment.
 var ErrEnvironmentNotFound = errors.New("api: no such environment")
 
+// RegistrationLister lists the registration files. An error is a 500, except a
+// cancellation of the request's own context, which is answered with nothing.
+type RegistrationLister interface {
+	Registrations(ctx context.Context) (RegistrationList, error)
+}
+
 // Explainer computes the detail of one path of an analysis. The a it receives
 // has nil Endpoints and nil Findings.
 type Explainer interface {
@@ -56,7 +62,7 @@ type Explainer interface {
 // compute the detail of an analysis.
 var ErrExplainUnavailable = errors.New("api: the inputs behind the analysis can no longer be used")
 
-// Options are what NewHandler needs; every field is required.
+// Options are what NewHandler needs; every field but Registrations is required.
 type Options struct {
 	// Analyses is where analyses and their paths are read from.
 	Analyses AnalysisReader
@@ -64,6 +70,9 @@ type Options struct {
 	Environments EnvironmentLister
 	// Sources supplies the list listSources returns.
 	Sources SourceLister
+	// Registrations supplies what listRegistrations returns; nil means there is
+	// no registrations folder, so the list is empty.
+	Registrations RegistrationLister
 	// Explainer computes the detail getPathDetail returns.
 	Explainer Explainer
 	// ExplainTimeout bounds one Explain call; it must be positive.
@@ -90,6 +99,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/reasons", h.listReasons)
 	mux.HandleFunc("GET /api/v1/environments", h.listEnvironments)
 	mux.HandleFunc("GET /api/v1/environments/{environment}/sources", h.listSources)
+	mux.HandleFunc("GET /api/v1/registrations", h.listRegistrations)
 	mux.HandleFunc("GET /api/v1/analyses", h.listAnalyses)
 	mux.HandleFunc("GET /api/v1/analyses/{id}", h.getAnalysis)
 	mux.HandleFunc("GET /api/v1/analyses/{id}/paths", h.listPaths)

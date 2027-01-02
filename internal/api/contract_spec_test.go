@@ -81,6 +81,10 @@ func contracts() []opContract {
 			errors: map[int][]string{404: {"environment-not-found"}, 500: internal},
 		},
 		{
+			id: "listRegistrations", method: http.MethodGet, path: "/api/v1/registrations", schema: "RegistrationList",
+			errors: map[int][]string{500: internal},
+		},
+		{
 			id: "listAnalyses", method: http.MethodGet, path: "/api/v1/analyses", schema: "AnalysisList",
 			errors: map[int][]string{400: invalid, 500: internal},
 		},
