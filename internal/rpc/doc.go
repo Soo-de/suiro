@@ -32,5 +32,7 @@
 // with U+FFFD in place of the bad bytes. Times travel in UTC and the zero time
 // travels as an unset field. A pull request number or contract version
 // outside int32 travels as -1. Owner does not travel. The collector server
-// serves health and has no reflection.
+// serves health and has no reflection. The collector client pings a connection
+// that has a call on it after a minute without traffic, so a call on a dead
+// connection fails within about 80 s; the server accepts those pings.
 package rpc

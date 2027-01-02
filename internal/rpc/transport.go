@@ -2,11 +2,24 @@ package rpc
 
 import (
 	"math"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+)
+
+// A collector connection with a call on it is pinged after keepaliveTime without
+// traffic and closed when keepaliveTimeout passes without an answer. package
+// inputs relies on this: it does not time a fetch, so only the ping ends one on
+// a dead connection, and a Watch opened again would otherwise reuse it.
+const (
+	keepaliveTime    = time.Minute
+	keepaliveTimeout = 20 * time.Second
+	// keepaliveMinTime is what a collector server accepts between two pings;
+	// gRPC's own 5 minutes would reject the client's.
+	keepaliveMinTime = 30 * time.Second
 )
 
 // wireLimit is the gRPC message size limit for a service whose own limit is
@@ -33,11 +46,13 @@ func newServer(messageLimit int, opts ...grpc.ServerOption) (*grpc.Server, *heal
 
 // dial creates a plaintext client connection to target without connecting.
 // Every size limit of its calls is the wire limit. The NetworkPolicy, not TLS,
-// is the boundary between programs (see the package doc).
-func dial(target string, messageLimit int) (*grpc.ClientConn, error) {
+// is the boundary between programs (see the package doc). opts are applied
+// after these.
+func dial(target string, messageLimit int, opts ...grpc.DialOption) (*grpc.ClientConn, error) {
 	w := wireLimit(messageLimit)
-	return grpc.NewClient(target,
+	all := append([]grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(w), grpc.MaxCallSendMsgSize(w)),
-	)
+	}, opts...)
+	return grpc.NewClient(target, all...)
 }
